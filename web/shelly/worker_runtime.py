@@ -11,7 +11,7 @@ from .profile_vault import ShellyProfileVault
 from .providers.vault_cloud import VaultCloudControlProvider
 from .repositories import SmartChargeRepository
 from .service import SmartChargeService
-from .push_notifications import send_progress_push, send_terminal_push, send_user_push
+from .push_notifications import send_anomaly_push, send_progress_push, send_terminal_push, send_user_push
 
 
 class WorkerConfigurationError(RuntimeError):
@@ -82,6 +82,8 @@ def create_worker_service():
         # phone as a normal push; only safety cuts ring the alarm channel.
         service.night_alert = partial(send_user_push, db=db, messaging=messaging, firebase_app=app,
                                       data={"event": "night_alert"})
+        # QA 167: warnings and alarms while charging (normal / urgent channel).
+        service.anomaly_alert = partial(send_anomaly_push, db=db, messaging=messaging, firebase_app=app)
         return service, partial(firebase_admin.delete_app, app)
     except Exception:
         if app is not None:

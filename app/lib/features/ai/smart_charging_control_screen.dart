@@ -21,6 +21,7 @@ import '../../core/widgets/app_popup.dart';
 import '../../core/widgets/debug_error_sheet.dart';
 import '../../data/models/shelly_connection_state.dart';
 import '../../data/models/smart_charging_session.dart';
+import '../../data/models/charge_report.dart';
 import '../../data/models/vehicle_model.dart';
 import '../../data/services/charge_estimator.dart';
 import '../../data/services/shelly_connection_coordinator.dart';
@@ -1210,6 +1211,9 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
       isStopping: state.phase == SmartChargingViewPhase.stopping,
       isStarting: state.phase == SmartChargingViewPhase.starting,
       estimateNote: estimateNote,
+      anomaly: session == null
+          ? null
+          : ChargeAnomalyEvent.worst(session.anomalyEvents),
       stopAwaitingReadback:
           state.phase == SmartChargingViewPhase.stopping &&
           session?.lastError == offPendingReadbackCode,

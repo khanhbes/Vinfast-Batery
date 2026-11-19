@@ -6984,6 +6984,14 @@ def _register_smart_charge_cloud_first():
                        local_tokens=_local_push_tokens)
 
     service.night_alert = night_alert
+
+    def anomaly_alert(uid, *, session_id, vehicle_id, event):
+        from shelly.push_notifications import send_anomaly_push
+        send_anomaly_push(uid, session_id=session_id, vehicle_id=vehicle_id, event=event,
+                          db=_firestore_db if _firebase_available else None, messaging=_firebase_messaging,
+                          local_tokens=_local_push_tokens)
+
+    service.anomaly_alert = anomaly_alert  # QA 167
     app.extensions['smart_charge_service'] = service
     print(f'✅ Smart Charge Cloud-First provider: {provider.name}')
 

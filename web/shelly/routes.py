@@ -845,12 +845,28 @@ def create_blueprint(service, repository, auth_resolver, trust_verifier=None, de
         rows = body.get("trips") if isinstance(body.get("trips"), list) else [body.get("trip")]
         return execute(lambda: ok(service.add_trip_samples(uid, vehicle_id, rows, source=source)))
 
+    @bp.get("/api/smart-charging/sessions/<session_id>/report")
+    @authenticated
+    def charge_report(uid, session_id):
+        return execute(lambda: ok(service.charge_report(uid, session_id)))
+
+    @bp.post("/api/learning/<vehicle_id>/charge-reference/reset")
+    @authenticated
+    def charge_reference_reset(uid, vehicle_id):
+        body = request.get_json(silent=True) or {}
+        def action():
+            service._owned_vehicle(uid, vehicle_id)
+            return ok(service.reset_charge_reference(uid, vehicle_id, str(body.get("reason") or "")))
+        return execute(action)
+
     @bp.get("/api/smart-charging/sessions/<session_id>/telemetry")
     @authenticated
     def telemetry(uid, session_id):
         # Repository verifies the ChargeLog owner before returning Firestore data.
+        # QA 167: up to 600 (a whole 7-hour session); without a cursor a long
+        # session is thinned evenly instead of cut to its last two hours.
         try:
-            limit = min(120, max(1, int(request.args.get("limit", "120"))))
+            limit = min(600, max(1, int(request.args.get("limit", "120"))))
         except ValueError:
             return jsonify({"success": False, "error": {"code": "invalidLimit", "message": "limit không hợp lệ"}}), 400
         return ok(repository.telemetry(

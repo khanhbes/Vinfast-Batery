@@ -188,6 +188,20 @@ class PushNotificationService {
         ),
       );
     }
+    // QA 167: a warning while charging, received with the app open (the
+    // system shows it by itself only in the background). Alarms ring above.
+    if (event == 'smart_charge_anomaly' && message.data['urgent'] != '1') {
+      unawaited(
+        NotificationService().notifySmartChargeUnsafe(
+          sessionId: message.data['sessionId']?.toString() ?? '',
+          vehicleId: message.data['vehicleId']?.toString(),
+          message:
+              message.notification?.body ??
+              message.data['message']?.toString() ??
+              'Mở Pinova để xem phiên sạc.',
+        ),
+      );
+    }
     // Another phone / the server changed Smart Charge: refresh, never jump.
     SmartChargeRemoteEvents.instance.addFromPush(message.data);
     // Progress while no live monitor runs; a final state clears it.

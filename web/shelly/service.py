@@ -22,7 +22,7 @@ from .models import (
     utcnow,
 )
 from .providers import ProviderError
-from . import charge_ai, charge_model
+from . import charge_ai, charge_anomaly, charge_model
 from .charging_fusion import fuse_charging_eta
 from .personalization import evaluate_training, update_profile
 from .personal_model_registry import PersonalModelRegistry
@@ -56,6 +56,23 @@ MEMBERSHIP_CACHE_SECONDS = 60
 # A relay seen OFF this close to (or after) the planned stop is a normal
 # timer completion; earlier than that it was switched off before the plan.
 PLANNED_STOP_TOLERANCE_SECONDS = 20
+
+
+def _minute_keys(status) -> dict:
+    """QA 167: per-minute energy (Wh), its device minute and the plug's flags."""
+    keys = {}
+    if getattr(status, "energy_minute_wh", None) is not None and getattr(status, "minute_ts", None) is not None:
+        keys["bm"] = round(float(status.energy_minute_wh), 3)
+        keys["mts"] = int(status.minute_ts)
+    if getattr(status, "errors", None):
+        keys["err"] = list(status.errors)
+    return keys
+
+
+def anomaly_warnings_enabled() -> bool:
+    """QA 167: warnings go out only after the owner reviewed the shadow run
+    and set CHARGE_ANOMALY_WARNINGS (API and worker); alarms always act."""
+    return os.environ.get("CHARGE_ANOMALY_WARNINGS", "").strip().lower() in {"1", "on", "true", "yes"}
 # QA 140 (charge by clock time): a phone clock this far from the server's is
 # corrected with the request's clientTime; closer, the network delay would
 # only add error.
@@ -871,6 +888,7 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
             "est_soc": session.estimated_soc,
             "relay": True,
             "transport": "server_cloud",
+            **_minute_keys(status),
         }]
         count = len(session.telemetry_samples)
         session.telemetry_coverage = min(1.0, count / max(1, math.ceil(elapsed / 60)))
@@ -883,6 +901,10 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
             session.average_voltage_v = _running_average(session.average_voltage_v, float(status.voltage_v), count)
         if status.temperature_c is not None:
             session.shelly_temperature_c = float(status.temperature_c)
+            if session.temperature_start_c is None:
+                session.temperature_start_c = float(status.temperature_c)
+            session.shelly_temperature_max_c = max(session.shelly_temperature_max_c or float(status.temperature_c),
+                                                   float(status.temperature_c))
 
     def note_read_failure(self, uid: str, session: ChargingSession, code: str) -> ChargingSession:
         """A status read failed for [session]: ride through or escalate."""
@@ -1146,6 +1168,7 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
         # QA 166: where the start % came from and how old it was.
         session.start_soc_source, session.start_soc_age_min = start_reading_provenance(
             vehicle, session.start_soc, now)
+        self._anomaly_setup(uid, session, vehicle, preview.wh_per_pct)
         if not self.repository.claim_device_session(uid, session.device_id, session.session_id):
             raise SmartChargeError("activeSessionConflict", "Shelly đang được dùng bởi một phiên khác", 409)
         self.repository.save_session(uid, session)
@@ -1323,6 +1346,7 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
         session.updated_at = now
         session.relay_verified = True
         session.version += 1
+        self._anomaly_finish(uid, session)
         try:
             self.repository.save_session(uid, session)
         except RuntimeError as error:
@@ -2159,6 +2183,136 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
         session.soc_estimate_quality = "live" if session.energy_quality == "good" else "partial"
         session.soc_estimation_version = 2
 
+    # ----------------------------------------------------- QA 167 anomalies
+
+    def _anomaly_setup(self, uid: str, session: ChargingSession, vehicle: dict, wh_per_pct) -> None:
+        """One reference read per session: what this vehicle normally does,
+        unless the owner turned learning off (then the session's own baseline)."""
+        try:
+            learn, reference = True, None
+            if session.vehicle_id and session.vehicle_id != "manual":
+                profile = self.repository.get_personal_profile(uid, session.vehicle_id)
+                learn = profile is None or profile.consent_enabled
+                reference = self.repository.get_charge_reference(uid, session.vehicle_id) if learn else None
+            session.anomaly_state = {
+                "ref": {"values": charge_anomaly.reference_values(reference)},
+                "ctx": {"startedAt": session.created_at.timestamp(), "startSoc": session.start_soc,
+                        "trust": session.gauge_trust_level or "low", "whPerPct": _optional_float(wh_per_pct),
+                        "ratedW": _optional_float((vehicle or {}).get("chargerRatedW")),
+                        "warningsLive": charge_anomaly.warnings_live(reference, anomaly_warnings_enabled()),
+                        "learn": bool(learn) and session.vehicle_id not in (None, "", "manual")},
+            }
+        except Exception:
+            session.anomaly_state = {}  # never blocks a charge; hard limits still apply
+
+    def _anomaly_step(self, uid: str, session: ChargingSession, status) -> list[tuple[str, float, str]]:
+        state = dict(session.anomaly_state or {})
+        if not state.get("ctx"):
+            return []
+        read = {"relay": status.relay, "powerW": status.power_w, "voltageV": status.voltage_v,
+                "tempC": status.temperature_c, "energyWh": session.energy_used_wh,
+                "minuteWh": getattr(status, "energy_minute_wh", None),
+                "minuteTs": getattr(status, "minute_ts", None), "errors": getattr(status, "errors", ())}
+        try:
+            detector, raised = charge_anomaly.step(state.get("det"), read, state.get("ref"), state["ctx"],
+                                                   self.clock().timestamp())
+        except Exception:
+            return []
+        state["det"] = detector
+        session.anomaly_state = state
+        if not raised:
+            return []
+        cuts = []
+        for event in raised:
+            if event["level"] == "alarm" and event["kind"] in charge_anomaly.CUT_KINDS:
+                event["action"] = "cut"
+                cuts.append(("anomaly_" + event["kind"], float(event.get("observed") or 0.0), event["message"]))
+            elif event["level"] in ("warning", "alarm") and not event.get("shadow"):
+                event["action"] = "notified"
+                self._emit_anomaly_push(uid, session, event)
+        session.anomaly_events = list(detector.get("events", {}).values())[-charge_anomaly.EVENTS_MAX:]
+        if not cuts:
+            self.repository.save_session(uid, session)  # the cut path saves it
+        return cuts
+
+    def _emit_anomaly_push(self, uid: str, session: ChargingSession, event: dict) -> None:
+        notifier = getattr(self, "anomaly_alert", None)
+        if not notifier:
+            return
+        payload = dict(event)
+
+        def deliver():
+            try:
+                notifier(uid, session_id=session.session_id, vehicle_id=session.vehicle_id, event=payload)
+            except Exception:
+                pass  # a notice only; the charge and the cut never depend on it
+
+        threading.Thread(target=deliver, name="smart-charge-anomaly-push", daemon=True).start()
+
+    def _anomaly_finish(self, uid: str, session: ChargingSession) -> None:
+        """The process and the score parts; the vehicle's reference learns
+        from every session without an alarm (charge_anomaly.update_reference)."""
+        state = session.anomaly_state or {}
+        if not state.get("ctx") or float(session.energy_used_wh or 0) < 30:
+            return
+        try:
+            events = list(session.anomaly_events or [])
+            session.anomaly_report = charge_anomaly.session_report(
+                session.telemetry_samples, events, state.get("ref"))
+            if state["ctx"].get("learn") and session.energy_quality == "good":
+                stored = self.repository.get_charge_reference(uid, session.vehicle_id)
+                normal = all(item.get("level") != "alarm" for item in events)
+                self.repository.save_charge_reference(uid, session.vehicle_id, charge_anomaly.update_reference(
+                    stored, session.anomaly_report["features"], normal=normal, at=self.clock().isoformat()))
+        except Exception:
+            pass  # a report only; the terminal state is what matters
+
+    def charge_report(self, uid: str, session_id: str) -> dict:
+        """QA 167: anomalies of one charge for every plan; the process, its
+        features and the score for Pro/Ultra (``full``)."""
+        session = self.repository.get_session(uid, session_id)
+        if session is None:
+            raise SmartChargeError("sessionNotFound", "Không tìm thấy phiên sạc", 404)
+        events = list(session.anomaly_events or [])
+        entitlements = getattr(self, "entitlements", None)
+        full = entitlements is None or entitlements.allows(uid, "charge_report")
+        out = {"sessionId": session_id, "level": charge_anomaly.live_level(events), "events": events,
+               "full": full, "available": bool(session.anomaly_state or session.anomaly_report)}
+        if not full or not session.telemetry_samples:
+            return out
+        state = session.anomaly_state or {}
+        ref = state.get("ref")
+        efficiency = {}
+        learned = self.learned_profile(uid, session.vehicle_id) if session.vehicle_id not in (None, "manual") else None
+        end = _optional_float(session.actual_end_soc)
+        gain = (end - float(session.start_soc)) if end is not None else None
+        if learned is not None and learned.wh_per_pct and gain and gain >= 20 and session.energy_used_wh:
+            points = charge_anomaly.GAUGE_SIGMA_PTS.get(session.gauge_trust_level or "low", 6.8)
+            efficiency = {"wh_per_pct_obs": float(session.energy_used_wh) / gain,
+                          "wh_per_pct_ref": float(learned.wh_per_pct),
+                          "wh_sigma_pct": 100.0 * points / gain}
+        report = charge_anomaly.session_report(session.telemetry_samples, events, ref, **efficiency)
+        habits = None
+        if session.vehicle_id not in (None, "manual"):
+            try:
+                habits = self.charge_assessment(uid, session.vehicle_id).get("score")
+            except Exception:
+                habits = None
+        parts = dict(report["components"], habits=habits)
+        out.update({"phases": report["phases"], "features": report["features"], "components": parts,
+                    "score": charge_anomaly.overall(parts, events),
+                    "shadow": not bool((state.get("ctx") or {}).get("warningsLive"))})
+        return out
+
+    def reset_charge_reference(self, uid: str, vehicle_id: str, reason: str) -> dict:
+        """The owner changed the charger or added a battery: learn again."""
+        if reason not in {"charger", "battery"}:
+            raise SmartChargeError("badRequest", "Lý do không hợp lệ", 400)
+        reference = charge_anomaly.reset_reference(self.repository.get_charge_reference(uid, vehicle_id),
+                                                   reason=reason, at=self.clock().isoformat())
+        self.repository.save_charge_reference(uid, vehicle_id, reference)
+        return {"epoch": reference["epoch"], "reason": reason}
+
     def _apply_safety(self, uid: str, binding: DeviceBinding, status,
                       sessions: list[ChargingSession] | None = None) -> None:
         if not self._status_matches_device(status, binding.device_id):
@@ -2188,6 +2342,10 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
             night = night_violation(session, status, self.clock()) if session is not None else None
             if night is not None:
                 violations.append(night)
+            # QA 167: compare with this vehicle's normal charging; the
+            # dangerous alarms come back as violations and cut at once.
+            if session is not None and session.state == "active":
+                violations.extend(self._anomaly_step(uid, session, status))
         elif violations:
             session = self.repository.current_session(uid, device_id=binding.device_id)
         # The bad-sample streak lives on the session too (Task 126): the API
@@ -2208,8 +2366,11 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
             session.safety_events.append(SmartChargeSafetyEvent(kind, "critical", message, value))
             self.repository.save_session(uid, session)
         night_kinds = [v for v in violations if v[0].startswith("night_")]
-        if count >= p.consecutive_samples or any(v[0] == "night_overtime" for v in night_kinds):
+        anomaly_kinds = [v for v in violations if v[0].startswith("anomaly_")]
+        if (count >= p.consecutive_samples or any(v[0] == "night_overtime" for v in night_kinds)
+                or anomaly_kinds):
             reason = ("night_safety_cutoff" if night_kinds and len(night_kinds) == len(violations)
+                      else "anomaly_cutoff" if anomaly_kinds and len(anomaly_kinds) == len(violations)
                       else "safety_cutoff")
             self._backup_stop_session(uid, session, state="interrupted", stop_reason=reason)
             if session.state in NONTERMINAL_SESSION_STATES:
@@ -2322,6 +2483,7 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
         # QA 166: where the start % came from and how old it was.
         session.start_soc_source, session.start_soc_age_min = start_reading_provenance(
             vehicle, session.start_soc, now)
+        self._anomaly_setup(uid, session, vehicle, session.model_wh_per_pct)
         # Device lock + new session row in one transaction (was two).
         if not self.repository.claim_device_and_create_session(uid, session):
             raise SmartChargeError("activeSessionConflict", "Shelly đang được dùng bởi một phiên khác", 409)

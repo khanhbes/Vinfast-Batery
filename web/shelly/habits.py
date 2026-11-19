@@ -57,7 +57,9 @@ def charge_habits(sessions, *, now: datetime, wh_per_pct: float | None = None,
             "endPct": end_pct,
             "energyWh": float(s.energy_used_wh or 0),
             "full": s.stop_reason == "battery_full" or (end_pct is not None and end_pct >= FULL_PCT),
-            "tempC": s.shelly_temperature_c,
+            # QA 167: the session's highest plug temperature (was its last).
+            "tempC": (getattr(s, "shelly_temperature_max_c", None) if getattr(s, "shelly_temperature_max_c", None)
+                      is not None else s.shelly_temperature_c),
             "confirmed": s.actual_end_soc is not None,
         })
     rows.sort(key=lambda r: r["start"])

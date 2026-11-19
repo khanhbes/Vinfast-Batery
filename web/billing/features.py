@@ -40,6 +40,7 @@ FEATURES = {
     "monthly_report": "ultra",
     "ultra_look": "ultra",         # QA 136: aurora colours and motion
     "assistant_image": "pro",      # QA 164: a photo sent to Pinova Bot
+    "charge_report": "pro",        # QA 167: score and process of a charge (anomaly alerts are free)
 }
 
 # Per-tier numeric limits; ``None`` means no limit.

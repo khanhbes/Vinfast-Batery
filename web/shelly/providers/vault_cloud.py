@@ -294,7 +294,27 @@ class VaultCloudControlProvider:
             temperature_c=meter(temperature["tC"], "°C") if isinstance(temperature, dict) and temperature.get("tC") is not None else None,
             energy_wh=meter(energy["total"], "Wh"),
             device_id=binding.device_id,
+            **self._minute_fields(energy, switch),
         )
+
+    @staticmethod
+    def _minute_fields(energy: dict, switch: dict) -> dict:
+        """QA 167: per-minute energy and the plug's error flags, when the
+        snapshot has them. Missing or malformed values are simply left out:
+        the detector falls back to the energy counter."""
+        fields: dict = {}
+        by_minute = energy.get("by_minute")
+        minute_ts = energy.get("minute_ts")
+        if (isinstance(by_minute, list) and by_minute and isinstance(minute_ts, (int, float))
+                and not isinstance(minute_ts, bool)):
+            first = by_minute[0]
+            if isinstance(first, (int, float)) and not isinstance(first, bool) and math.isfinite(first) and first >= 0:
+                fields["energy_minute_wh"] = float(first) / 1000.0
+                fields["minute_ts"] = float(minute_ts)
+        errors = switch.get("errors")
+        if isinstance(errors, list):
+            fields["errors"] = tuple(str(item) for item in errors if isinstance(item, str))[:8]
+        return fields
 
     def _timer_ends_at(self, switch: dict, remaining: int) -> float | None:
         """Absolute end of a running timer (QA 140), only from the device's

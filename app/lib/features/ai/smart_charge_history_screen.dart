@@ -27,6 +27,7 @@ import '../auth/auth_providers.dart';
 import '../premium/premium_gate.dart';
 import 'controllers/smart_charging_controller.dart';
 import 'services/learning_flow.dart';
+import 'widgets/charge_process_section.dart';
 import 'widgets/confirm_actual_soc_sheet.dart';
 import 'widgets/history_luxe_widgets.dart';
 import 'widgets/session_soc_summary.dart';
@@ -1642,7 +1643,9 @@ class _DetailState extends State<SmartChargeSessionDetailScreen> {
       final incoming = await controller.getTelemetry(
         sessionId,
         after: after,
-        limit: 120,
+        // QA 167: a whole 7-hour session on the first load (the server thins
+        // it evenly); later polls fetch only the newest points.
+        limit: after == null ? 300 : 120,
       );
       if (!isCurrent()) return;
       setState(() {
@@ -1796,6 +1799,15 @@ class _DetailState extends State<SmartChargeSessionDetailScreen> {
       LuxeReveal(index: 1, child: SessionSocSummary(session: _session)),
       const SizedBox(height: 14),
       LuxeReveal(index: 2, child: _kpis()),
+      const SizedBox(height: 14),
+      LuxeReveal(
+        index: 3,
+        child: ChargeProcessSection(
+          key: ValueKey('process-${_session.sessionId}'),
+          sessionId: _session.sessionId,
+          vehicleId: _session.vehicleId,
+        ),
+      ),
       const SizedBox(height: 14),
       LuxeReveal(
         index: 3,

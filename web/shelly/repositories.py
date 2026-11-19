@@ -20,7 +20,7 @@ from .models import (
     SmartChargeSafetyEvent,
     NONTERMINAL_SESSION_STATES,
 )
-from . import history_quality
+from . import charge_anomaly, history_quality
 from .profile_vault import ProfileVaultError, ShellyProfileVault
 
 
@@ -43,6 +43,7 @@ class SmartChargeRepository:
         self._consent: dict[str, tuple[str, datetime, bool]] = {}
         self._audits: list[dict] = []
         self._personal_profiles: dict[tuple[str, str], PersonalChargingProfile] = {}
+        self._charge_references: dict[tuple[str, str], dict | None] = {}
         self._telemetry: dict[tuple[str, str], list[dict]] = {}
         self._vehicle_owners: dict[str, str] = {}
         self._test_vehicle_capacities: dict[str, float] = {}
@@ -1686,6 +1687,8 @@ class SmartChargeRepository:
             "nominalCapacityWh": session.nominal_capacity_wh,
             "stateOfHealth": session.state_of_health,
             "shellyTemperatureC": session.shelly_temperature_c,
+            "shellyTemperatureMaxC": session.shelly_temperature_max_c,
+            "anomalyLevel": charge_anomaly.live_level(session.anomaly_events or []),
             "batteryTemperatureC": session.battery_temperature_c,
             "averagePowerW": session.average_power_w,
             "peakPowerW": session.peak_power_w,
@@ -2184,6 +2187,24 @@ class SmartChargeRepository:
             self._personal_profiles[key] = profile
         return profile
 
+    def get_charge_reference(self, uid: str, vehicle_id: str) -> dict | None:
+        """QA 167: the vehicle's normal charging (charge_anomaly), kept next
+        to ``learned`` in the same profile document; one read per session."""
+        key = (uid, vehicle_id)
+        if not self.db:
+            with self._lock:
+                return self._charge_references.get(key)
+        snapshot = self.db.collection("AiVehicleProfiles").document(_profile_id(uid, vehicle_id)).get()
+        data = (snapshot.to_dict() or {}) if snapshot.exists else {}
+        return data.get("chargeReference") if data.get("ownerUid") == uid else None
+
+    def save_charge_reference(self, uid: str, vehicle_id: str, reference: dict) -> None:
+        with self._lock:
+            self._charge_references[(uid, vehicle_id)] = reference
+        if self.db:
+            self.db.collection("AiVehicleProfiles").document(_profile_id(uid, vehicle_id)).set(
+                {"ownerUid": uid, "vehicleId": vehicle_id, "chargeReference": reference}, merge=True)
+
     def save_personal_profile(self, profile: PersonalChargingProfile) -> None:
         key = (profile.owner_uid, profile.vehicle_id)
         with self._lock:
@@ -2196,6 +2217,7 @@ class SmartChargeRepository:
     def delete_personal_profile(self, uid: str, vehicle_id: str) -> None:
         with self._lock:
             self._personal_profiles.pop((uid, vehicle_id), None)
+            self._charge_references.pop((uid, vehicle_id), None)
             self._training_samples.pop((uid, vehicle_id), None)
             # Training samples are privacy-scoped. Forget processed markers so
             # a future opt-in starts as a genuinely new profile.
@@ -2475,15 +2497,15 @@ class SmartChargeRepository:
 
     def telemetry(self, uid: str, session_id: str, *, after: str | None = None,
                   limit: int = 120) -> list[dict]:
-        limit = min(120, max(1, int(limit)))
+        limit = min(600, max(1, int(limit)))
         with self._lock:
             cached = list(self._telemetry.get((uid, session_id), []))
             cached_session = self._sessions.get(uid, {}).get(session_id)
         if cached_session and cached_session.telemetry_samples:
             values = [_expand_compact_sample(item, cached_session.transport, session_id)
                       for item in cached_session.telemetry_samples]
-            return [item for item in values
-                    if not after or str(item.get("timestamp", "")) > after][-limit:]
+            return _limit_samples([item for item in values
+                                   if not after or str(item.get("timestamp", "")) > after], limit, after)
         if cached or not self.db:
             values = [dict(item) for item in cached if isinstance(item, dict)]
             values.sort(key=lambda value: str(value.get("timestamp") or value.get("startedAt") or ""))
@@ -2496,8 +2518,8 @@ class SmartChargeRepository:
         if isinstance(compact, list) and compact:
             values = [_expand_compact_sample(item, runtime_data.get("transport"), session_id)
                       for item in compact if isinstance(item, dict)]
-            return [item for item in values
-                    if not after or str(item.get("timestamp", "")) > after][-limit:]
+            return _limit_samples([item for item in values
+                                   if not after or str(item.get("timestamp", "")) > after], limit, after)
         parent = self.db.collection("ChargeLogs").document(session_id).get()
         parent_data = parent.to_dict() or {}
         if not parent.exists or parent_data.get("ownerUid") != uid:
@@ -2529,6 +2551,17 @@ class SmartChargeRepository:
         return [item for item in values
                 if not after or str(item.get("timestamp") or item.get("startedAt") or "") > after][-limit:]
 
+def _limit_samples(values: list[dict], limit: int, after) -> list[dict]:
+    """With a cursor (live paging) keep the newest; without one, thin the
+    whole session evenly so a long charge is not cut to its end (QA 167)."""
+    if len(values) <= limit:
+        return values
+    if after:
+        return values[-limit:]
+    step = (len(values) - 1) / (limit - 1) if limit > 1 else len(values)
+    return [values[round(index * step)] for index in range(limit)] if limit > 1 else values[-1:]
+
+
 def _expand_compact_sample(value: dict, transport=None, session_id=None) -> dict:
     """Expand minute-level runtime samples to the chart API contract."""
     timestamp = value.get("timestamp") or value.get("t")
@@ -2544,7 +2577,11 @@ def _expand_compact_sample(value: dict, transport=None, session_id=None) -> dict
         "powerMaximumW": float(value.get("powerMaximumW", power) or 0),
         "voltageV": float(value.get("voltageV", value.get("v", 0)) or 0),
         "currentA": float(value.get("currentA", value.get("a", 0)) or 0),
-        "temperatureC": value.get("temperatureC", value.get("temp_bat")),
+        # The plug's temperature (server samples: temp_shelly; QA 167 fix).
+        "temperatureC": next((value.get(key) for key in ("temperatureC", "temp_shelly", "temp_bat")
+                              if value.get(key) is not None), None),
+        "sessionEnergyWh": value.get("sessionEnergyWh", value.get("wh")),
+        "energyMinuteWh": value.get("energyMinuteWh", value.get("bm")),
         "energyWh": float(value.get("energyWh", value.get("e_wh", 0)) or 0),
         "estimatedSoc": value.get("estimatedSoc", value.get("est_soc")),
         "relay": bool(value.get("relay", True)),
@@ -2659,6 +2696,11 @@ def _session(data: dict) -> ChargingSession:
         full_detected_at=_date(data.get("full_detected_at")),
         end_soc_source=str(data.get("end_soc_source") or "estimate"),
         relay_on_at=_date(data.get("relay_on_at")),
+        temperature_start_c=_opt_float(data.get("temperature_start_c")),
+        shelly_temperature_max_c=_opt_float(data.get("shelly_temperature_max_c")),
+        anomaly_state=dict(data.get("anomaly_state") or {}),
+        anomaly_events=list(data.get("anomaly_events") or []),
+        anomaly_report=data.get("anomaly_report") or None,
     )
 
 
@@ -2852,6 +2894,7 @@ def _session_from_charge_log(data: dict, document_id: str, uid: str) -> Charging
         fusion_weights=dict(data.get("fusionWeights") or {}),
         effective_capacity_wh=data.get("effectiveCapacityWh"), nominal_capacity_wh=data.get("nominalCapacityWh"),
         state_of_health=data.get("stateOfHealth"), shelly_temperature_c=data.get("shellyTemperatureC"),
+        shelly_temperature_max_c=data.get("shellyTemperatureMaxC"),
         average_power_w=data.get("averagePowerW"), peak_power_w=data.get("peakPowerW"),
         average_voltage_v=data.get("averageVoltageV"), average_current_a=data.get("averageCurrentA"),
         user_stop_reason=str(data.get("userStopReason") or "none"),

@@ -35,6 +35,12 @@ class DeviceStatus:
     # own timer start + duration. A Cloud snapshot can be tens of seconds
     # old, so "seconds left" read from it ran long; this instant does not.
     timer_ends_at: float | None = None
+    # QA 167: what the Cloud snapshot also carries. Wh of the last whole
+    # minute (aenergy.by_minute[0]) and that minute's device time, and the
+    # plug's own error flags (overtemp, overpower, overvoltage, undervoltage).
+    energy_minute_wh: float | None = None
+    minute_ts: float | None = None
+    errors: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -445,6 +451,12 @@ class ChargingSession:
     end_soc_source: str = "estimate"
     # QA 140: when the Cloud accepted ON (the device starts its timer then).
     relay_on_at: datetime | None = None
+    # QA 167: anomaly detection while charging (charge_anomaly.py).
+    temperature_start_c: float | None = None
+    shelly_temperature_max_c: float | None = None
+    anomaly_state: dict[str, Any] = field(default_factory=dict)
+    anomaly_events: list[dict[str, Any]] = field(default_factory=list)
+    anomaly_report: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -548,4 +560,9 @@ class ChargingSession:
             "full_detected_at": iso(self.full_detected_at),
             "end_soc_source": self.end_soc_source,
             "relay_on_at": iso(self.relay_on_at),
+            "temperature_start_c": self.temperature_start_c,
+            "shelly_temperature_max_c": self.shelly_temperature_max_c,
+            "anomaly_state": self.anomaly_state,
+            "anomaly_events": self.anomaly_events,
+            "anomaly_report": self.anomaly_report,
         }

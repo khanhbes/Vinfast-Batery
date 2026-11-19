@@ -50,7 +50,9 @@ enum PremiumFeature {
   monthlyReport('monthly_report', PlanTier.ultra, 'Báo cáo pin hằng tháng'),
   ultraLook('ultra_look', PlanTier.ultra, 'Giao diện Aurora chuyển động'),
   // QA 164 (owner's choice): a photo sent to Pinova Bot.
-  assistantImage('assistant_image', PlanTier.pro, 'Gửi ảnh cho Pinova Bot');
+  assistantImage('assistant_image', PlanTier.pro, 'Gửi ảnh cho Pinova Bot'),
+  // QA 167: score and process of a charge (anomaly alerts are free).
+  chargeReport('charge_report', PlanTier.pro, 'Điểm và quá trình từng lần sạc');
 
   const PremiumFeature(this.id, this.tier, this.label);
   final String id;

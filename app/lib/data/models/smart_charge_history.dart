@@ -196,9 +196,11 @@ class SmartChargeEnergySummary {
     final duration = (session.stoppedAt ?? session.updatedAt).difference(
       session.startedAt ?? session.createdAt,
     );
+    // QA 167: the server keeps one point a minute (Direct mode: 30 s).
+    final cadence = session.transport == 'server_cloud' ? 60 : 30;
     final expectedPoints = duration.inSeconds <= 0
         ? 0
-        : (duration.inSeconds / 30).ceil();
+        : (duration.inSeconds / cadence).ceil();
     final coverage = expectedPoints == 0
         ? 0.0
         : (sorted.length / expectedPoints).clamp(0, 1).toDouble();

@@ -8,6 +8,7 @@ import '../../../core/theme/luxe_theme.dart';
 import '../../../core/theme/plan_style.dart';
 import '../../../core/widgets/seven_segment_text.dart';
 import '../../../data/models/app_appearance.dart';
+import '../../../data/models/charge_report.dart';
 import 'luxe_soc_dial.dart';
 
 /// Live session: the dial in read-only charging mode (emerald fill with a
@@ -36,7 +37,12 @@ class ActiveChargingCardV2 extends StatefulWidget {
     this.socCaption,
     this.endsOnTimer = false,
     this.style = ChargeStyle.dial,
+    this.anomaly,
   });
+
+  /// QA 167: the worst live anomaly the server saw (never a shadow one).
+  /// A safety notice: shown in every mode, never behind develop mode.
+  final ChargeAnomalyEvent? anomaly;
 
   /// The owner's Charge layout (QA 131): the centre visual changes; status,
   /// meter readings and the stop button stay the same.
@@ -276,6 +282,10 @@ class _ActiveChargingCardV2State extends State<ActiveChargingCardV2>
             ChargeStyle.lcd => _lcd(current, target),
             ChargeStyle.detail => _bar(current, target, compact: true),
           },
+          if (widget.anomaly case final event?) ...[
+            const SizedBox(height: 8),
+            ChargeAnomalyLine(event: event),
+          ],
           if (widget.estimateNote != null) ...[
             const SizedBox(height: 6),
             Text(
@@ -776,4 +786,74 @@ class _Metric extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// QA 167: one line for a live anomaly: champagne for a warning, rose for an
+/// alarm (LUXE colours), with the server's sentence built from measurements.
+class ChargeAnomalyLine extends StatelessWidget {
+  const ChargeAnomalyLine({super.key, required this.event});
+
+  final ChargeAnomalyEvent event;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = event.isAlarm ? LuxeColors.danger : LuxeColors.champagne;
+    final title = event.cut
+        ? 'Đã ngắt sạc vì bất thường'
+        : event.isAlarm
+        ? 'Báo động khi sạc'
+        : 'Cảnh báo khi sạc';
+    return Semantics(
+      container: true,
+      label: '$title. ${event.message}',
+      child: ExcludeSemantics(
+        child: Container(
+          key: const ValueKey('charge-anomaly-line'),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: color.withValues(alpha: 0.45)),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                event.isAlarm
+                    ? Icons.report_rounded
+                    : Icons.warning_amber_rounded,
+                color: color,
+                size: 20,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      event.message,
+                      style: const TextStyle(
+                        color: LuxeColors.text,
+                        fontSize: 13,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -1,3 +1,4 @@
+import 'charge_report.dart';
 import 'personal_charging_profile.dart';
 
 enum ChargingStrategy {
@@ -69,7 +70,9 @@ enum ChargingStopReason {
   batteryFull('battery_full'),
   ceilingTimer('ceiling_timer'),
   deadlineCutoff('deadline_cutoff'),
-  recoveryOff('recovery_off');
+  recoveryOff('recovery_off'),
+  // QA 167: the server saw a dangerous anomaly and switched the charger off.
+  anomalyCutoff('anomaly_cutoff');
 
   const ChargingStopReason(this.wireValue);
   final String wireValue;
@@ -99,6 +102,7 @@ enum ChargingStopReason {
     underVoltage ||
     overCurrent ||
     overPower => 'Ngắt vì vượt ngưỡng an toàn',
+    anomalyCutoff => 'Ngắt vì bất thường khi sạc',
     deadlineCutoff || absoluteSafety => 'Ngắt dự phòng khi hết giờ',
     relayOff => 'Ổ cắm đã tắt trước kế hoạch',
     commandFailed => 'Lệnh sạc chưa thực hiện được',
@@ -592,6 +596,7 @@ class SmartChargingSession {
     this.profileVersion,
     this.adapterVersion,
     this.safetyEvents = const [],
+    this.anomalyEventsJson = const [],
     this.actualEndSoc,
     this.trainingEligible = false,
     this.telemetryCoverage = 0,
@@ -680,6 +685,12 @@ class SmartChargingSession {
   final String? profileVersion;
   final String? adapterVersion;
   final List<SmartChargeSafetyEvent> safetyEvents;
+
+  /// QA 167: what the server's anomaly detector saw (raw, see
+  /// [anomalyEvents]); shadow events are only for develop mode.
+  final List<Map<String, dynamic>> anomalyEventsJson;
+  List<ChargeAnomalyEvent> get anomalyEvents =>
+      ChargeAnomalyEvent.listFrom(anomalyEventsJson);
   final double? actualEndSoc;
   final bool trainingEligible;
   final double telemetryCoverage;
@@ -825,6 +836,10 @@ class SmartChargingSession {
             ),
           )
           .toList(),
+      anomalyEventsJson: ((json['anomaly_events'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList(),
       actualEndSoc: (json['actual_end_soc'] as num?)?.toDouble(),
       trainingEligible: json['training_eligible'] == true,
       telemetryCoverage: (json['telemetry_coverage'] as num?)?.toDouble() ?? 0,
@@ -957,6 +972,7 @@ class SmartChargingSession {
     'fusion_reason': fusionReason,
     if (profileVersion != null) 'profile_version': profileVersion,
     if (adapterVersion != null) 'adapter_version': adapterVersion,
+    if (anomalyEventsJson.isNotEmpty) 'anomaly_events': anomalyEventsJson,
     'safety_events': safetyEvents
         .map(
           (item) => {
@@ -1095,6 +1111,7 @@ class SmartChargingSession {
     profileVersion: profileVersion,
     adapterVersion: adapterVersion,
     safetyEvents: safetyEvents,
+    anomalyEventsJson: anomalyEventsJson,
     actualEndSoc: actualEndSoc ?? this.actualEndSoc,
     trainingEligible: trainingEligible,
     telemetryCoverage: telemetryCoverage,

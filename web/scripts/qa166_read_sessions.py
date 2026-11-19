@@ -28,7 +28,11 @@ KEEP = ("session_id", "state", "strategy", "stop_mode", "created_at", "stopped_a
         "start_soc", "target_soc", "estimated_soc", "actual_end_soc", "end_soc_source",
         "energy_used_wh", "energy_quality", "average_power_w", "peak_power_w",
         "average_voltage_v", "shelly_temperature_c", "gauge_trust_level",
-        "start_soc_source", "start_soc_age_min", "full_detected_at", "tail_entry_w")
+        "start_soc_source", "start_soc_age_min", "full_detected_at", "tail_entry_w",
+        # QA 167: the plug's temperatures and what the anomaly detector saw.
+        "temperature_start_c", "shelly_temperature_max_c", "anomaly_events", "anomaly_report")
+# QA 167: every per-point field (voltage, current, plug temperature, per-minute energy).
+POINT_KEYS = ("t", "p", "wh", "v", "a", "e_wh", "temp_shelly", "est_soc", "bm", "mts", "err")
 sessions = []
 if uid:
     query = (db.collection("users").document(uid).collection("smartChargingSessions")
@@ -38,8 +42,7 @@ if uid:
         if data.get("vehicle_id") != V:
             continue
         item = {key: data.get(key) for key in KEEP}
-        item["curve"] = [[item_.get("t"), round(float(item_.get("p") or 0), 1),
-                          round(float(item_.get("wh") or 0), 2)]
+        item["curve"] = [{key: item_.get(key) for key in POINT_KEYS if item_.get(key) is not None}
                          for item_ in (data.get("telemetry_samples") or []) if isinstance(item_, dict)]
         sessions.append(item)
         if len(sessions) >= LIMIT:

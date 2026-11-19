@@ -71,7 +71,7 @@ def send_terminal_push(uid, *, session_id, state, vehicle_id=None, target_percen
 
 
 URGENT_CHANNEL = "pinova_urgent"
-URGENT_STOP_REASONS = {"safety_cutoff", "night_safety_cutoff"}
+URGENT_STOP_REASONS = {"safety_cutoff", "night_safety_cutoff", "anomaly_cutoff"}
 
 _TERMINAL_MESSAGES = {
     "completed": "Đã sạc xong theo hẹn giờ. Shelly đã tự ngắt.",
@@ -239,6 +239,45 @@ def write_notice(db, uid, *, notice_id, title, message, action_target=None, payl
     ref.set({"userId": uid, "type": "system", "status": "unread", "title": title,
              "message": message, "payload": payload or {}, "imageUrl": None, "readAt": None,
              "actionTarget": action_target, "createdAt": datetime.now(timezone.utc)}, merge=True)
+
+
+ANOMALY_TITLES = {"warning": "Cảnh báo khi sạc", "alarm": "Báo động khi sạc"}
+
+
+def send_anomaly_push(uid, *, session_id, vehicle_id=None, event, db=None, messaging=None,
+                      firebase_app=None, local_tokens=None, local_deliveries=None):
+    """QA 167: one push per session, kind and level. A warning is a normal
+    notification; an alarm rings the urgent channel and carries the session so
+    the app can offer Stop. The inbox gets the same text."""
+    level = str(event.get("level") or "")
+    if level not in ANOMALY_TITLES or event.get("shadow"):
+        return {"sent": 0}
+    kind = str(event.get("kind") or "")
+    event_key = f"smart_charge_anomaly:{session_id}:{kind}:{level}"
+    local_deliveries = local_deliveries if local_deliveries is not None else set()
+    if event_key in local_deliveries:
+        return {"sent": 0, "deduplicated": True}
+    if db is not None:
+        ref = db.collection("PushDeliveries").document(event_key.replace("/", "_"))
+        if ref.get().exists:
+            return {"sent": 0, "deduplicated": True}
+        ref.set({"uid": uid, "eventKey": event_key, "createdAt": datetime.now(timezone.utc)})
+        try:
+            write_notice(db, uid, notice_id=f"sc_{session_id}_anomaly_{kind}", title=ANOMALY_TITLES[level],
+                         message=str(event.get("message") or ""), action_target="charge_history",
+                         payload={"sessionId": str(session_id), "kind": kind, "level": level})
+        except Exception:
+            pass  # the inbox is a record; never block the push itself
+    else:
+        local_deliveries.add(event_key)
+    data = {"event": "smart_charge_anomaly", "sessionId": str(session_id), "vehicleId": str(vehicle_id or ""),
+            "kind": kind, "level": level, "message": str(event.get("message") or ""),
+            "cut": "1" if event.get("action") == "cut" else "0"}
+    if level == "alarm":
+        data["urgent"] = "1"
+    return send_user_push(uid, title=ANOMALY_TITLES[level], body=str(event.get("message") or ""), data=data,
+                          db=db, messaging=messaging, firebase_app=firebase_app, local_tokens=local_tokens,
+                          urgent=level == "alarm")
 
 
 def send_user_push(uid, *, title, body, data=None, db=None, messaging=None, firebase_app=None,
