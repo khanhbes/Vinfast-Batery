@@ -385,6 +385,13 @@ Mọi điểm dữ liệu đo đạc tuân thủ cấu trúc:
   - Báo động nhóm nguy hiểm (`CUT_KINDS`) ngắt ngay qua `_apply_safety`, lý do `anomaly_cutoff` (kênh khẩn). Cảnh báo chỉ gửi khi cờ `CHARGE_ANOMALY_WARNINGS` bật và xe đã có ≥ 10 phiên được đánh giá; trước đó ghi `shadow`. Không bao giờ khóa cảnh báo/báo động sau gói; điểm và quá trình là `charge_report` (Pro).
   - Đổi ngưỡng phải chạy `web/scripts/qa167_anomaly_replay.py` trên file xuất thật (0 báo động trên mọi phiên thật) và `web/tests/test_qa167_anomaly.py` (tiêm lỗi, ≥ 400 phiên bình thường không báo nhầm). Câu thông báo chỉ dựng từ số đo.
   - Điểm: 4 phần (bình thường = tỉ lệ phút không bất thường, thói quen = `charge_habits`, hiệu suất = trong 2σ được 100, giám sát = độ phủ), trung bình đều, trần 40/70.
+- **QA 168 (19/11/2026, chủ app chọn) — Giám sát sạc (Tiện ích):**
+  - Cài đặt theo xe (`AiVehicleProfiles.chargeMonitor`, `GET`/`PUT /api/learning/<vid>/charge-monitor`): nhận cảnh báo, độ nhạy, loại, giờ yên lặng. Chỉ áp cho cảnh báo; báo động nhóm nguy hiểm và ngưỡng cứng không bao giờ chỉnh được.
+  - Cảnh báo thật = cờ `CHARGE_ANOMALY_WARNINGS` **và** ≥ 10 phiên được đánh giá **và** công tắc của chủ xe. Loại tắt ghi `muted`, giờ yên lặng ghi `quiet`, không đẩy.
+  - Độ nhạy chỉ dời ngưỡng cảnh báo (`SENSITIVITY`); đổi số phải chạy lại replay và bộ tiêm lỗi QA 167. Màn và điểm: trạng thái/sự kiện/cài đặt mọi gói, điểm Pro (`charge_report`).
+- **QA 169 (19/11/2026, chủ app chọn) — Tổng quan:**
+  - Mỗi số chỉ hiện một lần: thẻ xe (%, tuổi số đọc, km + dải ước tính, trạng thái ổ Shelly + "Sạc ngay"), thao tác nhanh (Lộ trình, Bảo dưỡng, Giám sát sạc) + Cập nhật % pin & ODO, Sức khỏe pin, 7 ngày qua. Đừng thêm lại dải số liệu hay thẻ quãng đường.
+  - Thanh tự vẽ bằng `FractionallySizedBox` quanh `DecoratedBox` rỗng phải có `widthFactor` (không thì rộng 0); test nên kiểm kích thước.
 
 ### 3.7. BatteryBot (trợ lý AI)
 

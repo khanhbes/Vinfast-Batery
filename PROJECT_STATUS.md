@@ -12,6 +12,44 @@
 
 > **Task108 (11/10/2026) — Điều khiển Shelly qua Azure đã nghiệm thu trên OnePlus (APK 1.1.9+144), không tải, có giám sát.** Redeem mã web → `server_cloud`, safety test thật Pass; Start/Stop trong app và BatteryBot bật/tắt (luôn xác nhận) đều có readback; timer phần cứng tự tắt; trạng thái đồng bộ Cài đặt/Sạc pin/BatteryBot, mở lại app vẫn “Đã kết nối”. Còn mở: xem 108.4.
 
+## 169. Task Completion Log — Tổng quan làm lại phần nhìn (19/11/2026, chủ app chọn: làm lại toàn bộ) — Code + test xong, APK 2.2.6+249 rồi 2.2.7+250 đã cài
+
+**Chủ app chọn:** ảnh xe nhỏ lại, thẻ xe có trạng thái ổ Shelly và nút "Sạc ngay"; Tổng quan chỉ còn thao tác nhanh + "Cập nhật % pin & ODO", Sức khỏe pin, 7 ngày qua (bỏ dải số liệu và thẻ quãng đường vì trùng số); ô thứ ba của thao tác nhanh là "Giám sát sạc".
+
+**App:**
+- `luxe_vehicle_hero.dart`: ảnh cao 150 (trước 232); "Thêm biển số" là nút dưới tên (≥ 48 dp) thay huy hiệu "Chưa có BSX"; dưới % ghi "Pin · cập nhật X trước"; dưới km ghi "Ước tính · thấp–cao km" (`estimateRange`); `_ChargeStatusRow` đọc `ShellyConnectionCoordinator.shared` (chấm emerald chỉ khi đã kết nối/đang sạc), nút "Sạc ngay" (`openChargeControl`) hoặc "Xem phiên sạc"; dưới 300 dp hoặc chữ > ×1,3 thì xếp nút xuống dòng.
+- `DashboardWidgetId.all` = thao tác nhanh, Sức khỏe pin, 7 ngày qua. Thẻ sức khỏe ghi "SỨC KHỎE PIN · ƯỚC TÍNH", câu ngắn qua `DevViewScope.pick`.
+- Biểu đồ 7 ngày: ngày gần nhất có sạc sáng nhất, đường giữa có nhãn, cột khác theo màu gói.
+- Nút tùy chỉnh: icon `dashboard_customize_rounded`, nhãn "Tùy chỉnh Tổng quan". Giữ nút chọn xe vì hướng dẫn màn hình chỉ vào nó.
+
+**Trên máy (Xiaomi, 2.2.6+249):** thẻ xe 100%, "Pin · cập nhật 1 ngày trước", 115 km, "Ước tính · 94–137 km", "Ổ Shelly đã kết nối" + "Sạc ngay"; ba ô thao tác nhanh; Sức khỏe pin 100%; 7 ngày qua 3.78 kWh / 3 phiên, cột T3 sáng nhất. Ảnh chụp lúc mở app có thể bắt số km đang chạy hiệu ứng (61 → 115), không phải lỗi.
+
+**Chưa đổi:** nút Pinova Bot nổi vẫn đè mép phải ô "Giám sát sạc" khi ở đầu trang (hành vi QA 151).
+
+---
+
+## 168. Task Completion Log — Giám sát sạc trong Tiện ích (19/11/2026, chủ app chọn) — Code + test xong, **đã deploy 19/11/2026** (API `vinfast-api--api106-1119101427`, worker `vinfast-worker-control--0000036`, commit `0950cb1`), APK 2.2.7+250 đã cài
+
+**Chủ app chọn:** tên "Giám sát sạc"; hiện trạng thái bảo vệ, mức bình thường của xe, sự kiện gần đây, điểm các lần sạc (Pro); cài đặt theo từng xe, mặc định bật: nhận cảnh báo, độ nhạy (Ít báo nhầm / Cân bằng / Nhạy), loại cảnh báo, giờ yên lặng. Tự ngắt khi nguy hiểm không tắt được. Cờ chung `CHARGE_ANOMALY_WARNINGS` giữ nguyên: cảnh báo chỉ gửi khi cờ bật **và** xe ≥ 10 phiên được đánh giá **và** công tắc của chủ xe bật.
+
+**Máy chủ:**
+- `charge_anomaly.py`: `SENSITIVITY` (CUSUM h 6/4/3, z nhiệt 5/4/3), `GROUPS`, `DEFAULT_SETTINGS`, `clean_settings`, `in_quiet_hours` (giờ Việt Nam, qua nửa đêm), `wanted`. Độ nhạy chỉ dời ngưỡng cảnh báo; báo động và ngưỡng cứng không đổi.
+- Cảnh báo loại đã tắt ghi `action: muted`, trong giờ yên lặng ghi `quiet` (không đẩy); báo động vẫn đẩy.
+- `AiVehicleProfiles.chargeMonitor`; `_anomaly_setup` đọc mức tham chiếu và cài đặt một lần mỗi phiên.
+- `GET`/`PUT /api/learning/<vid>/charge-monitor` (trạng thái, mức tham chiếu, sự kiện 30 phiên gần nhất, cài đặt; điểm chỉ khi có `charge_report`).
+
+**App:** `features/charge_monitor/charge_monitor_screen.dart` (ô "Giám sát sạc" ở Tiện ích, biểu tượng khiên; thẻ Trạng thái, Mức bình thường + nút học lại, Sự kiện (chạm mở quá trình sạc), Điểm (Pro, `PremiumLocked`), Cài đặt lưu mỗi lần đổi).
+
+**Sửa sau khi xem trên máy (2.2.7+250, commit `fce666d`):** cột điểm rộng 0 (`FractionallySizedBox` thiếu `widthFactor`), thẻ Điểm để trống một khoảng; test nay kiểm kích thước cột.
+
+**Trên máy:** Trạng thái "Tự ngắt khi nguy hiểm · Luôn bật", "Cảnh báo · Đang học mức sạc của xe (0/10 lần sạc)" (chưa có phiên nào kết thúc sau khi deploy QA 167), điểm trung bình 86 (an toàn 100, thói quen 75, hiệu suất —, giám sát 82), cài đặt đủ 6 loại và giờ yên lặng.
+
+**Kiểm thử:** gate Linux 1075 đạt, 21 bỏ qua; worker smoke, boot đạt. Test mới `web/tests/test_qa168_charge_monitor.py` (8), `app/test/widget/qa168_charge_monitor_test.dart` (8). `test_worker_runtime::test_fixture_boot_and_shutdown` có lúc lỗi khi chạy cả bộ trên Windows lúc máy bận, chạy riêng thì đạt. Hai lỗi Flutter có sẵn (`qa140` emerald ở `vehicle_spec_detail_screen.dart`, ảnh Feliz ở showroom, commit `1655de3`) không thuộc QA 168/169.
+
+**Cần chủ app:** sau 10 lần sạc mới, xem cảnh báo ngầm (chế độ develop) rồi bật `CHARGE_ANOMALY_WARNINGS=on` cho API và worker.
+
+---
+
 ## 167. Task Completion Log — Quá trình sạc, điểm phiên sạc, nhận diện bất thường khi đang sạc (19/11/2026, chủ app chọn) — Code + test xong, **đã deploy 19/11/2026** (API, worker), APK 2.2.5+248 đã cài
 
 **Chủ app chọn:**
