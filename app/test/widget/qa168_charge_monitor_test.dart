@@ -109,6 +109,13 @@ void main() {
       expect(find.textContaining('196 V'), findsNothing); // shadow
       expect(find.text('81'), findsOneWidget);
       expect(find.text('Cài đặt cảnh báo'), findsOneWidget);
+      // The score bars are drawn, not 0 wide (2.2.6+249 on the phone).
+      final bar = find.descendant(
+        of: find.bySemanticsLabel('Lần sạc 2, điểm 70'),
+        matching: find.byType(DecoratedBox),
+      );
+      expect(tester.getSize(bar.first).width, greaterThan(8));
+      expect(tester.getSize(bar.first).height, greaterThan(40));
       expect(tester.takeException(), isNull);
     });
   }

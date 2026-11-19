@@ -652,7 +652,10 @@ class _ScoresCard extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 3),
                           child: Align(
                             alignment: Alignment.bottomCenter,
+                            // widthFactor 1: an empty DecoratedBox under loose
+                            // constraints is 0 wide (bars vanished on 2.2.6+249).
                             child: FractionallySizedBox(
+                              widthFactor: 1,
                               heightFactor: (items[i].$3 / 100).clamp(0.08, 1.0),
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
