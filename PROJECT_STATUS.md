@@ -12,6 +12,38 @@
 
 > **Task108 (11/10/2026) — Điều khiển Shelly qua Azure đã nghiệm thu trên OnePlus (APK 1.1.9+144), không tải, có giám sát.** Redeem mã web → `server_cloud`, safety test thật Pass; Start/Stop trong app và BatteryBot bật/tắt (luôn xác nhận) đều có readback; timer phần cứng tự tắt; trạng thái đồng bộ Cài đặt/Sạc pin/BatteryBot, mở lại app vẫn “Đã kết nối”. Còn mở: xem 108.4.
 
+## 167. Task Completion Log — Quá trình sạc, điểm phiên sạc, nhận diện bất thường khi đang sạc (19/11/2026, chủ app chọn) — Code + test xong, **đã deploy 19/11/2026** (API, worker), APK 2.2.5+248 đã cài
+
+**Chủ app chọn:**
+- Điểm 4 phần (bình thường/an toàn, thói quen, hiệu suất, giám sát), trung bình đều; có báo động thì tối đa 40, có cảnh báo tối đa 70.
+- Báo động tự ngắt nhóm nguy hiểm: nhiệt ổ tăng bất thường, công suất vượt hẳn mức thường, vẫn sạc hết công suất khi lẽ ra đã đầy, ổ báo quá nhiệt/quá tải. Loại khác báo khẩn kèm nút Dừng.
+- Đọc thêm từ Shelly trong cùng lượt gọi (điện từng phút, mã lỗi). Cảnh báo/báo động mọi gói; điểm và quá trình chi tiết Pro/Ultra (`charge_report`).
+- Độ nhạy cân bằng (khoảng 1 cảnh báo nhầm/20 lần sạc), thống kê theo từng xe (chưa ML).
+- Cảnh báo chạy ngầm: mỗi xe 10 lần đầu; chủ app xem rồi bật cờ `CHARGE_ANOMALY_WARNINGS` (API + worker). Báo động bật ngay.
+- Nút "Tôi đã đổi bộ sạc / thêm pin" để xe học lại.
+
+**Dữ liệu thật (17 đường sạc):** `apower` của Cloud đứng yên hàng giờ (2–5 giá trị/phiên); bộ đếm điện tin được. Công suất ổn định từ bộ đếm 447–451 W giữa các phiên. Đuôi sạc đầy 178 → 87 → 3,9 W trong khoảng 4 phút, bộ sạc chờ 3,7–3,9 W.
+
+**Máy chủ (`web/shelly/charge_anomaly.py`, Python thuần):**
+- Mức tham chiếu theo xe (`AiVehicleProfiles.chargeReference`, ngoài `learned`): trung vị công suất ổn định, nhiễu khối 20 phút, điện chờ, độ nóng lên của ổ; học từ mọi phiên không có báo động và không lệch > 8% (khớp luật giai đoạn QA 166). Tắt cho phép học thì chỉ dùng mốc trong phiên.
+- `step` chạy trong `_apply_safety` (worker, `/live`): CUSUM hai phía (khối 20 phút không chồng, cắt phần dư ở 3σ, h = 4σ; chỉ cảnh báo khi xe đã có mức tham chiếu), luật nhanh 2 lần đọc liền, E_max theo độ tin đồng hồ, máy trạng thái cho ngừng giữa chừng và chập chờn. Báo động nhóm nguy hiểm thành vi phạm, ngắt ngay, lý do `anomaly_cutoff` (kênh khẩn).
+- Kết thúc phiên: báo cáo (giai đoạn, đặc trưng, 3 phần điểm) trên phiên; `ChargeLogs.anomalyLevel`, `shellyTemperatureMaxC`.
+- `GET /api/smart-charging/sessions/<id>/report` (thêm điểm thói quen), `POST /api/learning/<vid>/charge-reference/reset`. Thông báo `send_anomaly_push` (chống trùng theo phiên/loại/mức, hộp thư).
+- Shelly: `aenergy.by_minute`/`minute_ts`, `errors` (nếu có) → điểm `bm`/`mts`/`err`; nhiệt ổ lúc bật và cao nhất.
+- Sửa kèm: API telemetry mất nhiệt ổ (`temp_shelly`), chỉ 120 điểm cuối (nay ≤ 600, không con trỏ thì giãn đều); `habits` dùng nhiệt cao nhất; script xuất có đủ trường từng điểm và sự kiện.
+
+**Chạy lại trên sổ thật** (`web/scripts/qa167_anomaly_replay.py`): 14 phiên, 0 cảnh báo, 0 báo động. Mức tham chiếu học được 448 W, nhiễu khối 20 phút 10,9 W, điện chờ 3,8 W. Giả lập 400 phiên bình thường 4 giờ: 0 báo nhầm. Tiêm lỗi: +35% công suất báo động sau 3 phút; −10% cảnh báo sau khoảng 1 giờ, −5% sau khoảng 1 giờ 45 phút (chỉ có bộ đếm; có điện từng phút sẽ nhanh hơn); vượt E_max báo động; ngừng giữa chừng, chập chờn, nhiệt ổ, cờ lỗi của ổ, điện áp đều bắt được.
+
+**App 2.2.5+248:** dòng cảnh báo trên thẻ đang sạc (champagne/rose), mục "Quá trình sạc" ở chi tiết phiên (sự kiện mọi gói; điểm, 4 phần, giai đoạn Pro/Ultra; develop thấy cảnh báo ngầm), nút học lại, lý do dừng "Ngắt vì bất thường khi sạc", thông báo cảnh báo khi app mở, biểu đồ tải cả phiên, độ phủ theo 60 giây.
+
+**Kiểm thử:** backend toàn bộ 1060 đạt, 15 bỏ qua (gate Linux 1067 đạt, 21 bỏ qua); test mới `test_qa167_anomaly.py` (21), `test_qa167_service.py` (18), `app/test/widget/qa167_charge_process_test.dart` (10); toàn bộ Flutter 1609 đạt, 216 bỏ qua, 2 lỗi có sẵn ở phần chọn màu và ảnh xe (commit `1655de3`), không thuộc QA 167.
+
+**Cần chủ app:**
+- Sau vài lần sạc: chạy `tools/read_charge_sessions.ps1` để đo nhiễu từng phút và nhiệt ổ, chỉnh giá trị mồi nếu cần.
+- Sau 10 lần sạc mới: xem báo cáo ngầm (chế độ develop), rồi bật `CHARGE_ANOMALY_WARNINGS=on` cho API và worker.
+
+---
+
 ## 166. Task Completion Log — Dung lượng pin: đo thay vì đoán (18/11/2026, chủ app chọn) — Code + test xong, APK 2.2.4+247, **đã deploy 18/11/2026** (API, worker)
 
 **Chủ app chọn:**

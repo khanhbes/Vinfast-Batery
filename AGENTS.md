@@ -153,7 +153,7 @@ Mọi điểm dữ liệu đo đạc tuân thủ cấu trúc:
 
 ### 3.5. Smart Charging & An Toàn Phần Cứng (IoT)
 - **Tải tối đa cho phép**: ≤ 12A / 2500W (tiêu chuẩn an toàn điện áp lưới sinh hoạt).
-- **Safety Watchdog**: Tự động ngắt relay khi nhiệt độ Shelly vượt ngưỡng (>75°C), công suất vượt định mức hoặc mất heartbeat quá 60s.
+- **Safety Watchdog**: trước khi bật: 12 A / 2 500 W / 75 °C / 190–255 V; khi đang sạc ngắt sau 2 lần đọc liền ở ≥ 11,5 A, ≥ 2 450 W, ≥ 75 °C hoặc ngoài 190–255 V (`_apply_safety`). Mất tín hiệu **không** tự ngắt (ride-through, báo sau 5 phút); trần `toggle_after` của ổ vẫn giới hạn (sửa QA 167).
 - **Auto Cutoff (Task 126, hiện thực thật)**: phiên `stop_mode=target` — máy chủ (`/live` + worker 30 s) tắt khi Wh đã nạp + P×20 s ≥ `wh_per_pct`×(mục tiêu − đầu) → `target_reached`; xe < 15 W liên tục 3 phút → `charger_idle`; `toggle_after` trên Shelly là **trần** `min(600 phút, dự đoán×1,5 + 20 phút)` để vẫn tự tắt khi máy chủ chết (`ceiling_timer`). Mô hình chung `web/shelly/charge_model.py` ↔ `ChargeEstimator.wallSeconds` (vector `web/tests/fixtures/charge_model_vectors.json`); `wh_per_pct` học từ % user đọc trên đồng hồ xe (`confirm_actual_soc`, hồ sơ `learned`). Ước tính vẫn `isDisplayOnly`; ON vẫn chỉ qua vuốt. Lịch sử rác (< 30 Wh, chưa xác nhận %) ẩn theo `history_quality` (không xóa). Lộ trình: `TripEnergyModel` ↔ `web/assistant/trip_model.py` (vector `trip_model_vectors.json`); BatteryBot `estimate_trip`/`estimate_charge`/`plan_trip`/`prepare_target_charging`.
 - **Task 127 (16/10/2026) — học do user bấm, pin đầy, số đọc:** mọi phiên (cả hẹn giờ) tắt `battery_full` khi sau đỉnh ≥ 150 W công suất < 40 W liên tục 5 phút và là đuôi sạc thật (không phải rút xe 420 → 0 W) → SoC 100 %, nhãn tự động. Dữ liệu **xếp hàng** (`learned.pending`, `users/{uid}/tripSamples`, `users/{uid}/batteryReadings`); ước tính chuyến đi đổi khi user bấm Huấn luyện ở AI cá nhân, ước tính sạc còn tự huấn luyện (QA 148) (`/api/learning/<vid>/status|train|readings|trips`, `web/shelly/learning.py`), luôn giữ bản cũ nếu kém hơn; app báo một lần khi đủ (sạc ≥ 3 mẫu mới, chuyến ≥ 10). Lộ trình v2: %/km theo tốc độ TB (chữ U), tải, mưa — hệ số fit từ 77 chuyến thật của chủ xe (`web/tests/fixtures/owner_rides_sample.csv`), nguồn `model|odo|catalog`. % pin/ODO: nhập tay, BatteryBot (ghi số đọc `chat`) hoặc ảnh đồng hồ đọc trên máy (`DashboardReader`, ML Kit; iOS ≥ 15.5); hai số đọc không có sạc ở giữa = một chuyến `odo_segment`.
 
@@ -379,6 +379,12 @@ Mọi điểm dữ liệu đo đạc tuân thủ cấu trúc:
   - Mẫu sạc mang `startSource`/`startAgeMin`/`endAfterMin`/`tailWh`/`plateauW`; nhập ≥ 99% sau `battery_full` vẫn là `taper_full`. Sổ theo tháng version 2 theo giai đoạn (`epochs`, `references`); mốc mỗi giai đoạn lập một lần; mốc QA 164 không tính lại được thì lập lại một lần (mốc cũ trong `replaced`).
   - Danh mục xe chỉ ghi số hãng công bố: số không công bố để 0 hoặc trống, app hiện "Chưa công bố" (`catalogSpecRows`). Đổi danh mục production bằng script mặc định chạy thử (`qa166_feliz_specs.py`), chỉ đổi số cũ.
   - Đừng viết `float(x or 100)` cho %: 0% là giá trị thật.
+
+- **QA 167 (19/11/2026, chủ app chọn) — bất thường khi sạc, điểm phiên sạc:**
+  - Một nguồn: `web/shelly/charge_anomaly.py` (Python thuần, chạy cả trong worker). So với mức bình thường của chính xe (`AiVehicleProfiles.chargeReference`, học từ phiên không có báo động); số `apower` của Cloud đứng yên hàng giờ nên công suất lấy từ bộ đếm điện (hoặc `by_minute`).
+  - Báo động nhóm nguy hiểm (`CUT_KINDS`) ngắt ngay qua `_apply_safety`, lý do `anomaly_cutoff` (kênh khẩn). Cảnh báo chỉ gửi khi cờ `CHARGE_ANOMALY_WARNINGS` bật và xe đã có ≥ 10 phiên được đánh giá; trước đó ghi `shadow`. Không bao giờ khóa cảnh báo/báo động sau gói; điểm và quá trình là `charge_report` (Pro).
+  - Đổi ngưỡng phải chạy `web/scripts/qa167_anomaly_replay.py` trên file xuất thật (0 báo động trên mọi phiên thật) và `web/tests/test_qa167_anomaly.py` (tiêm lỗi, ≥ 400 phiên bình thường không báo nhầm). Câu thông báo chỉ dựng từ số đo.
+  - Điểm: 4 phần (bình thường = tỉ lệ phút không bất thường, thói quen = `charge_habits`, hiệu suất = trong 2σ được 100, giám sát = độ phủ), trung bình đều, trần 40/70.
 
 ### 3.7. BatteryBot (trợ lý AI)
 
