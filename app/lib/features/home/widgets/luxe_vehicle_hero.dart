@@ -9,6 +9,8 @@ import '../../../data/services/trip_energy_model.dart';
 import '../../../core/theme/luxe_theme.dart';
 import '../../../core/theme/plan_style.dart';
 import '../../../core/widgets/vehicle_photo.dart';
+import '../../../data/models/shelly_connection_state.dart';
+import '../../../data/services/shelly_connection_coordinator.dart';
 import '../../../data/models/vehicle_model.dart';
 
 /// Dashboard hero: the scooter on a lit stage (the vehicle photo shared by
@@ -22,8 +24,12 @@ class LuxeVehicleHero extends StatefulWidget {
     this.rangePending = false,
     this.charging = false,
     this.onOpenVehicle,
+    this.onCharge,
   });
   final VehicleModel? vehicle;
+
+  /// QA 169: opens the Charge tab from the hero ("Sạc ngay" / "Xem phiên sạc").
+  final VoidCallback? onCharge;
 
   /// QA 151: tapping the photo opens Xe của tôi; the photo flies to the
   /// vehicle's card there (same Hero tag as the garage card).
@@ -102,9 +108,9 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
     final name = v?.nickname?.trim().isNotEmpty == true
         ? v!.nickname!.trim()
         : (model ?? 'Chưa có dữ liệu xe');
-    final plate = v?.licensePlate?.trim().isNotEmpty == true
-        ? v!.licensePlate!.trim()
-        : 'Chưa có BSX';
+    // QA 169: a missing plate is a quiet invitation, not a badge.
+    final hasPlate = v?.licensePlate?.trim().isNotEmpty == true;
+    final plate = hasPlate ? v!.licensePlate!.trim() : 'Chưa có biển số';
     // Only data the owner actually entered or a charge measured: a vehicle
     // without battery data used to show the model defaults "100% · ~120 km"
     // (Task 125). One field, the same the Charge tab and BatteryBot write.
@@ -113,6 +119,10 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
         ? null
         : estimateRangeKm(v, learned: widget.learned);
     final range = estimate?.round();
+    final band = v == null || percent == null || widget.rangePending
+        ? null
+        : estimateRange(v, learned: widget.learned);
+    final updated = widget.charging ? null : _ago(v?.batteryDataUpdatedAt);
     final photo = VehicleImages.forVehicle(v);
 
     return Semantics(
@@ -159,10 +169,24 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
                           letterSpacing: -0.3,
                         ),
                       ),
+                      // QA 169: a missing plate is a quiet invitation.
+                      if (!hasPlate && widget.onOpenVehicle != null)
+                        TextButton.icon(
+                          key: const ValueKey('hero-add-plate'),
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(48, 48),
+                            alignment: Alignment.centerLeft,
+                          ),
+                          onPressed: widget.onOpenVehicle,
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: const Text('Thêm biển số'),
+                        ),
                     ],
                   ),
                 ),
                 const SizedBox(width: 10),
+                if (hasPlate)
                 Flexible(
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
@@ -198,7 +222,8 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
             ClipRRect(
               borderRadius: BorderRadius.circular(22),
               child: SizedBox(
-                height: 232,
+                // QA 169: the photo yields room to what the owner acts on.
+                height: 150,
                 child: AnimatedBuilder(
                   animation: Listenable.merge([_float, _enter]),
                   builder: (context, _) {
@@ -295,7 +320,9 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
                       Text(
                         widget.charging
                             ? 'Đang sạc · ước tính'
-                            : 'Pin hiện tại',
+                            : updated == null
+                            ? 'Pin hiện tại'
+                            : 'Pin · cập nhật $updated',
                         style: LuxeText.caption,
                       ),
                     ],
@@ -328,8 +355,10 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
                           ),
                         ),
                         const SizedBox(height: 2),
-                        const Text(
-                          'Quãng đường ước tính',
+                        Text(
+                          band == null
+                              ? 'Quãng đường ước tính'
+                              : 'Ước tính · ${band.lowKm.round()}–${band.highKm.round()} km',
                           style: LuxeText.caption,
                         ),
                       ],
@@ -340,6 +369,8 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
             ),
             const SizedBox(height: 12),
             _ChargeBar(level: (percent ?? 0) / 100),
+            const SizedBox(height: 12),
+            _ChargeStatusRow(charging: widget.charging, onCharge: widget.onCharge),
           ],
         ),
       ),
@@ -670,4 +701,90 @@ class _ChargeBar extends StatelessWidget {
       ),
     ),
   );
+}
+
+
+/// "1 ngày trước" from a reading time; null when unknown (QA 169).
+String? _ago(DateTime? at, [DateTime? now]) {
+  if (at == null) return null;
+  final minutes = (now ?? DateTime.now()).difference(at).inMinutes;
+  if (minutes < 2) return 'vừa xong';
+  if (minutes < 60) return '$minutes phút trước';
+  if (minutes < 60 * 24) return '${minutes ~/ 60} giờ trước';
+  return '${minutes ~/ (60 * 24)} ngày trước';
+}
+
+/// QA 169: the charger's state in one line and the way to the Charge tab,
+/// so a new owner sees at once whether the scooter can charge.
+class _ChargeStatusRow extends StatelessWidget {
+  const _ChargeStatusRow({required this.charging, this.onCharge});
+
+  final bool charging;
+  final VoidCallback? onCharge;
+
+  @override
+  Widget build(BuildContext context) {
+    final coordinator = ShellyConnectionCoordinator.shared;
+    return StreamBuilder<ShellyConnectionSnapshot>(
+      stream: coordinator.states,
+      initialData: coordinator.current,
+      builder: (context, snapshot) {
+        final s = snapshot.data;
+        final connected = s?.state == ShellyConnectionFlowState.connected;
+        final linked = s?.isLinked == true || connected;
+        final (text, dot) = charging
+            ? ('Đang sạc', LuxeColors.emerald)
+            : connected
+            ? ('Ổ Shelly đã kết nối', LuxeColors.emerald)
+            : linked
+            ? ('Ổ Shelly đang mất kết nối', LuxeColors.champagne)
+            : ('Chưa kết nối ổ Shelly', LuxeColors.muted);
+        final status = Row(
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                text,
+                key: const ValueKey('hero-charge-status'),
+                style: LuxeText.body.copyWith(color: LuxeColors.muted),
+              ),
+            ),
+          ],
+        );
+        final button = onCharge == null
+            ? null
+            : FilledButton.icon(
+                key: const ValueKey('hero-charge-now'),
+                onPressed: onCharge,
+                icon: Icon(
+                  charging ? Icons.bolt_rounded : Icons.electric_bolt_rounded,
+                  size: 18,
+                ),
+                label: Text(charging ? 'Xem phiên sạc' : 'Sạc ngay'),
+              );
+        return LayoutBuilder(
+          builder: (context, c) {
+            // Narrow or large text: the button goes under the line.
+            final stacked =
+                c.maxWidth < 300 || MediaQuery.textScalerOf(context).scale(1) > 1.3;
+            if (button == null) return status;
+            if (stacked) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [status, const SizedBox(height: 10), button],
+              );
+            }
+            return Row(
+              children: [Expanded(child: status), const SizedBox(width: 8), button],
+            );
+          },
+        );
+      },
+    );
+  }
 }

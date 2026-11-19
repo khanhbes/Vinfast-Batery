@@ -44,6 +44,7 @@ class SmartChargeRepository:
         self._audits: list[dict] = []
         self._personal_profiles: dict[tuple[str, str], PersonalChargingProfile] = {}
         self._charge_references: dict[tuple[str, str], dict | None] = {}
+        self._charge_monitors: dict[tuple[str, str], dict] = {}
         self._telemetry: dict[tuple[str, str], list[dict]] = {}
         self._vehicle_owners: dict[str, str] = {}
         self._test_vehicle_capacities: dict[str, float] = {}
@@ -2213,6 +2214,23 @@ class SmartChargeRepository:
         snapshot = self.db.collection("AiVehicleProfiles").document(_profile_id(uid, vehicle_id)).get()
         data = (snapshot.to_dict() or {}) if snapshot.exists else {}
         return data.get("chargeReference") if data.get("ownerUid") == uid else None
+
+    def get_charge_monitor(self, uid: str, vehicle_id: str) -> dict | None:
+        """QA 168: the owner's Giám sát sạc settings for one vehicle."""
+        key = (uid, vehicle_id)
+        if not self.db:
+            with self._lock:
+                return self._charge_monitors.get(key)
+        snapshot = self.db.collection("AiVehicleProfiles").document(_profile_id(uid, vehicle_id)).get()
+        data = (snapshot.to_dict() or {}) if snapshot.exists else {}
+        return data.get("chargeMonitor") if data.get("ownerUid") == uid else None
+
+    def save_charge_monitor(self, uid: str, vehicle_id: str, settings: dict) -> None:
+        with self._lock:
+            self._charge_monitors[(uid, vehicle_id)] = settings
+        if self.db:
+            self.db.collection("AiVehicleProfiles").document(_profile_id(uid, vehicle_id)).set(
+                {"ownerUid": uid, "vehicleId": vehicle_id, "chargeMonitor": settings}, merge=True)
 
     def save_charge_reference(self, uid: str, vehicle_id: str, reference: dict) -> None:
         with self._lock:

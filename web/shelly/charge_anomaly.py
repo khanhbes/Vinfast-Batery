@@ -64,6 +64,67 @@ REFERENCE_MIN = 3             # sessions before the vehicle's own reference is u
 HISTORY_MAX = 10
 EVENTS_MAX = 20
 
+# QA 168 (owner's choice): the owner picks the warning sensitivity per
+# vehicle. Only warnings move; alarms and the hard limits never do.
+SENSITIVITY = {
+    "low": {"cusumH": 6.0, "tempWarnZ": 5.0},       # Ít báo nhầm
+    "balanced": {"cusumH": CUSUM_H_SIGMAS, "tempWarnZ": TEMP_WARN_Z},
+    "high": {"cusumH": 3.0, "tempWarnZ": 3.0},      # Nhạy
+}
+# Warning groups the owner can turn off (alarms are never filtered).
+GROUPS = {
+    "power_high": "power", "power_low": "power",
+    "temperature_rise": "temperature", "temperature_high": "temperature",
+    "voltage": "voltage", "unstable": "unstable", "idle_midway": "idle",
+    "energy_excess": "energy",
+}
+GROUP_NAMES = ("power", "temperature", "voltage", "unstable", "idle", "energy")
+DEFAULT_SETTINGS = {"warnings": True, "sensitivity": "balanced",
+                    "kinds": {name: True for name in GROUP_NAMES}, "quietHours": None}
+
+
+def clean_settings(value: dict | None) -> dict:
+    """Owner settings with defaults; anything unknown dropped."""
+    value = value if isinstance(value, dict) else {}
+    kinds = value.get("kinds") if isinstance(value.get("kinds"), dict) else {}
+    quiet = value.get("quietHours")
+    if isinstance(quiet, dict):
+        start, end = str(quiet.get("start") or ""), str(quiet.get("end") or "")
+        quiet = {"start": start, "end": end} if _hhmm(start) is not None and _hhmm(end) is not None \
+            and start != end else None
+    else:
+        quiet = None
+    sensitivity = value.get("sensitivity")
+    return {"warnings": value.get("warnings") is not False,
+            "sensitivity": sensitivity if sensitivity in SENSITIVITY else "balanced",
+            "kinds": {name: kinds.get(name) is not False for name in GROUP_NAMES},
+            "quietHours": quiet}
+
+
+def _hhmm(text: str) -> int | None:
+    try:
+        hour, minute = (int(part) for part in text.split(":"))
+    except (ValueError, AttributeError):
+        return None
+    return hour * 60 + minute if 0 <= hour < 24 and 0 <= minute < 60 else None
+
+
+def in_quiet_hours(settings: dict | None, local_minutes: int) -> bool:
+    quiet = (settings or {}).get("quietHours")
+    if not quiet:
+        return False
+    start, end = _hhmm(quiet["start"]), _hhmm(quiet["end"])
+    if start is None or end is None:
+        return False
+    return start <= local_minutes < end if start < end else local_minutes >= start or local_minutes < end
+
+
+def wanted(settings: dict | None, kind: str) -> bool:
+    """Does the owner want this warning group pushed?"""
+    group = GROUPS.get(kind)
+    return group is None or (clean_settings(settings)["kinds"].get(group, True))
+
+
 MESSAGES = {
     "power_high": "Công suất sạc {o} W, cao hơn mức thường của xe ({e} W).",
     "power_low": "Công suất sạc {o} W, thấp hơn mức thường của xe ({e} W).",
@@ -293,7 +354,7 @@ def step(state: dict | None, read: dict, ref: dict | None, ctx: dict, now: float
         residual = max(-CLIP_SIGMAS * sigma, min(CLIP_SIGMAS * sigma, p_est - steady))
         state["cu"] = max(0.0, (_num(state.get("cu")) or 0.0) + residual - k)
         state["cl"] = max(0.0, (_num(state.get("cl")) or 0.0) - residual - k)
-        h = CUSUM_H_SIGMAS * sigma
+        h = SENSITIVITY.get(ctx.get("sensitivity"), SENSITIVITY["balanced"])["cusumH"] * sigma
         # Warnings only against the vehicle's own reference: an in-session
         # baseline is good enough for alarms, too rough for 5 % shifts.
         if not values.get("powerW"):
@@ -323,7 +384,8 @@ def step(state: dict | None, read: dict, ref: dict | None, ctx: dict, now: float
             z = residual / values["riseSigmaC"]
             if _streak(state, "temp_alarm", z >= TEMP_ALARM_Z and residual >= TEMP_ALARM_FLOOR_C) >= 2:
                 emit("temperature_rise", "alarm", temp - state["t0"], expected, values["riseSigmaC"])
-            elif _streak(state, "temp_warn", z >= TEMP_WARN_Z) >= 2:
+            elif _streak(state, "temp_warn", z >= SENSITIVITY.get(
+                    ctx.get("sensitivity"), SENSITIVITY["balanced"])["tempWarnZ"]) >= 2:
                 emit("temperature_rise", "warning", temp - state["t0"], expected, values["riseSigmaC"])
 
     # --- voltage outside the recommended band

@@ -325,7 +325,21 @@ class _BarsPainter extends CustomPainter {
     }
     final slot = size.width / values.length;
     final barW = math.min(18.0, slot * 0.42);
-    // Faint baseline and midline.
+    // QA 169: the latest day that charged is the bright one (QA 152), not
+    // "today" when today has nothing yet.
+    final latest = values.lastIndexWhere((v) => v > 0);
+    // Faint baseline and midline; the midline says its value.
+    if (maxV > 0) {
+      final mid = TextPainter(
+        text: TextSpan(
+          text: formatKwh(maxV / 2),
+          style: const TextStyle(color: LuxeColors.dim, fontSize: 11.5),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final y = size.height - 4 - (size.height - 18) * 0.5;
+      mid.paint(canvas, Offset(size.width - mid.width, y - mid.height - 2));
+    }
     for (final f in [0.0, 0.5]) {
       final y = size.height - 4 - (size.height - 18) * f;
       canvas.drawLine(
@@ -345,8 +359,7 @@ class _BarsPainter extends CustomPainter {
                 // QA 151: one after another, oldest day first.
                 ((grow * 1.6) - 0.6 * i / values.length).clamp(0.0, 1.0);
       final bottom = size.height - 4;
-      final today = i == values.length - 1;
-      final hot = i == selected || (selected == null && today);
+      final hot = i == selected || (selected == null && i == latest);
       if (h <= 0.5) {
         canvas.drawCircle(
           Offset(cx, bottom),
@@ -382,7 +395,12 @@ class _BarsPainter extends CustomPainter {
                     Color.lerp(accent, Colors.white, 0.45)!,
                     Color.lerp(accent, Colors.black, 0.25)!,
                   ]
-                : const [LuxeColors.platinum, Color(0xFF3A3C41)],
+                // QA 169: the rest in the plan's colour, a step back.
+                : [
+                    Color.lerp(accent, LuxeColors.platinum, 0.55)!
+                        .withValues(alpha: 0.75),
+                    Color.lerp(accent, Colors.black, 0.6)!,
+                  ],
           ),
       );
     }

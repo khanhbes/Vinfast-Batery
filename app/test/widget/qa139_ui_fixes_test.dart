@@ -268,7 +268,7 @@ void main() {
         expect(find.text('92%'), findsOneWidget);
         expect(find.text('Pin còn tốt'), findsOneWidget);
         expect(
-          find.textContaining('Còn khoảng 92% dung lượng'),
+          find.textContaining('Dung lượng còn lại so với khi mới'),
           findsOneWidget,
         );
         expect(find.byType(PremiumLocked), findsNothing);

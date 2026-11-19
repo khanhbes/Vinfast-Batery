@@ -1,3 +1,4 @@
+import '../charge_monitor/charge_monitor_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -95,6 +96,17 @@ class UtilitiesScreen extends ConsumerWidget {
                       onTap: () {
                         final id = vehicleId();
                         if (id != null) ChargeHabitsScreen.open(context, id);
+                      },
+                    ),
+                    // QA 168: anomalies while charging, scores, settings.
+                    LuxeTile(
+                      key: const ValueKey('utilities-charge-monitor'),
+                      icon: Icons.shield_rounded,
+                      title: 'Giám sát sạc',
+                      value: 'Bất thường, điểm từng lần sạc',
+                      onTap: () {
+                        final id = vehicleId();
+                        if (id != null) ChargeMonitorScreen.open(context, id);
                       },
                     ),
                     LuxeTile(

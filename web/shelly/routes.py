@@ -850,6 +850,17 @@ def create_blueprint(service, repository, auth_resolver, trust_verifier=None, de
     def charge_report(uid, session_id):
         return execute(lambda: ok(service.charge_report(uid, session_id)))
 
+    @bp.get("/api/learning/<vehicle_id>/charge-monitor")
+    @authenticated
+    def charge_monitor(uid, vehicle_id):
+        return execute(lambda: ok(service.charge_monitor(uid, vehicle_id)))
+
+    @bp.put("/api/learning/<vehicle_id>/charge-monitor")
+    @authenticated
+    def charge_monitor_settings(uid, vehicle_id):
+        body = request.get_json(silent=True) or {}
+        return execute(lambda: ok(service.set_charge_monitor(uid, vehicle_id, body)))
+
     @bp.post("/api/learning/<vehicle_id>/charge-reference/reset")
     @authenticated
     def charge_reference_reset(uid, vehicle_id):

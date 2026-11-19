@@ -18,6 +18,8 @@ const _emeraldAllowed = <String, int>{
   'core/widgets/app_popup.dart': 1,
   'core/widgets/luxe_submit_button.dart': 2,
   'core/widgets/global_charging_pill.dart': 2,
+  // QA 169: the hero's charger line (charging, connected).
+  'features/home/widgets/luxe_vehicle_hero.dart': 2,
   'core/widgets/pinova_brand.dart': 2,
   // QA 161: "Đã kết nối lại", the link verified back.
   'core/widgets/offline_dock.dart': 2,

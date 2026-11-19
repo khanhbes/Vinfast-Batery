@@ -80,19 +80,19 @@ void main() {
 
         // Hide remaining until only 1 left
         for (final id in DashboardWidgetId.all) {
-          if (id != DashboardWidgetId.efficiencyReference) {
+          if (id != DashboardWidgetId.recentCharging) {
             service.toggleVisibility(id, false);
           }
         }
         expect(service.visibleWidgets.length, equals(1));
         expect(
           service.visibleWidgets.first,
-          equals(DashboardWidgetId.efficiencyReference),
+          equals(DashboardWidgetId.recentCharging),
         );
 
         // Attempt to hide the last visible widget -> must return false and fail
         final hideLast = service.toggleVisibility(
-          DashboardWidgetId.efficiencyReference,
+          DashboardWidgetId.recentCharging,
           false,
         );
         expect(hideLast, isFalse);

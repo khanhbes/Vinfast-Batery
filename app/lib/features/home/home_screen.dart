@@ -29,7 +29,7 @@ import '../../core/services/app_connection.dart';
 import '../../core/widgets/debug_error_sheet.dart';
 import '../../core/widgets/offline_dock.dart';
 import '../../core/widgets/luxe_kit.dart';
-import '../battery_monitor/battery_monitor_screen.dart';
+import '../charge_monitor/charge_monitor_screen.dart';
 import '../ai/services/learning_flow.dart';
 import '../../core/theme/plan_style.dart';
 
@@ -241,6 +241,7 @@ class HomeScreen extends ConsumerWidget {
                                         learned: learned,
                                         rangePending: pending,
                                         charging: charging,
+                                        onCharge: () => openChargeControl(ref),
                                         onOpenVehicle: () => Navigator.push(
                                           context,
                                           MaterialPageRoute<void>(
@@ -368,12 +369,11 @@ class HomeScreen extends ConsumerWidget {
                   context,
                   MaterialPageRoute(builder: (_) => const MaintenanceScreen()),
                 ),
-                onBatteryMonitor: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const BatteryMonitorScreen(),
-                  ),
-                ),
+                onChargeMonitor: () {
+                  if (vehicleId.isNotEmpty) {
+                    ChargeMonitorScreen.open(context, vehicleId);
+                  }
+                },
                 onReadDashboard: vehicleId.isEmpty
                     ? null
                     : () {

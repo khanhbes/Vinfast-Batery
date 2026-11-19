@@ -69,6 +69,9 @@ def _minute_keys(status) -> dict:
     return keys
 
 
+VN_TZ = timezone(timedelta(hours=7))  # quiet hours are the owner's local time
+
+
 def anomaly_warnings_enabled() -> bool:
     """QA 167: warnings go out only after the owner reviewed the shadow run
     and set CHARGE_ANOMALY_WARNINGS (API and worker); alarms always act."""
@@ -2194,12 +2197,17 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
                 profile = self.repository.get_personal_profile(uid, session.vehicle_id)
                 learn = profile is None or profile.consent_enabled
                 reference = self.repository.get_charge_reference(uid, session.vehicle_id) if learn else None
+            settings = charge_anomaly.clean_settings(
+                self.repository.get_charge_monitor(uid, session.vehicle_id)
+                if session.vehicle_id and session.vehicle_id != "manual" else None)
             session.anomaly_state = {
                 "ref": {"values": charge_anomaly.reference_values(reference)},
                 "ctx": {"startedAt": session.created_at.timestamp(), "startSoc": session.start_soc,
                         "trust": session.gauge_trust_level or "low", "whPerPct": _optional_float(wh_per_pct),
                         "ratedW": _optional_float((vehicle or {}).get("chargerRatedW")),
-                        "warningsLive": charge_anomaly.warnings_live(reference, anomaly_warnings_enabled()),
+                        "warningsLive": (charge_anomaly.warnings_live(reference, anomaly_warnings_enabled())
+                                         and settings["warnings"]),
+                        "sensitivity": settings["sensitivity"], "settings": settings,
                         "learn": bool(learn) and session.vehicle_id not in (None, "", "manual")},
             }
         except Exception:
@@ -2227,9 +2235,20 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
             if event["level"] == "alarm" and event["kind"] in charge_anomaly.CUT_KINDS:
                 event["action"] = "cut"
                 cuts.append(("anomaly_" + event["kind"], float(event.get("observed") or 0.0), event["message"]))
-            elif event["level"] in ("warning", "alarm") and not event.get("shadow"):
+            elif event["level"] == "alarm":
                 event["action"] = "notified"
                 self._emit_anomaly_push(uid, session, event)
+            elif event["level"] == "warning" and not event.get("shadow"):
+                # QA 168: the owner's kinds and quiet hours (warnings only).
+                settings = state["ctx"].get("settings")
+                local = self.clock().astimezone(VN_TZ)
+                if not charge_anomaly.wanted(settings, event["kind"]):
+                    event["action"] = "muted"
+                elif charge_anomaly.in_quiet_hours(settings, local.hour * 60 + local.minute):
+                    event["action"] = "quiet"
+                else:
+                    event["action"] = "notified"
+                    self._emit_anomaly_push(uid, session, event)
         session.anomaly_events = list(detector.get("events", {}).values())[-charge_anomaly.EVENTS_MAX:]
         if not cuts:
             self.repository.save_session(uid, session)  # the cut path saves it
@@ -2304,6 +2323,79 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
                     "score": charge_anomaly.overall(parts, events),
                     "shadow": not bool((state.get("ctx") or {}).get("warningsLive"))})
         return out
+
+    def charge_monitor(self, uid: str, vehicle_id: str) -> dict:
+        """QA 168 Giám sát sạc: status, the vehicle's normal, recent events
+        (every plan) and the scores of recent charges (Pro/Ultra)."""
+        self._owned_vehicle(uid, vehicle_id)
+        profile = self.repository.get_personal_profile(uid, vehicle_id)
+        learn = profile is None or profile.consent_enabled
+        reference = self.repository.get_charge_reference(uid, vehicle_id) or {}
+        settings = charge_anomaly.clean_settings(self.repository.get_charge_monitor(uid, vehicle_id))
+        evaluated = int(reference.get("evaluated") or 0)
+        values = charge_anomaly.reference_values(reference)
+        sessions = [s for s in self.repository.history(uid, limit=60)
+                    if s.vehicle_id == vehicle_id and float(s.energy_used_wh or 0) >= 30][:30]
+        events = []
+        for session in sessions:
+            for event in session.anomaly_events or []:
+                if event.get("level") in ("warning", "alarm"):
+                    events.append({**event, "sessionId": session.session_id,
+                                   "at": session.created_at.isoformat() if session.created_at else None})
+        active = next((s for s in self.repository.active_sessions(uid) if s.vehicle_id == vehicle_id), None)
+        entitlements = getattr(self, "entitlements", None)
+        full = entitlements is None or entitlements.allows(uid, "charge_report")
+        out = {
+            "vehicleId": vehicle_id, "settings": settings, "full": full,
+            "status": {"evaluated": evaluated, "required": charge_anomaly.SHADOW_SESSIONS,
+                       "learning": evaluated < charge_anomaly.SHADOW_SESSIONS,
+                       "globalEnabled": anomaly_warnings_enabled(), "learningAllowed": learn,
+                       "warningsLive": charge_anomaly.warnings_live(reference, anomaly_warnings_enabled())
+                       and settings["warnings"],
+                       "charging": active is not None,
+                       "activeLevel": charge_anomaly.live_level(active.anomaly_events or []) if active else None,
+                       "epoch": reference.get("epoch"), "resetReason": reference.get("resetReason"),
+                       "resetAt": reference.get("resetAt")},
+            "reference": {key: round(value, 2) if isinstance(value, float) else value
+                          for key, value in values.items()},
+            "events": events[:20],
+        }
+        if full:
+            habits = None
+            try:
+                habits = self.charge_assessment(uid, vehicle_id).get("score")
+            except Exception:
+                habits = None
+            scores = []
+            for session in sessions[:10]:
+                report = session.anomaly_report
+                if not report:
+                    samples = session.telemetry_samples or self.repository.session_samples(uid, session.session_id)
+                    if not samples:
+                        continue
+                    report = charge_anomaly.session_report(samples, list(session.anomaly_events or []),
+                                                           (session.anomaly_state or {}).get("ref"))
+                parts = dict(report.get("components") or {}, habits=habits)
+                score = charge_anomaly.overall(parts, list(session.anomaly_events or []))
+                if score["score"] is None:
+                    continue
+                scores.append({"sessionId": session.session_id,
+                               "at": session.created_at.isoformat() if session.created_at else None,
+                               **score, "components": parts})
+            averages = {}
+            for key in ("normal", "habits", "efficiency", "monitoring"):
+                numbers = [item["components"][key] for item in scores if item["components"].get(key) is not None]
+                averages[key] = round(sum(numbers) / len(numbers), 1) if numbers else None
+            numbers = [item["score"] for item in scores]
+            out["scores"] = {"items": scores, "average": round(sum(numbers) / len(numbers)) if numbers else None,
+                             "components": averages}
+        return out
+
+    def set_charge_monitor(self, uid: str, vehicle_id: str, body: dict) -> dict:
+        self._owned_vehicle(uid, vehicle_id)
+        settings = charge_anomaly.clean_settings(body)
+        self.repository.save_charge_monitor(uid, vehicle_id, settings)
+        return {"settings": settings}
 
     def reset_charge_reference(self, uid: str, vehicle_id: str, reason: str) -> dict:
         """The owner changed the charger or added a battery: learn again."""

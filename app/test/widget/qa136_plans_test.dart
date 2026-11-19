@@ -217,7 +217,7 @@ void main() {
       LuxeQuickActions(
         onTrip: () => trips++,
         onMaintenance: () {},
-        onBatteryMonitor: () {},
+        onChargeMonitor: () {},
       ),
     );
     await tester.tap(find.text('Lộ trình'), warnIfMissed: false);

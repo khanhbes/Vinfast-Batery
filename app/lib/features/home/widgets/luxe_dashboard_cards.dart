@@ -98,7 +98,7 @@ class LuxeQuickActions extends StatelessWidget {
   const LuxeQuickActions({
     super.key,
     required this.onMaintenance,
-    required this.onBatteryMonitor,
+    required this.onChargeMonitor,
     this.onTrip,
     this.tripKey,
     this.onReadDashboard,
@@ -116,7 +116,8 @@ class LuxeQuickActions extends StatelessWidget {
   /// Task 127: "% pin & ODO" from a dashboard photo or typed (full width).
   final VoidCallback? onReadDashboard;
   final VoidCallback onMaintenance;
-  final VoidCallback onBatteryMonitor;
+  /// QA 169: Giám sát sạc (was Theo dõi pin, the same as Sức khỏe pin).
+  final VoidCallback onChargeMonitor;
   final Key? tripKey;
 
   @override
@@ -131,15 +132,16 @@ class LuxeQuickActions extends StatelessWidget {
       (
         Icons.build_rounded,
         'Bảo dưỡng xe',
-        LuxeColors.champagne,
+        // QA 169: champagne means "needs attention"; this tile is a link.
+        LuxeColors.platinum,
         onMaintenance,
         null,
       ),
       (
-        Icons.monitor_heart_rounded,
-        'Theo dõi pin',
+        Icons.shield_rounded,
+        'Giám sát sạc',
         LuxeColors.platinum,
-        onBatteryMonitor,
+        onChargeMonitor,
         null,
       ),
     ];
@@ -468,10 +470,19 @@ class LuxeBatteryCapacityCard extends ConsumerWidget {
         return _CapacityShell(
           value: verdict.pct,
           title: verdict.label,
+          // QA 169: one short line; the error and basis in develop mode.
           caption: verdict.relative
-              ? 'Giữ ${verdict.pct.round()}% so với lúc đầu · ${verdict.short}'
-              : 'Còn khoảng ${verdict.pct.round()}% dung lượng · '
-                    '${verdict.short}',
+              ? DevViewScope.pick(
+                  context,
+                  'So với lúc bắt đầu theo dõi',
+                  'Giữ ${verdict.pct.round()}% so với lúc đầu · ${verdict.short}',
+                )
+              : DevViewScope.pick(
+                  context,
+                  'Dung lượng còn lại so với khi mới',
+                  'Còn khoảng ${verdict.pct.round()}% dung lượng · '
+                      '${verdict.short}',
+                ),
         );
       },
     );
@@ -544,7 +555,8 @@ class _CapacityShell extends StatelessWidget {
                           : 0,
                     ),
                     child: const Text(
-                      'DUNG LƯỢNG · ƯỚC TÍNH',
+                      // QA 169: not "dung lượng", which read like the % now.
+                      'SỨC KHỎE PIN · ƯỚC TÍNH',
                       style: LuxeText.eyebrow,
                     ),
                   ),

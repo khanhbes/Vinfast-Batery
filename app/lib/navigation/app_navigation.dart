@@ -450,8 +450,9 @@ class _AppNavigationState extends ConsumerState<AppNavigation> {
         if (currentIndex == 0) ...[
           _GlassAction(
             key: GuideRegistry.keyCustomizeDashboard,
-            tooltip: 'Tùy chỉnh bố cục',
-            icon: Icons.tune_rounded,
+            tooltip: 'Tùy chỉnh Tổng quan',
+            // QA 169: sliders read as settings; this rearranges the page.
+            icon: Icons.dashboard_customize_rounded,
             onTap: () => DashboardCustomizationSheet.show(context),
           ),
           const SizedBox(width: 6),

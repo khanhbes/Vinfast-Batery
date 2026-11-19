@@ -15,13 +15,14 @@ class DashboardWidgetId {
   static const recentCharging = 'recent_charging';
   static const efficiencyReference = 'efficiency_reference';
 
+  /// QA 169 (owner's choice): the stats strip, the range card and the
+  /// efficiency card left Tổng quan; each number is shown once (range and
+  /// km per 1 % are in the vehicle card). Their ids stay readable so old
+  /// saved layouts load; unknown ids are dropped when normalised.
   static const List<String> all = [
     quickActions,
-    batteryStatistics,
-    rangePrediction,
     batteryHealth,
     recentCharging,
-    efficiencyReference,
   ];
 
   static String getTitleVi(String id) {
