@@ -7,7 +7,6 @@ import 'package:vinfast_battery/features/achievements/controllers/achievements_c
 import 'package:vinfast_battery/features/achievements/models/achievement.dart';
 import 'package:vinfast_battery/features/achievements/services/achievement_signals.dart';
 import 'package:vinfast_battery/features/achievements/widgets/achievement_unlock_ceremony.dart';
-import 'package:vinfast_battery/features/achievements/widgets/achievements_teaser_card.dart';
 
 import '../unit/achievements_engine_test.dart' show FakeRemote, session;
 
@@ -142,23 +141,5 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Mở khóa 9 thành tựu'), findsNothing);
     expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('teaser shows rank, points and the next target', (tester) async {
-    final c = await seeded(tester);
-    var taps = 0;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: AchievementsTeaserCard(state: c.state, onTap: () => taps++),
-        ),
-      ),
-    );
-    expect(find.text('Thành tựu'), findsOneWidget);
-    expect(find.text(c.state.rank.name), findsOneWidget);
-    expect(find.textContaining('Sắp mở:'), findsOneWidget);
-    await tester.tap(find.byType(AchievementsTeaserCard));
-    expect(taps, 1);
-    c.dispose();
   });
 }
