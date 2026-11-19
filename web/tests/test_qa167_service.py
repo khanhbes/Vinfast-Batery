@@ -217,3 +217,13 @@ def test_anomaly_push_rings_only_for_alarms_and_once(monkeypatch):
                                          local_deliveries=seen)
     assert [c["urgent"] for c in calls] == [False, True]
     assert calls[1]["data"]["urgent"] == "1" and calls[1]["data"]["event"] == "smart_charge_anomaly"
+
+
+def test_a_finished_session_cached_without_its_curve_still_gets_a_report(monkeypatch):
+    service, repo, provider, clock, session_id, _sent = _running(monkeypatch)
+    session = repo.get_session("owner", session_id)
+    curve = _curve()
+    session.telemetry_samples = []
+    monkeypatch.setattr(repo, "session_samples", lambda uid, sid: curve)
+    report = service.charge_report("owner", session_id)
+    assert report["score"]["score"] is not None and report["phases"]

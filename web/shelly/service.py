@@ -2278,7 +2278,8 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
         full = entitlements is None or entitlements.allows(uid, "charge_report")
         out = {"sessionId": session_id, "level": charge_anomaly.live_level(events), "events": events,
                "full": full, "available": bool(session.anomaly_state or session.anomaly_report)}
-        if not full or not session.telemetry_samples:
+        samples = session.telemetry_samples or self.repository.session_samples(uid, session_id)
+        if not full or not samples:
             return out
         state = session.anomaly_state or {}
         ref = state.get("ref")
@@ -2291,7 +2292,7 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
             efficiency = {"wh_per_pct_obs": float(session.energy_used_wh) / gain,
                           "wh_per_pct_ref": float(learned.wh_per_pct),
                           "wh_sigma_pct": 100.0 * points / gain}
-        report = charge_anomaly.session_report(session.telemetry_samples, events, ref, **efficiency)
+        report = charge_anomaly.session_report(samples, events, ref, **efficiency)
         habits = None
         if session.vehicle_id not in (None, "manual"):
             try:

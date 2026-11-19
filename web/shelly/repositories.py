@@ -1857,6 +1857,22 @@ class SmartChargeRepository:
             self._sessions.setdefault(uid, {})[session_id] = session
         return session
 
+    def session_samples(self, uid: str, session_id: str) -> list[dict]:
+        """QA 167: the stored 1-minute curve of a session (owner-scoped). A
+        terminal copy cached from the history list carries no curve."""
+        with self._lock:
+            cached = self._sessions.get(uid, {}).get(session_id)
+        if cached is not None and cached.telemetry_samples:
+            return list(cached.telemetry_samples)
+        if not self.db:
+            return []
+        snapshot = (self.db.collection("users").document(uid)
+                    .collection("smartChargingSessions").document(session_id).get())
+        data = (snapshot.to_dict() or {}) if snapshot.exists else {}
+        if data.get("owner_uid") not in (None, uid):
+            return []
+        return [dict(item) for item in (data.get("telemetry_samples") or []) if isinstance(item, dict)]
+
     def get_session_or_charge_log(self, uid: str, session_id: str) -> ChargingSession | None:
         """Resolve Cloud runtime sessions and verified Direct-mode summaries.
 
