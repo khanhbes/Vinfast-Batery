@@ -60,7 +60,7 @@ Vinfast-Batery/
 │   │   │   ├── charge/               # Tab Sạc pin → ai/smart_charging_control_screen
 │   │   │   ├── ai/                   # Sạc AI/hẹn giờ, Lịch sử sạc, BatteryBot (assistant_sheet)
 │   │   │   │   ├── controllers/      # smart_charging_controller
-│   │   │   │   ├── models/ services/ # chat models, tool gateway, local calibration
+│   │   │   │   ├── models/ services/ # chat models, tool gateway
 │   │   │   │   └── widgets/          # luxe dial, history_luxe_widgets, xác nhận Start/Stop, action_confirmation_card
 │   │   │   ├── achievements/         # Thành tựu + hạng (sổ cái local + users/{uid}/achievements/summary)
 │   │   │   ├── maintenance/          # Lịch bảo dưỡng (trục ODO, lịch chuẩn VinFast)
@@ -181,7 +181,7 @@ Mọi điểm dữ liệu đo đạc tuân thủ cấu trúc:
   - Nền `#050506`, chữ `#F2F2F0`, muted `#9A9EA5`, dim `#858990` (≥4,5:1 trên mọi lớp nền).
   - Glass/hairline là trắng alpha; platinum là thang `platinumHi…platinumLow`.
   - Accent duy nhất cho trạng thái đã xác minh là **emerald** `#34D399`. Champagne `#E8C170` cho cảnh báo/cần chú ý (QA 152: không còn dùng cho ước tính), rose `#F59E9E` cho lỗi/nguy hiểm, steel `#9DB8E8` cho thông tin.
-  - `CockpitColors`, `AppColors` và `AppUiColors` chỉ còn là alias trỏ về LUXE. Code mới dùng `LuxeColors`.
+  - `CockpitColors` và `AppUiColors` chỉ còn là alias trỏ về LUXE (`AppColors` đã xóa 19/11/2026). Code mới dùng `LuxeColors`.
 - **Kit:**
   - `core/widgets/luxe_kit.dart`: `LuxeScaffold`, `LuxeAppBar`, `LuxeCircleButton`, `showLuxeSheet`/`LuxeSheetHeader`, `LuxePageHeaderText`, `LuxeCountUp`, `LuxeStatTile`, `LuxeRing`, `LuxeSparkline`, `LuxeEmptyArt`, `LuxeShimmer`, `LuxeSegmented`, `LuxeNotice`.
   - `core/widgets/luxe_settings.dart`: nhóm/hàng/công tắc/medallion/confirm.
