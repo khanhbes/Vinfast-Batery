@@ -104,7 +104,7 @@ void main() {
       ),
     );
     expect(find.text('62%'), findsOneWidget);
-    expect(find.text('SOC ước tính'), findsOneWidget);
+    expect(find.text('% pin ước tính'), findsOneWidget);
     expect(find.textContaining('NaN'), findsNothing);
   });
   testWidgets('A timed charge without a target shows no fake target', (

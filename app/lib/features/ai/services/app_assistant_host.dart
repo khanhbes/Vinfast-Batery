@@ -253,7 +253,9 @@ class AppAssistantActionHost implements AssistantActionHost {
                 PremiumFeature.nightCharging,
                 NightChargingScreen(
                   vehicleId: vehicle.vehicleId,
-                  currentSoc: vehicle.currentBattery.toDouble(),
+                  currentSoc: vehicle.hasBatteryData
+                      ? vehicle.currentBattery.toDouble()
+                      : null,
                   currentOdoKm: vehicle.currentOdo.toDouble(),
                 ),
               ),
@@ -337,7 +339,9 @@ class AppAssistantActionHost implements AssistantActionHost {
               PremiumFeature.nightCharging,
               NightChargingScreen(
                 vehicleId: vehicle.vehicleId,
-                currentSoc: vehicle.currentBattery.toDouble(),
+                currentSoc: vehicle.hasBatteryData
+                    ? vehicle.currentBattery.toDouble()
+                    : null,
                 currentOdoKm: vehicle.currentOdo.toDouble(),
                 initialTarget: (args['target_percent'] as num?)?.toInt(),
                 initialWake: wake == null

@@ -75,9 +75,8 @@ abstract final class VinFastSchedule {
       : (milestone ~/ intervalKm + 1) * intervalKm;
 
   /// The month the book pairs with [milestone], counted from the purchase.
-  static int monthOf(int milestone) => milestone < intervalKm
-      ? 1
-      : (milestone ~/ intervalKm) * intervalMonths;
+  static int monthOf(int milestone) =>
+      milestone < intervalKm ? 1 : (milestone ~/ intervalKm) * intervalMonths;
 
   /// The visit to plan now. [lastDoneOdo] is where the latest recorded
   /// periodic visit was done. May already be behind [currentOdo].
@@ -99,6 +98,12 @@ abstract final class VinFastSchedule {
     final last = DateTime(year, month + 1, 0).day;
     return DateTime(year, month, from.day > last ? last : from.day);
   }
+
+  /// QA 170 R-57 (owner's choice): the schedule comes from the Feliz S
+  /// handbook, so only Feliz models are offered it; other vehicles add their
+  /// own milestones.
+  static bool appliesTo(String? modelName) =>
+      (modelName ?? '').toLowerCase().contains('feliz');
 
   static bool isVisit(MaintenanceTaskModel task) =>
       task.serviceType == ServiceType.inspection;

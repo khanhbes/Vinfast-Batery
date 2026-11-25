@@ -31,7 +31,7 @@ MAX_TURNS = 3
 CHAT_DEADLINE_SECONDS = 28.0
 
 # QA 163: Pinova Bot's own version (the app shows it in Giới thiệu).
-BOT_SERVER_VERSION = "3.3.0"
+BOT_SERVER_VERSION = "3.3.1"
 
 SCREENS = ["overview", "charge", "history", "settings", "maintenance", "achievements",
            "battery_monitor", "trip_planner", "notifications", "garage", "vehicle_specs",
@@ -122,7 +122,7 @@ CLIENT_ACTIONS = [
                          "round_trip": _s("BOOLEAN", "Đi rồi về"),
                          "passengers": _s("INTEGER", "1 hoặc 2 người"),
                          "speed": _s("STRING", "Tốc độ", enum=["slow", "normal", "fast"]),
-                         "weather": _s("STRING", "Thời tiết", enum=["dry", "rain", "hot", "cold"])})},
+                         "weather": _s("STRING", "Thời tiết", enum=["dry", "rain", "cold"])})},
 ]
 
 _TRIP_ARGS = {
@@ -133,7 +133,7 @@ _TRIP_ARGS = {
     "passengers": _s("INTEGER", "Số người trên xe, 1 hoặc 2"),
     "cargo_kg": _s("NUMBER", "Hàng mang theo, kg"),
     "speed": _s("STRING", "Tốc độ", enum=["slow", "normal", "fast"]),
-    "weather": _s("STRING", "Thời tiết", enum=["dry", "rain", "hot", "cold"]),
+    "weather": _s("STRING", "Thời tiết", enum=["dry", "rain", "cold"]),
     "hilly": _s("BOOLEAN", "Đường dốc nhiều"),
 }
 

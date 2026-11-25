@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -21,10 +23,15 @@ class LuxeSubmitButton extends StatefulWidget {
     this.outlined = false,
     this.expand = true,
     this.onBusyChanged,
+    this.slowLabel,
   });
 
   final String label;
   final String? busyLabel;
+
+  /// QA 170 R-04: said after 2 s of waiting (what is being done); after
+  /// 6 s the button says the server is slow. Null keeps [busyLabel].
+  final String? slowLabel;
   final String doneLabel;
   final IconData? icon;
   final bool outlined;
@@ -94,9 +101,9 @@ class _LuxeSubmitButtonState extends State<LuxeSubmitButton> {
           ),
           const SizedBox(width: 10),
           Flexible(
-            child: Text(
-              widget.busyLabel ?? 'Đang gửi…',
-              overflow: TextOverflow.ellipsis,
+            child: LuxeWaitText(
+              first: widget.busyLabel ?? 'Đang gửi…',
+              after2s: widget.slowLabel,
             ),
           ),
         ],
@@ -162,6 +169,71 @@ class _LuxeSubmitButtonState extends State<LuxeSubmitButton> {
       child: widget.expand
           ? SizedBox(width: double.infinity, child: button)
           : button,
+    );
+  }
+}
+
+/// QA 170 R-04: a wait that says what is going on. [first] at once,
+/// [after2s] (if any) from 2 s, and from 6 s that the server is slow, so a
+/// 7–16 s wait is never a bare spinner.
+class LuxeWaitText extends StatefulWidget {
+  const LuxeWaitText({
+    super.key,
+    required this.first,
+    this.after2s,
+    this.style,
+  });
+
+  final String first;
+  final String? after2s;
+  final TextStyle? style;
+
+  static const slow = 'Máy chủ phản hồi chậm hơn thường lệ, chờ chút…';
+
+  @override
+  State<LuxeWaitText> createState() => _LuxeWaitTextState();
+}
+
+class _LuxeWaitTextState extends State<LuxeWaitText> {
+  final _timers = <Timer>[];
+  var _stage = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _timers
+      ..add(Timer(const Duration(seconds: 2), () => _to(1)))
+      ..add(Timer(const Duration(seconds: 6), () => _to(2)));
+  }
+
+  void _to(int stage) {
+    if (mounted) setState(() => _stage = stage);
+  }
+
+  @override
+  void dispose() {
+    for (final t in _timers) {
+      t.cancel();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = switch (_stage) {
+      0 => widget.first,
+      1 => widget.after2s ?? widget.first,
+      _ => LuxeWaitText.slow,
+    };
+    return Semantics(
+      liveRegion: true,
+      child: Text(
+        text,
+        style: widget.style,
+        overflow: TextOverflow.ellipsis,
+        maxLines: 2,
+        textAlign: TextAlign.center,
+      ),
     );
   }
 }

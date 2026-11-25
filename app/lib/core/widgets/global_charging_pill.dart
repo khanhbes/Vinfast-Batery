@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../data/services/charge_estimator.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/app_providers.dart';
@@ -130,7 +131,8 @@ class GlobalChargingPill extends ConsumerWidget {
         : 'ĐANG SẠC · ĐỒNG BỘ';
     final label = remaining == null
         ? prefix
-        : '$prefix · ${remaining.inHours.toString().padLeft(2, '0')}:${(remaining.inMinutes % 60).toString().padLeft(2, '0')}';
+        // QA 170 R-44: "00:17" read as 17 seconds; say minutes.
+        : '$prefix · còn ${formatChargeDurationShort(remaining)}';
     return _LuxeChargingPill(
       semanticLabel: 'Phiên sạc xe $vehicleName đang diễn ra. $label.',
       label: label,

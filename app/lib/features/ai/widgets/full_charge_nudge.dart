@@ -3,28 +3,6 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/luxe_theme.dart';
 import '../../../core/widgets/luxe_kit.dart';
-import '../../../data/models/smart_charging_session.dart';
-
-/// QA 157/158: on the owner's charges the two after a full one were within
-/// about 1 %; from the third on the gauge had drifted. Shown before that
-/// third charge, like the server's trust (used instead when a forecast
-/// carries it).
-const fullChargeSuggestAfter = 2;
-
-/// Real charges since the last one that reached full, newest first (QA 148).
-/// From the history, not from readings: whoever never types a % needs this most.
-int chargesSinceFull(Iterable<SmartChargingSession> history) {
-  var count = 0;
-  for (final session in history) {
-    if (!session.state.isTerminal || session.energyUsedWh < 30) continue;
-    if (session.stopReason == ChargingStopReason.batteryFull ||
-        (session.actualEndSoc ?? 0) >= 99) {
-      break;
-    }
-    count++;
-  }
-  return count;
-}
 
 /// Suggests one full charge after several partial ones (QA 147). Only a
 /// suggestion: the button fills in the target, charging still needs its usual

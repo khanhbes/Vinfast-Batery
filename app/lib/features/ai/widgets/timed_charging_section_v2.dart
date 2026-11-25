@@ -33,8 +33,10 @@ class TimedChargingSectionV2 extends StatefulWidget {
   /// until the battery is full when that comes first (null: unknown).
   final TimedChargeEstimate? Function(Duration length)? estimate;
 
-  /// Called with the chosen end; the caller confirms and sends it.
-  final Future<void> Function(DateTime stopAt) onStart;
+  /// Called with the chosen end; the caller confirms and sends it, and calls
+  /// `sending` once the owner has confirmed (QA 170 R-14: "Đang bật sạc…"
+  /// showed while the confirmation sheet was still open).
+  final Future<void> Function(DateTime stopAt, VoidCallback sending) onStart;
   final VoidCallback onOff;
   final bool readyForControl;
   final String? disabledReason;
@@ -128,6 +130,10 @@ class _TimedChargingSectionV2State extends State<TimedChargingSectionV2>
   );
   bool _pressed = false;
   bool _submitting = false;
+
+  /// The confirmation sheet is open: a second tap does nothing, but nothing
+  /// says "Đang bật sạc…" yet.
+  bool _opening = false;
 
   /// The length shown ("Sạc 2 giờ 30 phút") follows the clock.
   Timer? _tick;
@@ -233,13 +239,18 @@ class _TimedChargingSectionV2State extends State<TimedChargingSectionV2>
   }
 
   Future<void> _start() async {
-    if (_submitting || !widget.readyForControl || !_lengthValid) return;
+    if (_submitting || _opening || !widget.readyForControl || !_lengthValid) {
+      return;
+    }
     HapticFeedback.mediumImpact();
     _ripple.forward(from: 0.0);
-    setState(() => _submitting = true);
-    _syncPulse();
+    _opening = true;
     try {
-      await widget.onStart(_stopAt);
+      await widget.onStart(_stopAt, () {
+        if (!mounted) return;
+        setState(() => _submitting = true);
+        _syncPulse();
+      });
     } catch (_) {
       if (mounted) {
         AppPopup.showMessage(
@@ -248,6 +259,7 @@ class _TimedChargingSectionV2State extends State<TimedChargingSectionV2>
         );
       }
     } finally {
+      _opening = false;
       if (mounted) {
         setState(() {
           _submitting = false;
@@ -342,6 +354,8 @@ class _TimedChargingSectionV2State extends State<TimedChargingSectionV2>
                           'Ngắt lúc $clock${tomorrow ? ' ngày mai' : ''}. '
                           'Chạm để chọn giờ khác.',
                       excludeSemantics: true,
+                      // QA 170 R-03: the action, or TalkBack and Switch Access see no button.
+                      onTap: _submitting ? null : _pick,
                       child: InkWell(
                         key: const ValueKey('timed-end-picker'),
                         onTap: _submitting ? null : _pick,

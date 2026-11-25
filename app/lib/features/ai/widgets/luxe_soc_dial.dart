@@ -785,7 +785,7 @@ class LuxeDialPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = trackW
           ..strokeCap = StrokeCap.round
-          ..shader = ui.Gradient.sweep(
+          ..shader = _arcSweep(
             c,
             charging
                 ? const [
@@ -812,7 +812,7 @@ class LuxeDialPainter extends CustomPainter {
     if (target != null && target! > current) {
       final a0 = _start + _sweep * current / 100;
       final winSweep = _sweep * (target! - current) / 100 * e;
-      final shader = ui.Gradient.sweep(
+      final shader = _arcSweep(
         c,
         [accent[2], accent[1], accent[0]],
         const [0.0, 0.75, 1.0],
@@ -868,7 +868,7 @@ class LuxeDialPainter extends CustomPainter {
                 ..style = PaintingStyle.stroke
                 ..strokeWidth = trackW * 0.7
                 ..strokeCap = StrokeCap.round
-                ..shader = ui.Gradient.sweep(
+                ..shader = _arcSweep(
                   c,
                   [
                     color.withValues(alpha: 0),
@@ -1030,4 +1030,21 @@ class LuxeDialPainter extends CustomPainter {
       old.charging != charging ||
       old.energy != energy ||
       !listEquals(old.accent, accent);
+}
+
+/// QA 170 R-05: a sweep gradient only spans 0 to 2π. The dial starts at 135°,
+/// so an arc past 83% ran beyond 2π and the rest was clamped to the first
+/// colour: a hard seam at 3 o'clock. The gradient is rotated to start at 0.
+ui.Gradient _arcSweep(
+  Offset c,
+  List<Color> colors,
+  List<double> stops,
+  TileMode mode,
+  double a0,
+  double a1,
+) {
+  final rotate = Matrix4.translationValues(c.dx, c.dy, 0)
+    ..multiply(Matrix4.rotationZ(a0))
+    ..multiply(Matrix4.translationValues(-c.dx, -c.dy, 0));
+  return ui.Gradient.sweep(c, colors, stops, mode, 0, a1 - a0, rotate.storage);
 }

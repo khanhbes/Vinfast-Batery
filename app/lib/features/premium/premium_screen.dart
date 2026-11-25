@@ -185,43 +185,9 @@ class _PremiumScreenState extends ConsumerState<PremiumScreen> {
       );
       return;
     }
-    showLuxeSheet<void>(
-      context,
-      builder: (context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            LuxeSheetHeader(
-              title: 'Chưa mở thanh toán',
-              caption: 'Gói ${tier.label} · ${_period.label}',
-            ),
-            const Text(PaymentSheet.closedText, style: LuxeText.body),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                key: const ValueKey('premium-enter-code'),
-                onPressed: () {
-                  Navigator.of(context).pop();
-                  _openPromo();
-                },
-                child: const Text('Nhập mã giảm giá'),
-              ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Để sau'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    // QA 170 R-15: payments closed, so the way in is a code; open its
+    // field directly (the "Chưa mở thanh toán" sheet was one more step).
+    _openPromo();
   }
 
   void _openPromo() {
@@ -941,7 +907,21 @@ class _ActionBar extends StatelessWidget {
         : '$verb ${tier.label} · ${formatVnd(amount)}/${period == PlanPeriod.year ? 'năm' : 'tháng'}';
     final trial = plan.trialAvailable && !plan.isPremium;
     final Widget content;
-    if (covered) {
+    final end = plan.expiresAt?.toLocal();
+    if (plan.isPremium && plan.tier == tier && amount != 0 && !canPay) {
+      // QA 170 R-15: the plan in use says so and offers no activation
+      // (with payments closed only a code could, and then amount is 0).
+      content = LuxeNotice(
+        key: const ValueKey('premium-current'),
+        icon: Icons.check_circle_outline_rounded,
+        color: context.planAccent,
+        message: end == null
+            ? 'Đang dùng ${tier.label}'
+            : 'Đang dùng ${tier.label} · hết hạn '
+                  '${end.day.toString().padLeft(2, '0')}/'
+                  '${end.month.toString().padLeft(2, '0')}/${end.year}',
+      );
+    } else if (covered) {
       content = LuxeNotice(
         key: const ValueKey('premium-current'),
         icon: Icons.check_circle_outline_rounded,
@@ -951,7 +931,8 @@ class _ActionBar extends StatelessWidget {
             : 'Gói ${plan.tier.label} của bạn đã gồm mọi thứ của ${tier.label}. '
                   'Đổi sang ${tier.label} được sau khi gói hiện tại hết hạn.',
       );
-    } else if (trial && amount != 0) {
+    } else if (trial && amount != 0 && tier == PlanTier.ultra) {
+      // QA 170 R-15: the trial is Ultra's; on Pro the button is Pro's.
       content = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -960,6 +941,7 @@ class _ActionBar extends StatelessWidget {
             key: const ValueKey('premium-trial-ultra'),
             label: 'Dùng thử Ultra miễn phí ${plan.trialDays} ngày',
             busyLabel: 'Đang mở dùng thử…',
+            slowLabel: 'Đang bật Ultra cho tài khoản…',
             doneLabel: 'Đã mở dùng thử',
             icon: Icons.auto_awesome_rounded,
             onPressed: onTrial,

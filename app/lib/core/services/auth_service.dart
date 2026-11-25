@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'session_service.dart';
 import 'sync_service.dart';
+import '../../data/services/notification_service.dart';
 import '../../data/services/push_notification_service.dart';
 import 'vehicle_policy.dart';
 import 'api_service.dart';
@@ -402,6 +403,18 @@ class AuthService {
         // A missing foreground-service plugin must not prevent Firebase sign-out.
         debugPrint(
           '[AuthService] telemetry worker stop deferred (${error.runtimeType})',
+        );
+      }
+      // QA 170 R-53: reminders scheduled on this phone (charge time, dated
+      // maintenance) belong to this account; they kept firing after sign-out
+      // or for the next account.
+      try {
+        await NotificationService().cancelAll().timeout(
+          const Duration(seconds: 5),
+        );
+      } catch (error) {
+        debugPrint(
+          '[AuthService] reminder cancel deferred (${error.runtimeType})',
         );
       }
       // Đánh dấu explicit sign out trước khi sign out Firebase

@@ -345,13 +345,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('premium-buy-ultra')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 800));
-    expect(find.text('Chưa mở thanh toán'), findsOneWidget);
-    expect(find.text(PaymentSheet.closedText), findsOneWidget);
-    expect(find.textContaining('MoMo'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('premium-enter-code')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 800));
+    // QA 170 R-15: no in-between sheet, the code field opens at once.
     expect(find.text('Chưa mở thanh toán'), findsNothing);
+    expect(find.textContaining('MoMo'), findsNothing);
     final input = find.byKey(const ValueKey('premium-promo-input'));
     expect(input, findsOneWidget);
     await tester.enterText(input, 'FREE100');

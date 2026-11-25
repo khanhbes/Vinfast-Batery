@@ -39,11 +39,16 @@ class SmartChargeHistoryPage {
     required this.items,
     this.nextCursor,
     this.skippedLegacyDocuments = 0,
+    this.limitedByPlan = false,
   });
 
   final List<SmartChargingSession> items;
   final String? nextCursor;
   final int skippedLegacyDocuments;
+
+  /// The plan hides older sessions (Free: 30 days). The list then ends early
+  /// on purpose; it is not the whole history (QA 170 R-51).
+  final bool limitedByPlan;
 }
 
 class SmartChargeTelemetryPoint {

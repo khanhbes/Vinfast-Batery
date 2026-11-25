@@ -131,3 +131,20 @@ def test_lead_acid_is_scored_the_other_way_round():
     full = [_session(d, 21, 30, 100, reason="battery_full") for d in range(1, 15, 2)]
     assert any(c["level"] == "good" and "ắc quy chì" in c["text"]
                for c in charge_habits(full, now=NOW, lead_acid=True)["comments"])
+
+
+def test_qa170_full_charges_the_app_asked_for_are_not_too_often_full():
+    """QA 170 R-52: one rule. A full charge started while the gauge's trust
+    was not high is the calibration Pinova asked for, not a bad habit."""
+    asked = []
+    for d in range(1, 15, 2):
+        s = _session(d, 21, 30, 100, reason="battery_full")
+        s.gauge_trust_level = "medium"
+        asked.append(s)
+    out = charge_habits(asked, now=NOW)
+    assert out["stats"]["fullShare"] == 1.0
+    assert out["stats"]["extraFullShare"] == 0.0
+    assert out["stats"]["calibrationFulls"] == len(asked)
+    assert all(c["level"] != "warn" for c in out["comments"])
+    plain = [_session(d, 21, 30, 100, reason="battery_full") for d in range(1, 15, 2)]
+    assert any(c["level"] == "warn" for c in charge_habits(plain, now=NOW)["comments"])

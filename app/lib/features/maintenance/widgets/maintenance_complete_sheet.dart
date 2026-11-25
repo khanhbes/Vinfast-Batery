@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/widgets/luxe_settings.dart';
 import '../../../core/theme/luxe_theme.dart';
 import '../../../core/utils/number_text.dart';
 import '../../../core/widgets/luxe_kit.dart';
@@ -63,6 +64,9 @@ class MaintenanceCompleteSheet extends StatefulWidget {
 }
 
 class _MaintenanceCompleteSheetState extends State<MaintenanceCompleteSheet> {
+  /// Above this, saving asks first (QA 170 R-65).
+  static const bigJumpKm = 500;
+
   late final _odo = TextEditingController(
     text: widget.currentOdo > 0 ? '${widget.currentOdo}' : '',
   );
@@ -107,10 +111,6 @@ class _MaintenanceCompleteSheetState extends State<MaintenanceCompleteSheet> {
     String? costError;
     if (odo == null || odo <= 0 || odo > 999999) {
       odoError = 'Nhập số km trên đồng hồ lúc làm (1 đến 999 999).';
-    } else if (widget.currentOdo > 0 && odo > widget.currentOdo + 50) {
-      odoError =
-          'Lớn hơn ODO hiện tại của xe '
-          '(${groupThousands(widget.currentOdo)} km). Hãy cập nhật ODO trước.';
     }
     if (costText.isNotEmpty && (cost == null || cost > 999999999)) {
       costError = 'Nhập số tiền bằng chữ số, hoặc để trống.';
@@ -121,6 +121,20 @@ class _MaintenanceCompleteSheetState extends State<MaintenanceCompleteSheet> {
       _saveError = null;
     });
     if (odoError != null || costError != null) return false;
+    // QA 170 R-65: a larger ODO becomes the vehicle's ODO; a big jump is
+    // asked once, since it may be a typo.
+    if (widget.currentOdo > 0 && odo! > widget.currentOdo + bigJumpKm) {
+      final ok = await showLuxeConfirm(
+        context,
+        title: 'ODO cao hơn ${groupThousands(odo - widget.currentOdo)} km?',
+        message:
+            'Xe đang ở ${groupThousands(widget.currentOdo)} km. '
+            'Lưu ${groupThousands(odo)} km cũng sẽ cập nhật ODO của xe.',
+        confirmLabel: 'Đúng, lưu',
+        danger: false,
+      );
+      if (ok != true || !mounted) return false;
+    }
     final note = _note.text.trim();
     final MaintenanceCompletion record = (
       odo: odo!,
@@ -183,6 +197,8 @@ class _MaintenanceCompleteSheetState extends State<MaintenanceCompleteSheet> {
               button: true,
               label: 'Ngày làm ${DateFormat('dd/MM/yyyy').format(_date)}',
               excludeSemantics: true,
+              // QA 170 R-03: the action, or TalkBack and Switch Access see no button.
+              onTap: _pickDate,
               child: InkWell(
                 key: const ValueKey('maintenance-done-date'),
                 borderRadius: BorderRadius.circular(14),

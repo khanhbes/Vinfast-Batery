@@ -60,7 +60,7 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: TimedChargingSectionV2(
-              onStart: (_) async {},
+              onStart: (_, _) async {},
               onOff: () {},
               readyForControl: true,
               clock: () => DateTime(2026, 10, 29, 7),

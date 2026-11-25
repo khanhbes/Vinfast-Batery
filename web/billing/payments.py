@@ -15,6 +15,7 @@ already applied.
 """
 from __future__ import annotations
 
+from request_timing import mark
 import os
 import secrets
 import threading
@@ -217,8 +218,10 @@ class PaymentService:
 
     def checkout(self, uid: str, tier, period) -> dict:
         quote = self.quote(uid, tier, period)
+        mark("quote")
         now = self.clock()
         recent = self._user_orders(uid, limit=ORDERS_PER_HOUR + 5)
+        mark("recentOrders")
         if not quote["free"]:
             if not self.momo_ready:
                 raise BillingError("paymentUnavailable", "Thanh toán đang tạm đóng. Bạn thử lại sau.", 503)
@@ -243,8 +246,12 @@ class PaymentService:
         }
         if quote["free"]:
             self._put(order)
+            mark("putOrder")
             self._fulfil(order, trans_id=None)
-            return self.public(self._get(order_id) or order)
+            mark("fulfil")
+            result = self.public(self._get(order_id) or order)
+            mark("readBack")
+            return result
         label = "Pro" if quote["tier"] == "pro" else "Ultra"
         try:
             links = self.momo.create(
@@ -271,9 +278,11 @@ class PaymentService:
             if fresh.get("status") == "paid" or claimed is None or self.clock() - claimed < timedelta(minutes=1):
                 return fresh
             order = fresh
+        mark("claim")
         now = self.clock()
         uid = order["uid"]
         current = self.entitlements.state(uid, fresh=True)
+        mark("entitlementState")
         higher = (current["status"] == "active"
                   and features.RANK[current["tier"]] > features.RANK[order["tier"]])
         if higher:
@@ -288,8 +297,10 @@ class PaymentService:
                                          carried=int(order.get("credit") or 0),
                                          source=("momo" if order.get("method") == "momo"
                                                  or int(order.get("credit") or 0) > 0 else "promo"))
+        mark("applyPurchase")
         if order.get("promoCode"):
             self.promos.consume(uid, order["promoCode"], order_id)
+            mark("promoConsume")
         order = self._update(order, {"status": "paid", "paidAt": now, "transId": trans_id, "payType": pay_type})
         self._log("payment_paid", order_id, {"tier": order["tier"], "period": order["period"],
                                              "amount": order["amount"], "transId": trans_id})

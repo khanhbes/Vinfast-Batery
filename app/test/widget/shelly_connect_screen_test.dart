@@ -106,7 +106,7 @@ void main() {
       expect(cloudSearchBtn, findsOneWidget);
 
       // Switch to Flow 3 (Admin Code) via the visible step tab.
-      final adminTab = find.text('3. Mã Admin');
+      final adminTab = find.text('3. Mã kết nối');
       await tester.drag(find.byType(ListView).first, const Offset(0, 260));
       await tester.pump(const Duration(milliseconds: 250));
       await tester.ensureVisible(adminTab);
@@ -138,6 +138,12 @@ void main() {
       await tester.tap(find.text('1. Wi-Fi gần'));
       await tester.pump(const Duration(milliseconds: 1));
 
+      // QA 170 R-12: the buy-and-plug line sits above the tabs now.
+      await tester.scrollUntilVisible(
+        find.text('Tìm và kết nối Shelly'),
+        100,
+        scrollable: mainScrollable,
+      );
       expect(find.text('Tìm và kết nối Shelly'), findsOneWidget);
     },
   );

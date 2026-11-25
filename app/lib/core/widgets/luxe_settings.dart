@@ -245,6 +245,9 @@ class LuxeSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = _motion(context, 260);
+    // QA 170 R-16: on Free the accent is near the text colour, so "on" is a
+    // solid platinum track with a check on the knob, not only brighter.
+    final free = !context.plan.isPro && !context.plan.isUltra;
     return Semantics(
       toggled: value,
       enabled: onChanged != null,
@@ -272,7 +275,9 @@ class LuxeSwitch extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(99),
                 color: value
-                    ? context.planAccent.withValues(alpha: 0.28)
+                    ? free
+                          ? LuxeColors.platinum
+                          : context.planAccent.withValues(alpha: 0.28)
                     : LuxeColors.raised,
                 border: Border.all(
                   color: value
@@ -308,6 +313,13 @@ class LuxeSwitch extends StatelessWidget {
                           ]
                         : null,
                   ),
+                  child: value && free
+                      ? const Icon(
+                          Icons.check_rounded,
+                          size: 16,
+                          color: LuxeColors.shell,
+                        )
+                      : null,
                 ),
               ),
             ),

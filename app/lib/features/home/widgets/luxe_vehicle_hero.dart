@@ -23,6 +23,7 @@ class LuxeVehicleHero extends StatefulWidget {
     this.learned,
     this.rangePending = false,
     this.charging = false,
+    this.sessionActive = false,
     this.onOpenVehicle,
     this.onCharge,
   });
@@ -37,6 +38,11 @@ class LuxeVehicleHero extends StatefulWidget {
 
   /// QA 149: a charge is running; the % is the charge's estimate.
   final bool charging;
+
+  /// QA 170 R-42: a session runs for this vehicle even without a live
+  /// estimate (nothing plugged in yet); the card says so and stops offering
+  /// "Sạc ngay".
+  final bool sessionActive;
 
   /// QA 141: the learned model has not answered yet; range shows "—".
   final bool rangePending;
@@ -187,31 +193,31 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
                 ),
                 const SizedBox(width: 10),
                 if (hasPlate)
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: LuxeColors.hairlineStrong),
-                        color: LuxeColors.glass,
-                      ),
-                      child: Text(
-                        plate,
-                        style: const TextStyle(
-                          color: LuxeColors.platinum,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.8,
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: LuxeColors.hairlineStrong),
+                          color: LuxeColors.glass,
+                        ),
+                        child: Text(
+                          plate,
+                          style: const TextStyle(
+                            color: LuxeColors.platinum,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.8,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
               ],
             ),
             const SizedBox(height: 10),
@@ -320,6 +326,8 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
                       Text(
                         widget.charging
                             ? 'Đang sạc · ước tính'
+                            : widget.sessionActive
+                            ? 'Đang sạc · số trước khi cắm'
                             : updated == null
                             ? 'Pin hiện tại'
                             : 'Pin · cập nhật $updated',
@@ -370,7 +378,10 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
             const SizedBox(height: 12),
             _ChargeBar(level: (percent ?? 0) / 100),
             const SizedBox(height: 12),
-            _ChargeStatusRow(charging: widget.charging, onCharge: widget.onCharge),
+            _ChargeStatusRow(
+              charging: widget.charging || widget.sessionActive,
+              onCharge: widget.onCharge,
+            ),
           ],
         ),
       ),
@@ -703,7 +714,6 @@ class _ChargeBar extends StatelessWidget {
   );
 }
 
-
 /// "1 ngày trước" from a reading time; null when unknown (QA 169).
 String? _ago(DateTime? at, [DateTime? now]) {
   if (at == null) return null;
@@ -756,7 +766,9 @@ class _ChargeStatusRow extends StatelessWidget {
             ),
           ],
         );
-        final button = onCharge == null
+        // QA 170 R-11: no "Sạc ngay" without a linked plug; the Overview's
+        // next-step card explains the plug instead.
+        final button = onCharge == null || (!linked && !charging)
             ? null
             : FilledButton.icon(
                 key: const ValueKey('hero-charge-now'),
@@ -771,7 +783,8 @@ class _ChargeStatusRow extends StatelessWidget {
           builder: (context, c) {
             // Narrow or large text: the button goes under the line.
             final stacked =
-                c.maxWidth < 300 || MediaQuery.textScalerOf(context).scale(1) > 1.3;
+                c.maxWidth < 300 ||
+                MediaQuery.textScalerOf(context).scale(1) > 1.3;
             if (button == null) return status;
             if (stacked) {
               return Column(
@@ -780,7 +793,11 @@ class _ChargeStatusRow extends StatelessWidget {
               );
             }
             return Row(
-              children: [Expanded(child: status), const SizedBox(width: 8), button],
+              children: [
+                Expanded(child: status),
+                const SizedBox(width: 8),
+                button,
+              ],
             );
           },
         );

@@ -686,6 +686,7 @@ class ServerSmartChargerService {
           )
           .toList(),
       nextCursor: data['nextCursor']?.toString(),
+      limitedByPlan: data['limitedByPlan'] == true,
     );
   }
 

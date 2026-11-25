@@ -277,6 +277,11 @@ class _OptionTile extends StatelessWidget {
     selected: selected,
     label: '$title. $caption${selected ? '. Đang dùng' : ''}',
     excludeSemantics: true,
+    // QA 170 R-03: the action, or TalkBack and Switch Access see no button.
+    onTap: () {
+      HapticFeedback.selectionClick();
+      onTap();
+    },
     child: Material(
       type: MaterialType.transparency,
       child: InkWell(

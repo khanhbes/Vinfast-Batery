@@ -2261,7 +2261,15 @@ class SmartChargeRepository:
             }
         if self.db:
             root = self.db.collection("users").document(uid)
-            self.db.collection("AiVehicleProfiles").document(_profile_id(uid, vehicle_id)).delete()
+            profile_doc = self.db.collection("AiVehicleProfiles").document(_profile_id(uid, vehicle_id))
+            # QA 170 R-48: the owner's Giám sát sạc settings are choices, not
+            # learned data; keep them when the AI data is erased.
+            snapshot = profile_doc.get()
+            data = (snapshot.to_dict() or {}) if snapshot.exists else {}
+            monitor = data.get("chargeMonitor") if data.get("ownerUid") == uid else None
+            profile_doc.delete()
+            if isinstance(monitor, dict):
+                profile_doc.set({"ownerUid": uid, "vehicleId": vehicle_id, "chargeMonitor": monitor})
             root.collection("personalChargingProfiles").document(vehicle_id).delete()
             samples = root.collection("chargingTrainingSamples").where("vehicleId", "==", vehicle_id).stream()
             for sample in samples:
@@ -2943,7 +2951,10 @@ def _profile(uid: str, vehicle_id: str, data: dict) -> PersonalChargingProfile:
     quality = data.get("quality") if isinstance(data.get("quality"), dict) else {}
     return PersonalChargingProfile(
         owner_uid=uid, vehicle_id=vehicle_id,
-        consent_enabled=bool(data.get("consentEnabled")),
+        # QA 170 R-47: Giám sát sạc settings and the charge reference share this
+        # document, so it can exist without the field; missing means on, like a
+        # vehicle with no document at all (service.set_learning_consent default).
+        consent_enabled=data.get("consentEnabled") is not False,
         auto_train=data.get("autoTrain") is not False,
         valid_sessions=int(data.get("validSessions") or 0),
         power_sessions=int(data.get("powerSessions") or 0),

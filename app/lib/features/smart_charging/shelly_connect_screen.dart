@@ -616,14 +616,30 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
   Widget _buildStepIndicator(AppUiColors ui) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
-      child: LuxeSegmented<int>(
-        segments: const [
-          (1, '1. Wi-Fi gần'),
-          (2, '2. Cloud'),
-          (3, '3. Mã Admin'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // QA 170 R-12: what to buy and how to plug it, before the ways in.
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: Text(
+              'Cần ổ Shelly Plug S Gen3 (mua riêng). Cắm ổ vào ổ điện nhà, '
+              'rồi cắm bộ sạc xe vào ổ. Sau đó chọn một cách kết nối: Wi-Fi '
+              'gần, tài khoản Shelly Cloud, hoặc mã 6 ký tự do quản trị viên cấp.',
+              key: ValueKey('shelly-connect-intro'),
+              style: LuxeText.caption,
+            ),
+          ),
+          LuxeSegmented<int>(
+            segments: const [
+              (1, '1. Wi-Fi gần'),
+              (2, '2. Cloud'),
+              (3, '3. Mã kết nối'),
+            ],
+            selected: _activeFlow,
+            onChanged: (v) => setState(() => _activeFlow = v),
+          ),
         ],
-        selected: _activeFlow,
-        onChanged: (v) => setState(() => _activeFlow = v),
       ),
     );
   }
@@ -1074,7 +1090,7 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
       ),
       const SizedBox(height: 14),
       SizedBox(
-        height: 46,
+        height: 48,
         child: FilledButton.icon(
           onPressed: _discover,
           icon: const Icon(Icons.search_rounded),

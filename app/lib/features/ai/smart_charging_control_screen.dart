@@ -30,6 +30,7 @@ import '../achievements/achievements_screen.dart';
 import '../achievements/controllers/achievements_controller.dart';
 import '../achievements/models/achievement.dart';
 import '../achievements/services/achievement_signals.dart';
+import '../home/widgets/luxe_dashboard_cards.dart';
 import 'services/learning_flow.dart';
 import '../achievements/widgets/achievement_unlock_ceremony.dart';
 import '../smart_charging/smart_charger_setup_hub_screen.dart';
@@ -79,9 +80,15 @@ class SmartChargingControlScreen extends ConsumerStatefulWidget {
     this.startSocSavedAt,
     this.startSocSource,
     this.currentOdoKm,
+    this.hasBatteryReading = true,
   });
   final String vehicleId;
   final double currentSoc;
+
+  /// QA 170 R-02: false while the vehicle has no % yet. [currentSoc] is then
+  /// the model's placeholder 100, so the plan asks for the reading instead of
+  /// showing "100% · Pin đã đầy".
+  final bool hasBatteryReading;
   final bool embedded;
 
   /// QA 148: ask for the gauge's % when the saved one is old or an estimate.
@@ -545,6 +552,26 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
                                               ShellyConnectionCoordinator
                                                   .shared
                                                   .current;
+                                          if (!widget.hasBatteryReading) {
+                                            return Padding(
+                                              padding: const EdgeInsets.only(
+                                                top: 4,
+                                              ),
+                                              child: LuxeFirstReadingPrompt(
+                                                key: const ValueKey(
+                                                  'charge-first-reading',
+                                                ),
+                                                onEnter: () =>
+                                                    BatteryReadingFlow.run(
+                                                      context,
+                                                      vehicleId:
+                                                          widget.vehicleId,
+                                                      currentOdoKm:
+                                                          widget.currentOdoKm,
+                                                    ),
+                                              ),
+                                            );
+                                          }
                                           return aiMode
                                               ? _buildAiPlan(
                                                   context,
@@ -640,13 +667,12 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
     final draft = state.draft;
     // QA 158: the server's trust when a forecast carries it (every real
     // charge and the energy since the last full one); otherwise the count.
+    // QA 170 R-52 (owner's choice): one rule, the gauge's trust. The count
+    // of partial charges no longer nudges on its own.
     final trust = state.preview?.gaugeTrust;
-    final sinceFull = chargesSinceFull(state.history);
-    final suggestFullAfter = trust != null
-        ? (trust.isHigh ? null : trust.sessionsSinceFull)
-        : sinceFull >= fullChargeSuggestAfter
-        ? sinceFull
-        : null;
+    final suggestFullAfter = trust == null || trust.isHigh
+        ? null
+        : trust.sessionsSinceFull;
     final busy =
         state.phase == SmartChargingViewPhase.loading ||
         state.phase == SmartChargingViewPhase.starting;
@@ -988,11 +1014,12 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
               ? 'Hãy kết nối Shelly qua Thiết lập trước khi bật sạc.'
               : null),
       readyForControl: ready,
-      onStart: (stopAt) => _startTimedCharge(
+      onStart: (stopAt, sending) => _startTimedCharge(
         state,
         controller,
         stopAt.difference(DateTime.now()),
         stopAt: stopAt,
+        sending: sending,
       ),
       onOff: () => _emergencyOff(controller),
       onOpenSetup: () => _openSetup(controller),
@@ -1463,6 +1490,7 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
     SmartChargingController controller,
     Duration duration, {
     DateTime? stopAt,
+    VoidCallback? sending,
   }) async {
     // QA 161: ON needs the server; say so before the sheet.
     if (!OnlineGate.allows('bật sạc')) return;
@@ -1490,6 +1518,7 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
       );
       return;
     }
+    sending?.call();
 
     // The confirmation took time: the length is taken again from the chosen
     // clock time (the server takes it once more right before ON).

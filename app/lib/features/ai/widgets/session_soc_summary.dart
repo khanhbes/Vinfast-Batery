@@ -39,7 +39,7 @@ class SessionSocSummary extends StatelessWidget {
     final endLabel = actualValid
         ? 'Thực tế cuối'
         : (estimatedValid
-              ? 'SOC ước tính'
+              ? '% pin ước tính'
               : (session.state.isTerminal ? 'Ước tính cuối' : 'Hiện tại'));
     // A timed charge started without a target is stored with target =
     // start % (QA 135: "Mục tiêu 11%" for 11 -> 81 %). That is no plan.
@@ -62,7 +62,7 @@ class SessionSocSummary extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'Tiến trình sạc pin (SOC)',
+                      'Tiến trình % pin',
                       style: TextStyle(
                         color: LuxeColors.text,
                         fontSize: 15.5,
@@ -198,7 +198,7 @@ class SessionSocSummary extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             actualValid
-                ? '✓ SOC cuối được ghi nhận theo thông số người dùng xác nhận.'
+                ? '% pin lúc kết thúc theo số bạn đã xác nhận.'
                 : '• Số đo SOC ước tính dựa trên công suất nạp lưới và dung lượng xe.',
             style: const TextStyle(
               fontSize: 11.5,

@@ -116,6 +116,7 @@ class _ChargeControl extends ConsumerWidget {
               startSocSavedAt: value.batteryDataUpdatedAt,
               startSocSource: value.batteryDataSource,
               currentOdoKm: value.currentOdo.toDouble(),
+              hasBatteryReading: value.hasBatteryData,
             ),
     );
   }

@@ -19,11 +19,7 @@ class DashboardWidgetId {
   /// efficiency card left Tổng quan; each number is shown once (range and
   /// km per 1 % are in the vehicle card). Their ids stay readable so old
   /// saved layouts load; unknown ids are dropped when normalised.
-  static const List<String> all = [
-    quickActions,
-    batteryHealth,
-    recentCharging,
-  ];
+  static const List<String> all = [quickActions, batteryHealth, recentCharging];
 
   static String getTitleVi(String id) {
     switch (id) {
@@ -66,7 +62,7 @@ class DashboardWidgetId {
   static String getSubtitleVi(String id) {
     switch (id) {
       case quickActions:
-        return 'Các nút thao tác nhanh: Sạc, Chuyến đi, Bảo dưỡng, Đồng bộ';
+        return 'Lộ trình, Bảo dưỡng, Giám sát sạc và cập nhật % pin';
       case batteryStatistics:
         return 'Thẻ thông số: SoC, dung lượng, điện áp, chu kỳ sạc';
       case rangePrediction:
@@ -112,7 +108,13 @@ class DashboardPreferencesService extends ChangeNotifier {
   Set<String> _dismissedTours = <String>{};
   String? _uid;
   final int _guideSchemaVersion = 2;
-  String _updatedAt = DateTime.now().toUtc().toIso8601String();
+  // QA 170 R-58: no local save yet = oldest possible, so a fresh device
+  // takes the account's saved layout instead of pushing defaults over it.
+  static final String _neverSaved = DateTime.fromMillisecondsSinceEpoch(
+    0,
+    isUtc: true,
+  ).toIso8601String();
+  String _updatedAt = _neverSaved;
 
   bool _initialized = false;
   Timer? _remoteSyncTimer;
@@ -153,7 +155,7 @@ class DashboardPreferencesService extends ChangeNotifier {
     _completedTours = <String>{};
     _pendingAutoTours = <String>{};
     _dismissedTours = <String>{};
-    _updatedAt = DateTime.now().toUtc().toIso8601String();
+    _updatedAt = _neverSaved;
     await initialize();
   }
 

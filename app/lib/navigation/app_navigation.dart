@@ -185,7 +185,11 @@ class _AppNavigationState extends ConsumerState<AppNavigation> {
   }
 
   Future<void> _tryShowFirstRunGuide({bool manual = false}) async {
-    if (!mounted || (!manual && _guideShown)) return;
+    // QA 170 R-10 (owner's choice): the Overview's "Việc tiếp theo" card
+    // points at the first thing to do; the 4-step tour opens only when asked
+    // for (Xem lại hướng dẫn).
+    if (!manual) return;
+    if (!mounted) return;
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return;
     final preferences = ref.read(dashboardPreferencesProvider);

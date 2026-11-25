@@ -157,8 +157,7 @@ class _EditCurrentBatterySheetState extends State<EditCurrentBatterySheet> {
             title: widget.savedNote == null
                 ? 'Chỉnh mức pin hiện tại'
                 : 'Đồng hồ xe đang báo bao nhiêu %?',
-            caption:
-                'Điều chỉnh mức pin thực tế nếu xe chưa đồng bộ với ứng dụng',
+            caption: 'Nhập đúng số % trên đồng hồ xe',
             trailing: LuxeCircleButton(
               icon: Icons.close_rounded,
               tooltip: 'Đóng',

@@ -30,15 +30,16 @@ class LuxeExpandRoute<T> extends PageRouteBuilder<T> {
   LuxeExpandRoute({required WidgetBuilder builder, Rect? origin})
     : super(
         pageBuilder: (context, _, _) => builder(context),
-        transitionDuration: const Duration(milliseconds: 440),
-        reverseTransitionDuration: const Duration(milliseconds: 320),
+        // QA 170 R-17: same pace as every page (300 ms, easeOutCubic).
+        transitionDuration: const Duration(milliseconds: 300),
+        reverseTransitionDuration: const Duration(milliseconds: 260),
         transitionsBuilder: (context, animation, _, child) {
           if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
             return child;
           }
           final curved = CurvedAnimation(
             parent: animation,
-            curve: LuxeMotion.enter,
+            curve: Curves.easeOutCubic,
             reverseCurve: LuxeMotion.exit,
           );
           if (origin == null) {

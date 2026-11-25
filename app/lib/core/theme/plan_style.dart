@@ -14,6 +14,7 @@ abstract final class PlanColors {
   static const silver = Color(0xFFC9D2E0);
   static const steel = Color(0xFF8FA9D6);
   static const steelText = Color(0xFFB4C6E6);
+  static const steelDeep = Color(0xFF6E8CC4);
 
   // QA 140 (owner's choice): Ultra takes Viber-like pink → violet → blue
   // instead of the violet/cyan/emerald aurora.
@@ -85,7 +86,12 @@ class PlanStyle extends ThemeExtension<PlanStyle> {
   static const pro = PlanStyle._(
     tier: PlanTier.pro,
     accent: PlanColors.steelText,
-    accentColors: [PlanColors.silverHi, PlanColors.silver, PlanColors.steel],
+    // QA 170 R-16: steel-blue from the first stop; silver-white read as Free.
+    accentColors: [
+      PlanColors.steelText,
+      PlanColors.steel,
+      PlanColors.steelDeep,
+    ],
     glassColors: [Color(0x16C9D2E0), Color(0x078FA9D6)],
     glassBorder: Color(0x33B4C6E6),
     ambient: Color(0xFF161B24),

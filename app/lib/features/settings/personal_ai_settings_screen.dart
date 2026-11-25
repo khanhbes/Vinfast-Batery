@@ -282,7 +282,9 @@ class _PersonalAiSettingsState extends ConsumerState<PersonalAiSettingsScreen> {
       context,
       title: 'Xóa dữ liệu AI cá nhân?',
       message:
-          'Mô hình và toàn bộ mẫu học của xe này sẽ bị xóa vĩnh viễn. Dữ liệu sạc trong lịch sử không bị xóa.',
+          // QA 170 R-48: say everything this erases (the profile document also
+          // holds Sức khỏe pin's baseline and Giám sát sạc's learned normal).
+          'Sẽ xóa vĩnh viễn của xe này: mô hình dự đoán và mẫu học, mốc so sánh của Sức khỏe pin, mức sạc bình thường của Giám sát sạc. Lịch sử sạc và cài đặt cảnh báo được giữ.',
       confirmLabel: 'Xóa dữ liệu',
     );
     if (confirmed != true) return;

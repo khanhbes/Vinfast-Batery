@@ -119,8 +119,11 @@ class UtilitiesScreen extends ConsumerWidget {
                         context,
                         ref,
                         vehicleId: ref.read(selectedVehicleIdProvider),
-                        currentSoc: vehicleContext.vehicle?.currentBattery
-                            .toDouble(),
+                        // QA 170 R-02: no reading yet is unknown, not 100%.
+                        currentSoc:
+                            vehicleContext.vehicle?.hasBatteryData == true
+                            ? vehicleContext.vehicle!.currentBattery.toDouble()
+                            : null,
                         currentOdoKm: vehicleContext.vehicle?.currentOdo
                             .toDouble(),
                       ),

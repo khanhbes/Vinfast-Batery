@@ -561,6 +561,8 @@ class _FeedbackButton extends StatelessWidget {
     selected: isSelected,
     label: icon == Icons.thumb_up_alt_rounded ? 'Hữu ích' : 'Chưa hữu ích',
     excludeSemantics: true,
+    // QA 170 R-03: the action, or TalkBack and Switch Access see no button.
+    onTap: onTap,
     child: IconButton(
       onPressed: onTap,
       icon: AnimatedSwitcher(

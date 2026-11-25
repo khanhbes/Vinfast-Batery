@@ -6,9 +6,7 @@ import '../../core/constants/beta_capabilities.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:permission_handler/permission_handler.dart';
 import '../../data/services/shelly_connection_coordinator.dart';
-import '../../data/services/push_notification_service.dart';
 
 import '../../core/theme/luxe_theme.dart';
 import '../../core/widgets/luxe_settings.dart';
@@ -17,10 +15,6 @@ import '../../core/services/sync_service.dart';
 import '../../core/services/settings_service.dart';
 import '../../core/widgets/app_popup.dart';
 import '../smart_charging/smart_charger_setup_hub_screen.dart';
-import 'appearance_sheet.dart';
-import 'appearance_screen.dart';
-import '../../core/providers/appearance_provider.dart';
-import '../ai/assistant_settings_screen.dart';
 import '../ai/bot_release.dart';
 import 'about_screen.dart';
 import 'personal_ai_settings_screen.dart';
@@ -42,7 +36,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  bool _pushNotifications = false;
   bool _isLoading = false;
   String _appVersion = '…';
   String _shellyLabel = 'Shelly chưa kết nối';
@@ -60,7 +53,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
     _applyShellyState(ShellyConnectionCoordinator.shared.current);
     _settingsService.addListener(_onSettingsChanged);
-    PushNotificationService.instance.userChoice.addListener(_onPushChoice);
     _settingsService.initialize();
     _loadSettings();
     _loadAppVersion();
@@ -99,7 +91,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   void dispose() {
     _shellySubscription?.cancel();
     _settingsService.removeListener(_onSettingsChanged);
-    PushNotificationService.instance.userChoice.removeListener(_onPushChoice);
     super.dispose();
   }
 
@@ -107,19 +98,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (mounted) setState(() {});
   }
 
-  void _onPushChoice() {
-    final choice = PushNotificationService.instance.userChoice.value;
-    if (mounted && choice != null) setState(() => _pushNotifications = choice);
-  }
-
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
-    final notificationPermission = await Permission.notification.status;
     if (!mounted) return;
     setState(() {
-      _pushNotifications =
-          (prefs.getBool('pushNotifications') ?? false) &&
-          notificationPermission.isGranted;
       _developerUnlocked = prefs.getBool('developerModeUnlocked') ?? false;
     });
   }
@@ -157,18 +139,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       // Task 125: profile, vehicles, Shelly, notification centre, guide and
       // sign-out live on the Settings tab; this page keeps system options
       // only (one row per destination).
-      const LuxeSectionLabel('Trí tuệ nhân tạo (AI)'),
-      LuxeSettingsGroup(
-        children: [
-          // QA 163: Pinova Bot's own settings.
-          LuxeSettingsRow(
-            key: const ValueKey('settings-pinova-bot'),
-            icon: Icons.smart_toy_rounded,
-            title: 'Pinova Bot',
-            subtitle: 'Giọng trả lời, mẹo mỗi ngày, bộ nhớ',
-            onTap: () => AssistantSettingsScreen.open(context),
-          ),
-          if (BetaCapabilities.advancedAi)
+      // QA 170 R-20: Pinova Bot, Giao diện and Thông báo đẩy are on the
+      // Settings tab now; Ngôn ngữ had one choice and is gone.
+      if (BetaCapabilities.advancedAi) ...[
+        const LuxeSectionLabel('Trí tuệ nhân tạo (AI)'),
+        LuxeSettingsGroup(
+          children: [
             LuxeSettingsRow(
               icon: Icons.psychology_alt_rounded,
               title: 'AI cá nhân',
@@ -177,23 +153,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   : null,
               onTap: _openPersonalAi,
             ),
-        ],
-      ),
-      const LuxeSectionLabel('Thông báo'),
-      LuxeSettingsGroup(
-        children: [
-          LuxeSettingsRow(
-            icon: Icons.notifications_active_rounded,
-            title: 'Thông báo đẩy',
-            subtitle: 'Nhận cảnh báo quan trọng trên thiết bị',
-            trailing: LuxeSwitch(
-              value: _pushNotifications,
-              onChanged: _setPushNotifications,
-              semanticLabel: 'Thông báo đẩy',
-            ),
-          ),
-        ],
-      ),
+          ],
+        ),
+      ],
       const LuxeSectionLabel('Dữ liệu và quyền riêng tư'),
       LuxeSettingsGroup(
         children: [
@@ -218,23 +180,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       const LuxeSectionLabel('Ứng dụng'),
       LuxeSettingsGroup(
         children: [
-          LuxeSettingsRow(
-            key: const ValueKey('settings-appearance'),
-            icon: Icons.palette_rounded,
-            title: 'Giao diện',
-            subtitle: AppearanceScreen.summary(
-              ref.watch(effectiveAppearanceProvider),
-            ),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const AppearanceScreen()),
-            ),
-          ),
-          LuxeSettingsRow(
-            icon: Icons.language_rounded,
-            title: 'Ngôn ngữ',
-            subtitle: _getAppearanceValue(),
-            onTap: _showAppearanceSheet,
-          ),
           // QA 165: shown once unlocked by seven taps on the version.
           if (ref.watch(devViewProvider).unlocked)
             LuxeSettingsRow(
@@ -342,7 +287,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         child: LuxePageHeader(
                           eyebrow: 'Hệ thống',
                           title: 'Cài đặt hệ thống',
-                          caption: 'Thông báo đẩy, dữ liệu và giao diện',
+                          caption: 'Dữ liệu, phiên bản và thông tin ứng dụng',
                         ),
                       ),
                       const SizedBox(height: 18),
@@ -360,24 +305,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       ),
     );
-  }
-
-  Future<void> _setPushNotifications(bool value) async {
-    final enabled = await PushNotificationService.instance.setEnabledByUser(
-      value,
-    );
-    if (!mounted) return;
-    setState(() => _pushNotifications = enabled);
-    if (value && !enabled) {
-      AppPopup.showWarning(
-        'Thông báo chưa được bật',
-        detail:
-            'Bạn có thể cho phép thông báo trong phần Cài đặt của thiết bị.',
-        action: () => openAppSettings(),
-        actionLabel: 'MỞ CÀI ĐẶT',
-        userInitiated: true,
-      );
-    }
   }
 
   void _openPersonalAi() {
@@ -428,12 +355,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     AppPopup.showSuccess('Đã mở Developer Mode');
   }
 
-  Future<void> _showAppearanceSheet() => showLuxeSheet<void>(
-    context,
-    isScrollControlled: true,
-    builder: (_) => AppearanceSheet(settings: _settingsService),
-  );
-
   Future<void> _showDeveloperSheet() => showLuxeSheet<void>(
     context,
     builder: (context) => SafeArea(
@@ -480,11 +401,4 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ],
     ),
   );
-
-  String _getAppearanceValue() {
-    return switch (_settingsService.getLanguage()) {
-      AppLanguage.english => 'English',
-      _ => 'Tiếng Việt',
-    };
-  }
 }

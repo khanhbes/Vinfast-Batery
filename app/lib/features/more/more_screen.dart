@@ -33,7 +33,10 @@ import '../settings/settings_screen.dart';
 import '../settings/vehicle_garage_screen.dart';
 import '../smart_charging/smart_charger_setup_hub_screen.dart';
 import 'widgets/luxe_tile_grid.dart';
-import '../settings/assistant_memory_screen.dart';
+import '../ai/assistant_settings_screen.dart';
+import '../settings/appearance_screen.dart';
+import '../settings/push_notifications_row.dart';
+import '../../core/providers/appearance_provider.dart';
 import '../../core/services/guide_registry.dart';
 import '../premium/plan_tag.dart';
 import '../../core/theme/plan_style.dart';
@@ -263,13 +266,25 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
                 index: 2,
                 child: LuxeSettingsGroup(
                   children: [
+                    // QA 170 R-20: one Bot entry (its memory is inside) and
+                    // Giao diện, Thông báo đẩy one level up.
                     LuxeSettingsRow(
-                      key: const ValueKey('more-assistant-memory'),
-                      icon: Icons.auto_awesome_rounded,
-                      title: 'Pinova Bot đang nhớ gì',
-                      subtitle: 'Xem, xóa hoặc tắt học cá nhân của trợ lý',
-                      onTap: () => _push(const AssistantMemoryScreen()),
+                      key: const ValueKey('settings-pinova-bot'),
+                      icon: Icons.smart_toy_rounded,
+                      title: 'Pinova Bot',
+                      subtitle: 'Giọng trả lời, mẹo mỗi ngày, bộ nhớ',
+                      onTap: () => AssistantSettingsScreen.open(context),
                     ),
+                    LuxeSettingsRow(
+                      key: const ValueKey('settings-appearance'),
+                      icon: Icons.palette_rounded,
+                      title: 'Giao diện',
+                      subtitle: AppearanceScreen.summary(
+                        ref.watch(effectiveAppearanceProvider),
+                      ),
+                      onTap: () => _push(const AppearanceScreen()),
+                    ),
+                    const PushNotificationsRow(),
                     if (BetaCapabilities.advancedAi)
                       LuxeSettingsRow(
                         icon: Icons.psychology_rounded,
@@ -288,7 +303,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
                     LuxeSettingsRow(
                       icon: Icons.tune_rounded,
                       title: 'Cài đặt hệ thống',
-                      subtitle: 'Thông báo đẩy, dữ liệu, giao diện',
+                      subtitle: 'Dữ liệu, phiên bản và thông tin ứng dụng',
                       onTap: () => _push(const SettingsScreen()),
                     ),
                   ],
@@ -442,9 +457,13 @@ class _ProfileCard extends StatelessWidget {
                                   ),
                                 ),
                               ),
+                              // QA 170 R-13: its 48 dp target sat in the
+                              // middle of the card and opened Premium
+                              // instead of Hồ sơ.
                               const CurrentPlanTag(
                                 key: ValueKey('settings-plan-tag'),
                                 large: true,
+                                tappable: false,
                               ),
                             ],
                           ),

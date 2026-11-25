@@ -191,6 +191,24 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
+  testWidgets('QA 170 R-02: no reading yet is unknown, not 100%', (
+    tester,
+  ) async {
+    final api = _FakeNight();
+    await _pump(
+      tester,
+      const NightChargingScreen(vehicleId: 'v1'),
+      1,
+      [nightChargingApiProvider.overrideWithValue(api)],
+      height: 2400,
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('—'), findsOneWidget);
+    expect(find.text('40%'), findsNothing);
+    expect(find.byKey(const ValueKey('night-too-high')), findsNothing);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
   testWidgets('a finished night charge returns to the form', (tester) async {
     final api = _FakeNight()
       ..plan = NightPlan.fromMap({

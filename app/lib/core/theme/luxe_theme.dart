@@ -643,10 +643,13 @@ class LuxePageTransitionsBuilder extends PageTransitionsBuilder {
   const LuxePageTransitionsBuilder();
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 460);
+  /// QA 170 R-17 (owner's choice): 300 ms on easeOutCubic. The luxe curve
+  /// put three quarters of the move in the first 92 ms, where the phone drops
+  /// frames.
+  Duration get transitionDuration => const Duration(milliseconds: 300);
 
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 340);
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 260);
 
   @override
   Widget buildTransitions<T>(
@@ -659,12 +662,12 @@ class LuxePageTransitionsBuilder extends PageTransitionsBuilder {
     if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) return child;
     final enter = CurvedAnimation(
       parent: animation,
-      curve: LuxeMotion.enter,
+      curve: Curves.easeOutCubic,
       reverseCurve: LuxeMotion.exit,
     );
     final recede = CurvedAnimation(
       parent: secondaryAnimation,
-      curve: LuxeMotion.enter,
+      curve: Curves.easeOutCubic,
       reverseCurve: Curves.easeOutCubic,
     );
     return AnimatedBuilder(
@@ -932,8 +935,11 @@ class LuxeGlass extends StatelessWidget {
               ? context.planAccent.withValues(alpha: 0.75)
               : quiet
               ? plan.glassBorder.withValues(alpha: plan.glassBorder.a * 0.45)
+              // QA 170 R-16: Pro's own mark, a steel edge on the main card.
+              : raised && plan.isPro
+              ? PlanColors.steel.withValues(alpha: 0.6)
               : plan.glassBorder,
-          width: selected ? 1.3 : 1,
+          width: selected || (raised && plan.isPro) ? 1.3 : 1,
         ),
         boxShadow: selected
             ? [

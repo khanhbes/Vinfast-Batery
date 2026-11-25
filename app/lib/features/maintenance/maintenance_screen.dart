@@ -22,6 +22,7 @@ import 'widgets/maintenance_complete_sheet.dart';
 import '../../data/repositories/maintenance_repository.dart';
 import 'vinfast_service_catalog.dart';
 import '../../core/widgets/luxe_kit.dart';
+import '../../core/services/auth_service.dart';
 import '../../core/widgets/luxe_settings.dart';
 import '../../core/widgets/app_popup.dart';
 import '../../core/theme/plan_style.dart';
@@ -39,6 +40,7 @@ class MaintenanceScreen extends ConsumerStatefulWidget {
 
 class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
   int _currentOdo = 0;
+  bool _handbook = false;
   _UrgencyFilter _filter = _UrgencyFilter.all;
   Future<List<AccountReminder>>? _reminders;
   String? _remindersFor;
@@ -65,9 +67,11 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
     // QA 137: the ODO follows the vehicle live: a reading saved from the
     // Overview, a confirmed charge or Pinova Bot shows here at once (it was
     // read once when the screen opened).
-    _currentOdo = vehicleId.isEmpty
-        ? 0
-        : ref.watch(vehicleProvider(vehicleId)).valueOrNull?.currentOdo ?? 0;
+    final vehicle = vehicleId.isEmpty
+        ? null
+        : ref.watch(vehicleProvider(vehicleId)).valueOrNull;
+    _currentOdo = vehicle?.currentOdo ?? 0;
+    _handbook = VinFastSchedule.appliesTo(vehicle?.modelName);
     if (vehicleId.isNotEmpty && _remindersFor != vehicleId) {
       _remindersFor = vehicleId;
       _reminders = AccountReminderService.instance.list(vehicleId);
@@ -169,7 +173,7 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
                   child: LuxeReveal(child: _buildOdoHero(tasks)),
                 ),
               ),
-              if (tasks.isNotEmpty)
+              if (tasks.isNotEmpty && _handbook)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -358,7 +362,7 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
               onTap: () => _showAddEditDialog(context, task: task),
               onComplete: () => _completeTask(task),
               onDelete: () => _confirmDelete(task),
-              onChecklist: VinFastSchedule.isVisit(task)
+              onChecklist: _handbook && VinFastSchedule.isVisit(task)
                   ? () => VinFastScheduleSheet.showChecklist(
                       context,
                       milestone: task.targetOdo,
@@ -399,24 +403,36 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
           ),
           if (noTasks) ...[
             const SizedBox(height: 6),
-            const Text(
-              'Tạo mốc bảo dưỡng định kỳ kế tiếp theo sổ tay VinFast, hoặc tự thêm mốc riêng.',
+            Text(
+              _handbook
+                  ? 'Tạo mốc bảo dưỡng định kỳ kế tiếp theo sổ tay VinFast, hoặc tự thêm mốc riêng.'
+                  : 'Thêm mốc theo sổ bảo dưỡng của xe bạn.',
               textAlign: TextAlign.center,
               style: LuxeText.body,
             ),
             const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: () => _openStandardSchedule(tasks),
-                icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                label: const Text('Tạo lịch chuẩn VinFast'),
+            if (_handbook) ...[
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () => _openStandardSchedule(tasks),
+                  icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                  label: const Text('Tạo lịch chuẩn VinFast'),
+                ),
               ),
-            ),
-            TextButton(
-              onPressed: () => _showAddEditDialog(context),
-              child: const Text('Thêm mốc đầu tiên'),
-            ),
+              TextButton(
+                onPressed: () => _showAddEditDialog(context),
+                child: const Text('Thêm mốc đầu tiên'),
+              ),
+            ] else
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () => _showAddEditDialog(context),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Thêm mốc đầu tiên'),
+                ),
+              ),
           ],
         ],
       ),
@@ -595,6 +611,17 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
             'costVnd': record.costVnd,
             'completionNote': record.note,
           });
+          // QA 170 R-65: the odometer read at the service is the newest one.
+          final vehicleId = ref.read(selectedVehicleIdProvider);
+          if (vehicleId.isNotEmpty && record.odo > _currentOdo) {
+            await AuthService().updateVehicle(
+              vehicleId: vehicleId,
+              updates: {
+                'currentOdo': record.odo.toDouble(),
+                'hasOdoData': true,
+              },
+            );
+          }
           return null;
         } catch (e) {
           return AppErrorFormatter.format(e);
@@ -618,6 +645,8 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
   /// QA 150: a periodic service used to end with its one milestone. The
   /// app offers the next one; the sheet opens filled in and editable.
   Future<void> _offerNext(MaintenanceTaskModel done) async {
+    // Intervals come from the VinFast handbook (QA 170 R-57).
+    if (!_handbook) return;
     final next = VinFastServiceCatalog.nextAfter(
       done,
       currentOdo: _currentOdo,
@@ -685,6 +714,7 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
         builder: (_) => _MaintenanceDialog(
           task: task,
           currentOdo: _currentOdo,
+          handbook: _handbook,
           onSave: (newTask) async {
             final vehicleId = ref.read(selectedVehicleIdProvider);
             if (vehicleId.isEmpty) return;
@@ -786,6 +816,8 @@ class _LuxeFilterChip extends StatelessWidget {
           duration: MediaQuery.disableAnimationsOf(context)
               ? Duration.zero
               : const Duration(milliseconds: 240),
+          // QA 170 R-06: 48 dp tall like the chips in Lịch sử sạc.
+          constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(99),
@@ -1327,11 +1359,13 @@ class _UrgencyMeta {
 class _MaintenanceDialog extends StatefulWidget {
   final MaintenanceTaskModel? task;
   final int currentOdo;
+  final bool handbook;
   final Future<void> Function(MaintenanceTaskModel) onSave;
 
   const _MaintenanceDialog({
     this.task,
     required this.currentOdo,
+    required this.handbook,
     required this.onSave,
   });
 
@@ -1435,7 +1469,9 @@ class _MaintenanceDialogState extends State<_MaintenanceDialog> {
                 [
                   if (widget.currentOdo > 0)
                     'Xe đang ở ${groupThousands(widget.currentOdo)} km.',
-                  if (preset != null || _selectedType == ServiceType.inspection)
+                  if (widget.handbook &&
+                      (preset != null ||
+                          _selectedType == ServiceType.inspection))
                     'Sổ tay VinFast: lần đầu 1 000 km, sau đó mỗi 5 000 km hoặc 6 tháng.',
                 ].join(' '),
                 style: LuxeText.caption,

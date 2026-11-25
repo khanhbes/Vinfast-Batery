@@ -25,6 +25,8 @@ class ChargeStepButton extends StatelessWidget {
       button: true,
       label: label,
       excludeSemantics: true,
+      // QA 170 R-03: the action, or TalkBack and Switch Access see no button.
+      onTap: onTap,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(

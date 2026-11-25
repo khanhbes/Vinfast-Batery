@@ -2,11 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vinfast_battery/core/theme/luxe_theme.dart';
 import 'package:vinfast_battery/core/utils/start_soc_freshness.dart';
-import 'package:vinfast_battery/data/models/smart_charging_session.dart';
 import 'package:vinfast_battery/data/models/vehicle_learning_status.dart';
 import 'package:vinfast_battery/features/ai/widgets/confirm_actual_soc_sheet.dart';
 import 'package:vinfast_battery/features/ai/widgets/edit_current_battery_sheet.dart';
-import 'package:vinfast_battery/features/ai/widgets/full_charge_nudge.dart';
 
 Widget _host(void Function(BuildContext) onTap, double scale) => MaterialApp(
   theme: LuxeTheme.data(),
@@ -37,35 +35,6 @@ Future<void> _open(
   await tester.tap(find.text('Mở'));
   await tester.pumpAndSettle();
   expect(tester.takeException(), isNull);
-}
-
-SmartChargingSession _session(
-  String id, {
-  double energy = 1000,
-  ChargingStopReason? stop = ChargingStopReason.targetReached,
-  double? actual,
-  ChargingSessionState state = ChargingSessionState.completed,
-}) {
-  final at = DateTime(2026, 11, 6);
-  return SmartChargingSession.fromJson({
-    'session_id': id,
-    'vehicle_id': 'car',
-    'device_id': 'd',
-    'state': state.wireValue,
-    'strategy': 'target_soc',
-    'start_soc': 20,
-    'target_soc': 80,
-    'version': 1,
-    'created_at': at.toIso8601String(),
-    'updated_at': at.toIso8601String(),
-    'ai_stop_at': at.toIso8601String(),
-    'effective_stop_at': at.toIso8601String(),
-    'absolute_safety_stop_at': at.toIso8601String(),
-    'hard_deadline_at': at.toIso8601String(),
-    'energy_used_wh': energy,
-    'stop_reason': stop?.wireValue,
-    'actual_end_soc': actual,
-  });
 }
 
 void main() {
@@ -277,39 +246,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(result, isNull);
       expect(find.text('Đồng hồ xe đang báo bao nhiêu %?'), findsNothing);
-    });
-  });
-
-  group('suggesting a full charge (QA 148)', () {
-    test('counts every real charge, with or without a typed %', () {
-      expect(chargesSinceFull([for (var i = 0; i < 6; i++) _session('s$i')]), 6);
-    });
-
-    test('stops at the last full one, newest first', () {
-      expect(
-        chargesSinceFull([
-          _session('a'),
-          _session('b'),
-          _session('full', stop: ChargingStopReason.batteryFull),
-          _session('c'),
-        ]),
-        2,
-      );
-      expect(
-        chargesSinceFull([_session('a'), _session('typed', actual: 100)]),
-        1,
-      );
-    });
-
-    test('a short test and a running charge do not count', () {
-      expect(
-        chargesSinceFull([
-          _session('run', state: ChargingSessionState.active),
-          _session('test', energy: 5),
-          _session('real'),
-        ]),
-        1,
-      );
     });
   });
 

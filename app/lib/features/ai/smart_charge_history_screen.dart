@@ -1,4 +1,5 @@
 import '../../core/services/dev_view.dart';
+import '../smart_charging/shelly_needed.dart';
 import 'dart:async';
 import 'dart:math';
 import 'dart:ui' as ui;
@@ -1505,10 +1506,14 @@ class _EmptyHistory extends StatelessWidget {
           ),
         ] else if (!isFiltered && onStartCharging != null) ...[
           const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: onStartCharging,
-            icon: const Icon(Icons.bolt_rounded, size: 20),
-            label: const Text('Bắt đầu phiên sạc đầu tiên'),
+          // QA 170 R-12: without a plug, say what is needed instead.
+          ShellyNeeded(
+            what: 'Lịch sử sạc',
+            child: FilledButton.icon(
+              onPressed: onStartCharging,
+              icon: const Icon(Icons.bolt_rounded, size: 20),
+              label: const Text('Bắt đầu phiên sạc đầu tiên'),
+            ),
           ),
         ],
       ],
@@ -1818,7 +1823,7 @@ class _DetailState extends State<SmartChargeSessionDetailScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const _SectionTitle(
-                title: 'Diễn biến telemetry',
+                title: 'Diễn biến phiên sạc',
                 subtitle: 'Chạm và kéo trên biểu đồ để xem chi tiết',
               ),
               const SizedBox(height: 12),
@@ -1926,7 +1931,7 @@ class _DetailState extends State<SmartChargeSessionDetailScreen> {
         icon: Icons.health_and_safety_rounded,
         title: 'Dung lượng khả dụng',
         value: summary?.estimatedUsableCapacityWh == null
-            ? 'Cần xác nhận'
+            ? 'Chưa biết'
             : historyEnergy(summary!.estimatedUsableCapacityWh!),
         highlight: false,
       ),
@@ -2051,7 +2056,7 @@ class _DetailState extends State<SmartChargeSessionDetailScreen> {
     if (_points!.isEmpty) {
       return const Center(
         child: Text(
-          'Phiên này chưa có telemetry chi tiết.',
+          'Phiên này chưa có số đo chi tiết.',
           textAlign: TextAlign.center,
           style: LuxeText.caption,
         ),
@@ -2346,7 +2351,7 @@ class _DetailState extends State<SmartChargeSessionDetailScreen> {
             : '${s!.maximumTemperatureC!.toStringAsFixed(1)} °C',
       ),
       (
-        'Độ phủ telemetry',
+        'Độ phủ số đo',
         s == null
             ? '—'
             : '${(s.coverageRatio * 100).round()}% · ${s.sampleCount} điểm',
@@ -2437,7 +2442,7 @@ class _DetailState extends State<SmartChargeSessionDetailScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Thao tác này xóa summary, telemetry và không thể hoàn tác.',
+              'Thao tác này xóa bản tóm tắt và số đo của phiên, không thể hoàn tác.',
             ),
             const SizedBox(height: 12),
             SelectableText(

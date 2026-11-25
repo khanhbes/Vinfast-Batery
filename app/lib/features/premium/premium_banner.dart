@@ -34,6 +34,11 @@ class PremiumBanner extends ConsumerWidget {
       button: true,
       label: '$title. $caption',
       excludeSemantics: true,
+      // QA 170 R-03: the action, or TalkBack and Switch Access see no button.
+      onTap: () {
+        HapticFeedback.selectionClick();
+        PremiumScreen.open(context);
+      },
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(

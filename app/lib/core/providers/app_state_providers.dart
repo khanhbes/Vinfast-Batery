@@ -67,6 +67,16 @@ final chargingEstimateProvider = Provider.family<int?, String>((
   return soc?.round().clamp(0, 100);
 });
 
+/// QA 170 R-42: whether this vehicle has a charge session running, even
+/// before its first estimate (Tổng quan must not offer "Sạc ngay" then).
+final chargingSessionActiveProvider = Provider.family<bool, String>((
+  ref,
+  vehicleId,
+) {
+  if (Firebase.apps.isEmpty) return false;
+  return ref.watch(activeChargingSessionProvider).forVehicle(vehicleId) != null;
+});
+
 /// App refresh coordinator - quản lý pull-to-refresh toàn app
 class AppRefreshCoordinator {
   final Ref ref;

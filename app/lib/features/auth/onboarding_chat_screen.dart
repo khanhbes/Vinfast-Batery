@@ -8,6 +8,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
 import 'package:mask_text_input_formatter/mask_text_input_formatter.dart';
 
+import '../../data/services/server_smart_charger_service.dart';
+import '../../core/utils/battery_bot_faq.dart';
+import '../../core/widgets/luxe_submit_button.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/onboarding_service.dart';
 import '../../core/models/onboarding_draft.dart';
@@ -52,9 +55,16 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
   // 6: Shelly
   // 7: Quyền thông báo
   // 8: Tổng kết hồ sơ
+  // QA 170 R-10 (owner's choice): birthday and daily distance are no longer
+  // asked (steps 3, 4 are skipped); step 5 asks the battery % now, the one
+  // number the whole app needs. Indices stay so saved drafts still resume.
+  static const _skippedSteps = {3, 4};
+  static const visibleSteps = [0, 1, 2, 5, 6, 7, 8];
   int _currentStep = 0;
   bool _movingForward = true;
   final int _totalSteps = 9;
+  int? _socNow;
+  String _vehicleQuery = '';
   bool _isLoading = true;
   bool _isSubmitting = false;
   String? _initialLoadError;
@@ -173,7 +183,7 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
       'Bạn có thể thêm biển số và ODO, hoặc bỏ qua.',
       'Ngày sinh là tùy chọn. Bạn có thể bỏ qua.',
       'Ước tính quãng đường mỗi ngày nếu bạn muốn.',
-      'Chọn thói quen sạc phù hợp với bạn.',
+      'Đồng hồ xe đang báo bao nhiêu % pin?',
       'Bạn có thể kết nối Shelly ngay hoặc làm sau trong Cài đặt.',
       'Bật thông báo để nhận nhắc nhở sạc, hoặc chọn Để sau.',
       'Kiểm tra lại thông tin rồi hoàn tất thiết lập.',
@@ -207,13 +217,17 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
   }
 
   String _getIdlePromptForStep(int step) {
+    // QA 170 R-19: after a choice the Bot no longer asks for it again.
+    if (step >= 1 && step <= 5 && _canContinueCurrentStep()) {
+      return 'Chọn Tiếp tục khi bạn sẵn sàng.';
+    }
     const concise = <String>[
       'Khi sẵn sàng, chọn Bắt đầu.',
       'Hãy chọn một mẫu xe để tiếp tục.',
       'Các thông tin chi tiết có thể bổ sung sau.',
       'Bạn có thể bỏ qua ngày sinh.',
       'Kéo thanh chọn để ước tính quãng đường.',
-      'Chọn một mục hoặc bỏ qua bước này.',
+      'Kéo tới số % trên đồng hồ xe, hoặc chọn Để sau.',
       'Bạn có thể thiết lập Shelly sau trong Cài đặt.',
       'Chỉ bật thông báo khi bạn muốn nhận nhắc nhở.',
       'Chọn Hoàn tất để vào ứng dụng.',
@@ -456,7 +470,7 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
       case 4:
         return _dailyDistanceKm != null;
       case 5:
-        return _selectedUsagePurpose != null || _typicalSocWhenCharge != null;
+        return _socNow != null;
       case 6:
         return true;
       case 7:
@@ -475,7 +489,7 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
     if (_currentStep == 0) {
       // Từ Welcome sang Chọn xe (nếu đã có xe -> sang ngày sinh)
       if (_createdVehicleId != null && _createdVehicleId!.isNotEmpty) {
-        _goToStepOrSkip(_hadExistingDob ? 4 : 3);
+        _goToStepOrSkip(5);
       } else {
         _goToStepOrSkip(1);
       }
@@ -506,19 +520,10 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
     _goToStepOrSkip(5);
   }
 
-  void _handleSubmitUsagePurpose() {
-    _updateDraftAndPersist(
-      avgDailyDistanceKm: _dailyDistanceKm,
-      usagePurpose: _selectedUsagePurpose,
-      typicalSocWhenCharge: _typicalSocWhenCharge,
-    );
-    _goToStepOrSkip(6);
-  }
+  void _handleSubmitUsagePurpose() => _goToStepOrSkip(6);
 
   void _skipUsageSurvey() {
-    _selectedUsagePurpose = null;
-    _typicalSocWhenCharge = null;
-    _updateDraftAndPersist(usagePurpose: null, typicalSocWhenCharge: null);
+    setState(() => _socNow = null);
     _goToStepOrSkip(6);
   }
 
@@ -527,7 +532,9 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
     FocusManager.instance.primaryFocus?.unfocus();
     int prev = _currentStep - 1;
     // Bỏ qua các bước đã có dữ liệu khi back
-    if (prev == 3 && _hadExistingDob) prev--;
+    while (_skippedSteps.contains(prev)) {
+      prev--;
+    }
     if ((prev == 2 || prev == 1) &&
         _createdVehicleId != null &&
         _createdVehicleId!.isNotEmpty) {
@@ -552,7 +559,10 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
     if ((next == 1 || next == 2) &&
         _createdVehicleId != null &&
         _createdVehicleId!.isNotEmpty) {
-      next = _hadExistingDob ? 4 : 3;
+      next = 5;
+    }
+    while (_skippedSteps.contains(next)) {
+      next++;
     }
     FocusManager.instance.primaryFocus?.unfocus();
     final clampedNext = next.clamp(0, _totalSteps - 1);
@@ -797,6 +807,23 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
     }
   }
 
+  /// QA 170 R-10: the % asked in the survey becomes the first reading.
+  /// Best effort: the Overview still asks for it if this does not land.
+  void _saveSocNow(Map<String, dynamic>? data) {
+    final soc = _socNow;
+    if (soc == null || data == null) return;
+    final vehicle = data['vehicle'] ?? (data['data'] as Map?)?['vehicle'];
+    final vehicleId = vehicle is Map ? vehicle['vehicleId']?.toString() : null;
+    if (vehicleId == null || vehicleId.isEmpty) return;
+    final api = ServerSmartChargerService();
+    unawaited(
+      api
+          .addBatteryReading(vehicleId, soc: soc.toDouble(), source: 'manual')
+          .then<void>((_) {}, onError: (_) {})
+          .whenComplete(api.close),
+    );
+  }
+
   /// Hoàn tất Onboarding và khởi động Cockpit
   Future<void> _finishOnboarding() async {
     if (_isSubmitting) return;
@@ -817,6 +844,7 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
       final result = await _commitDraft();
       if (!mounted) return;
       setState(() => _isSubmitting = false);
+      if (result.success) _saveSocNow(result.data);
 
       if (result.success || result.retryable) {
         // AuthGate is already the root route. Ask that existing gate to reload
@@ -849,7 +877,8 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
       _notificationOptIn = false;
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('pushNotifications', false);
-      if (mounted) setState(() {});
+      // QA 170 R-19: "Để sau" moves on, as it does at the Shelly step.
+      if (mounted) _goToStepOrSkip(8);
       return;
     }
     if (_isSubmitting) return;
@@ -1197,18 +1226,51 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
         ],
       );
     }
+    // QA 170 R-19: VinFast first (9 Dat Bike models came first in A-Z, three
+    // screens of scrolling), and a search box.
+    final query = BatteryBotFaq.normalize(_vehicleQuery.trim());
+    final specs =
+        [
+          for (final spec in _catalogSpecs)
+            if (query.isEmpty ||
+                BatteryBotFaq.normalize(
+                  '${spec.brandName} ${spec.modelName}',
+                ).contains(query))
+              spec,
+        ]..sort((a, b) {
+          final av = a.brandId.toLowerCase() == 'vinfast' ? 0 : 1;
+          final bv = b.brandId.toLowerCase() == 'vinfast' ? 0 : 1;
+          return av != bv ? av - bv : 0;
+        });
     return Column(
       children: [
-        for (var i = 0; i < _catalogSpecs.length; i++)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: TextField(
+            key: const ValueKey('onboarding-vehicle-search'),
+            onChanged: (v) => setState(() => _vehicleQuery = v),
+            textInputAction: TextInputAction.search,
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search_rounded),
+              hintText: 'Tìm mẫu xe, ví dụ Feliz',
+            ),
+          ),
+        ),
+        if (specs.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: Text('Không có mẫu xe khớp.', style: LuxeText.body),
+          ),
+        for (var i = 0; i < specs.length; i++)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: LuxeReveal(
               index: 3 + i,
               child: OnboardingVehicleChoice(
-                spec: _catalogSpecs[i],
-                selected: _selectedSpec?.modelId == _catalogSpecs[i].modelId,
+                spec: specs[i],
+                selected: _selectedSpec?.modelId == specs[i].modelId,
                 onSelected: () {
-                  final spec = _catalogSpecs[i];
+                  final spec = specs[i];
                   HapticFeedback.selectionClick();
                   setState(() {
                     _selectedSpec = spec;
@@ -1489,54 +1551,13 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
     );
   }
 
+  /// QA 170 R-10: the battery % on the scooter's gauge right now.
   Widget _buildStep5UsagePurpose() {
-    const purposes = [
-      (
-        id: 'commute',
-        title: 'Đi làm',
-        detail: 'Đi lại hằng ngày',
-        icon: Icons.work_outline_rounded,
-      ),
-      (
-        id: 'delivery',
-        title: 'Giao hàng / Chạy xe',
-        detail: 'Dùng xe cho công việc di chuyển',
-        icon: Icons.local_shipping_rounded,
-      ),
-      (
-        id: 'leisure',
-        title: 'Đi lại cá nhân',
-        detail: 'Mua sắm, gặp gỡ hoặc dạo phố',
-        icon: Icons.two_wheeler_rounded,
-      ),
-    ];
-    final soc = _typicalSocWhenCharge;
-
+    final soc = _socNow;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('MỤC ĐÍCH CHÍNH', style: LuxeText.eyebrow),
-        const SizedBox(height: 12),
-        for (var i = 0; i < purposes.length; i++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: LuxeReveal(
-              index: 3 + i,
-              child: _purposeCard(
-                purposes[i].id,
-                purposes[i].title,
-                purposes[i].detail,
-                purposes[i].icon,
-              ),
-            ),
-          ),
-        const SizedBox(height: 18),
-        const Text('MỨC PIN KHI BẮT ĐẦU SẠC', style: LuxeText.eyebrow),
-        const SizedBox(height: 4),
-        const Text(
-          'Mức pin khi bạn thường bắt đầu sạc',
-          style: LuxeText.caption,
-        ),
+        const Text('PIN TRÊN ĐỒNG HỒ XE', style: LuxeText.eyebrow),
         const SizedBox(height: 14),
         Row(
           children: [
@@ -1544,9 +1565,9 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
               child: Semantics(
                 liveRegion: true,
                 child: _readout(
-                  value: soc,
+                  value: soc?.toDouble(),
                   unit: '%',
-                  empty: 'Chưa chọn mức pin',
+                  empty: 'Chưa chọn',
                 ),
               ),
             ),
@@ -1554,105 +1575,37 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
           ],
         ),
         Semantics(
-          label: 'Mức pin khi bắt đầu sạc',
-          value: soc == null ? 'Chưa chọn' : '${soc.toInt()}%',
+          label: 'Pin trên đồng hồ xe',
+          value: soc == null ? 'Chưa chọn' : '$soc%',
           child: Slider(
-            value: soc ?? 20,
-            min: 10,
-            max: 60,
-            divisions: 10,
-            label: soc == null ? 'Chưa chọn' : '${soc.toInt()}%',
+            key: const ValueKey('onboarding-soc-now'),
+            value: (soc ?? 50).toDouble(),
+            min: 0,
+            max: 100,
+            divisions: 100,
+            label: soc == null ? 'Chưa chọn' : '$soc%',
             semanticFormatterCallback: (v) =>
-                soc == null ? 'Chưa chọn' : '${v.toInt()} phần trăm',
+                soc == null ? 'Chưa chọn' : '${v.round()} phần trăm',
             onChanged: (value) {
-              if (value != _typicalSocWhenCharge) {
-                HapticFeedback.selectionClick();
-              }
+              final next = value.round();
+              if (next != _socNow) HapticFeedback.selectionClick();
               setState(() {
-                _typicalSocWhenCharge = value;
-                if (value >= 20 && value <= 30) {
-                  _botSpeech =
-                      'Khoảng ${value.toInt()}% là mức lý tưởng để bắt đầu sạc, giúp pin bền hơn.';
-                  _botMood = BatteryBotMood.happy;
-                } else if (value < 20) {
-                  _botSpeech =
-                      'Còn ${value.toInt()}% mới sạc: nhớ cắm sạc sớm, tránh để pin dưới 10%.';
-                  _botMood = BatteryBotMood.listening;
-                } else {
-                  _botSpeech =
-                      'Cắm sạc từ ${value.toInt()}%: xe luôn sẵn sàng cho mọi hành trình.';
-                  _botMood = BatteryBotMood.charging;
-                }
+                _socNow = next;
+                _botMood = BatteryBotMood.happy;
+                _botSpeech = 'Pin $next%. Bấm Tiếp tục nhé.';
               });
               _resetIdleTimer();
             },
           ),
         ),
         const Text(
-          'Bạn có thể trả lời một trong hai câu hỏi hoặc bỏ qua.',
+          'App dùng số này để ước tính quãng đường và thời gian sạc. '
+          'Chưa xem được thì để sau, Tổng quan sẽ hỏi lại.',
           style: LuxeText.caption,
         ),
         const SizedBox(height: 12),
         _skipButton(_skipUsageSurvey),
       ],
-    );
-  }
-
-  Widget _purposeCard(String id, String title, String detail, IconData icon) {
-    final selected = _selectedUsagePurpose == id;
-    return Semantics(
-      selected: selected,
-      inMutuallyExclusiveGroup: true,
-      button: true,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          splashColor: context.planAccent.withValues(alpha: 0.08),
-          onTap: () {
-            HapticFeedback.selectionClick();
-            setState(() {
-              _selectedUsagePurpose = id;
-              if (id == 'commute') {
-                _botSpeech =
-                    'Đi làm hằng ngày: lộ trình ổn định giúp ứng dụng hiểu thói quen sạc của bạn.';
-                _botMood = BatteryBotMood.happy;
-              } else if (id == 'delivery') {
-                _botSpeech =
-                    'Chạy xe dịch vụ, giao hàng: hẹn giờ sạc giúp xe luôn sẵn sàng lăn bánh.';
-                _botMood = BatteryBotMood.charging;
-              } else {
-                _botSpeech =
-                    'Đi lại cá nhân: tận hưởng những chuyến đi êm ái cùng xe điện VinFast.';
-                _botMood = BatteryBotMood.greeting;
-              }
-            });
-            _resetIdleTimer();
-          },
-          child: LuxeGlass(
-            selected: selected,
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                _medallion(icon, active: selected, size: 42),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: LuxeText.item),
-                      const SizedBox(height: 2),
-                      Text(detail, style: LuxeText.caption),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                _LuxeCheck(selected: selected),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -1790,26 +1743,10 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
         const SizedBox(height: 12),
         LuxeReveal(
           index: 4,
-          child: _summaryGroup('Thông tin sử dụng', [
+          child: _summaryGroup('Pin', [
             _buildSummaryRow(
-              label: 'Ngày sinh',
-              value: _provided(_dateOfBirth),
-            ),
-            _buildSummaryRow(
-              label: 'Quãng đường mỗi ngày',
-              value: _dailyDistanceKm == null
-                  ? 'Chưa cung cấp'
-                  : '${_dailyDistanceKm!.toInt()} km/ngày',
-            ),
-            _buildSummaryRow(
-              label: 'Mục đích chính',
-              value: _getUsagePurposeName(_selectedUsagePurpose),
-            ),
-            _buildSummaryRow(
-              label: 'Mức pin khi bắt đầu sạc',
-              value: _typicalSocWhenCharge == null
-                  ? 'Chưa cung cấp'
-                  : '${_typicalSocWhenCharge!.toInt()}%',
+              label: 'Pin trên đồng hồ xe',
+              value: _socNow == null ? 'Để sau' : '$_socNow%',
             ),
           ]),
         ),
@@ -1840,13 +1777,6 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
 
   String _provided(String? text) =>
       text == null || text.trim().isEmpty ? 'Chưa cung cấp' : text.trim();
-
-  String _getUsagePurposeName(String? id) => switch (id) {
-    'commute' => 'Đi làm',
-    'delivery' => 'Giao hàng / Chạy xe',
-    'leisure' => 'Đi lại cá nhân',
-    _ => 'Chưa cung cấp',
-  };
 
   Widget _summaryGroup(String title, List<Widget> rows) => LuxeGlass(
     padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
@@ -1929,44 +1859,6 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
     return TextButton(
       onPressed: _isSubmitting ? null : action,
       child: Text(label, textAlign: TextAlign.center),
-    );
-  }
-}
-
-/// Radio-style check that scales in, matching the vehicle choice.
-class _LuxeCheck extends StatelessWidget {
-  const _LuxeCheck({required this.selected});
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final duration = AppMotion.durationFor(
-      context,
-      const Duration(milliseconds: 260),
-    );
-    return AnimatedContainer(
-      duration: duration,
-      curve: LuxeMotion.enter,
-      width: 22,
-      height: 22,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: selected ? context.planAccent : Colors.transparent,
-        border: Border.all(
-          color: selected ? context.planAccent : LuxeColors.hairlineStrong,
-          width: 1.5,
-        ),
-      ),
-      child: AnimatedScale(
-        scale: selected ? 1 : 0,
-        duration: duration,
-        curve: Curves.easeOutBack,
-        child: const Icon(
-          Icons.check_rounded,
-          size: 14,
-          color: Color(0xFF04140D),
-        ),
-      ),
     );
   }
 }
@@ -2079,8 +1971,8 @@ class OnboardingStepCopy {
       optional: true,
     ),
     OnboardingStepCopy(
-      'Bạn thường sử dụng xe thế nào?',
-      'Thông tin giúp ghi nhận thói quen sử dụng của bạn.',
+      'Pin xe đang bao nhiêu %?',
+      'Xem số % trên đồng hồ xe.',
       optional: true,
     ),
     OnboardingStepCopy(
@@ -2137,7 +2029,10 @@ class OnboardingStepFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final copy = OnboardingStepCopy.steps[step];
-    final total = OnboardingStepCopy.steps.length;
+    // QA 170 R-10: count only the steps that are shown.
+    const shown = _OnboardingChatScreenState.visibleSteps;
+    final total = shown.length;
+    final shownIndex = shown.contains(step) ? shown.indexOf(step) : step;
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final reduced = MediaQuery.disableAnimationsOf(context);
     final duration = AppMotion.durationFor(
@@ -2149,7 +2044,7 @@ class OnboardingStepFrame extends StatelessWidget {
         : step == 1
         ? 'Bắt buộc'
         : 'Thiết lập';
-    final progress = (step + 1) / total;
+    final progress = ((shownIndex + 1) / total).clamp(0.0, 1.0);
 
     return Theme(
       data: LuxeTheme.of(context),
@@ -2183,7 +2078,7 @@ class OnboardingStepFrame extends StatelessWidget {
                                   TextSpan(
                                     children: [
                                       TextSpan(
-                                        text: 'Bước ${step + 1}',
+                                        text: 'Bước ${shownIndex + 1}',
                                         style: const TextStyle(
                                           color: LuxeColors.text,
                                           fontWeight: FontWeight.w600,
@@ -2321,15 +2216,30 @@ class OnboardingStepFrame extends StatelessWidget {
                                   child: FilledButton(
                                     onPressed: submitting ? null : onContinue,
                                     child: submitting
-                                        ? const SizedBox(
-                                            width: 22,
-                                            height: 22,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              color: LuxeColors.platinum,
-                                              semanticsLabel:
-                                                  'Đang lưu thông tin',
-                                            ),
+                                        // QA 170 R-04: says what it waits
+                                        // for (7–16 s seen on the phones).
+                                        ? const Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              SizedBox(
+                                                width: 18,
+                                                height: 18,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                      color:
+                                                          LuxeColors.platinum,
+                                                    ),
+                                              ),
+                                              SizedBox(width: 10),
+                                              Flexible(
+                                                child: LuxeWaitText(
+                                                  first: 'Đang lưu thông tin…',
+                                                  after2s:
+                                                      'Đang lưu xe vào tài khoản…',
+                                                ),
+                                              ),
+                                            ],
                                           )
                                         : Row(
                                             mainAxisSize: MainAxisSize.min,

@@ -63,7 +63,7 @@ class _VehiclePickerSheetState extends ConsumerState<VehiclePickerSheet> {
             height: MediaQuery.sizeOf(context).height * .9,
             child: Column(
               children: [
-                const LuxeSheetHandle(),
+                // QA 170 R-22: showLuxeSheet already draws the handle.
                 // The header scrolls within a cap so large text never starves
                 // the vehicle list below it.
                 ConstrainedBox(
@@ -74,8 +74,8 @@ class _VehiclePickerSheetState extends ConsumerState<VehiclePickerSheet> {
                     padding: const EdgeInsets.fromLTRB(20, 8, 12, 14),
                     child: LuxeSheetHeader(
                       eyebrow: 'Gara của bạn',
-                      title: 'Chọn xe đang kết nối',
-                      caption: 'Danh sách xe điện đã ghép nối trong garage',
+                      title: 'Chọn xe',
+                      caption: 'Các xe trong gara của bạn',
                       trailing: LuxeCircleButton(
                         icon: Icons.close_rounded,
                         tooltip: 'Đóng',

@@ -116,6 +116,7 @@ class LuxeQuickActions extends StatelessWidget {
   /// Task 127: "% pin & ODO" from a dashboard photo or typed (full width).
   final VoidCallback? onReadDashboard;
   final VoidCallback onMaintenance;
+
   /// QA 169: Giám sát sạc (was Theo dõi pin, the same as Sức khỏe pin).
   final VoidCallback onChargeMonitor;
   final Key? tripKey;
@@ -467,11 +468,15 @@ class LuxeBatteryCapacityCard extends ConsumerWidget {
         }
         // QA 162: one label and basis with Sức khỏe pin ("tin cậy cao"
         // only counted charges).
+        final at = health.estimate?.at?.toLocal();
         return _CapacityShell(
           value: verdict.pct,
           title: verdict.label,
           // QA 169: one short line; the error and basis in develop mode.
-          caption: verdict.relative
+          // QA 170 R-62: an old number says how old.
+          caption: verdict.stale && at != null
+              ? 'Số của tháng ${at.month}/${at.year}'
+              : verdict.relative
               ? DevViewScope.pick(
                   context,
                   'So với lúc bắt đầu theo dõi',
@@ -755,6 +760,9 @@ class LuxeFirstReadingPrompt extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // QA 170 R-11: one "next step" at a time, this one first.
+        const Text('VIỆC TIẾP THEO', style: LuxeText.eyebrow),
+        const SizedBox(height: 6),
         const Text(
           'Nhập % pin trên đồng hồ xe',
           style: TextStyle(
@@ -788,6 +796,7 @@ class LuxeShellyPrompt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LuxeGlass(
+    key: const ValueKey('next-step-shelly'),
     selected: true,
     padding: const EdgeInsets.all(14),
     child: Row(
@@ -798,8 +807,10 @@ class LuxeShellyPrompt extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text('VIỆC TIẾP THEO', style: LuxeText.eyebrow),
+              SizedBox(height: 6),
               Text(
-                'Thiết lập ổ Shelly',
+                'Sạc tự ngắt với ổ Shelly',
                 style: TextStyle(
                   color: LuxeColors.text,
                   fontSize: 14,
@@ -818,7 +829,7 @@ class LuxeShellyPrompt extends StatelessWidget {
         TextButton(
           onPressed: onSetup,
           style: TextButton.styleFrom(foregroundColor: context.planAccent),
-          child: const Text('Thiết lập'),
+          child: const Text('Tìm hiểu'),
         ),
       ],
     ),

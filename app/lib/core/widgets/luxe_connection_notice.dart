@@ -420,6 +420,8 @@ class _RetryButton extends StatelessWidget {
       button: true,
       label: retrying ? 'Đang thử lại' : 'Thử lại ngay',
       excludeSemantics: true,
+      // QA 170 R-03: the action, or TalkBack and Switch Access see no button.
+      onTap: onPressed,
       child: TextButton(
         key: const ValueKey('connection-notice-retry'),
         onPressed: onPressed,

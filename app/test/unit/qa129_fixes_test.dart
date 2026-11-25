@@ -180,6 +180,21 @@ void main() {
       c.dispose();
     });
 
+    test('QA 170 R-51: a plan-limited list keeps older sessions', () async {
+      var listed = [session('a'), session('b')];
+      var limited = false;
+      Future<SmartChargeHistoryPage> page({String? cursor}) async =>
+          SmartChargeHistoryPage(items: listed, limitedByPlan: limited);
+      final c = AchievementsController(uid: 'u3', historyPage: page);
+      await c.sync(force: true);
+      // Free: b is older than 30 days now, hidden by the plan, not gone.
+      listed = [session('a')];
+      limited = true;
+      await c.sync(force: true);
+      expect(c.state.sessions.map((s) => s.id), unorderedEquals(['a', 'b']));
+      c.dispose();
+    });
+
     test('hiding a session removes it from the ledger', () async {
       final c = AchievementsController(uid: 'u2');
       await c.ingest([session('a'), session('b')]);

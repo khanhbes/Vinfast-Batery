@@ -205,3 +205,25 @@ def test_unscripted_flag_never_shows_and_does_not_stop_the_stream():
     text = "".join(s for s in shown if s)
     assert text.startswith("Đây là thông tin chung")
     assert "[" not in text and "UNSCRIPTED" not in text
+
+
+def test_stream_without_a_charset_still_reads_vietnamese():
+    """QA 170 R-01: requests decodes a charset-less event stream as ISO-8859-1."""
+    import io
+
+    import requests
+
+    body = "\n".join(_sse_lines([
+        {"candidates": [{"content": {"parts": [{"text": "Trong phố, bạn nên dùng chế độ Eco.\n"}]}}]},
+        {"candidates": [{"content": {"parts": [{"text": "GỢI Ý: Sạc bao lâu? | Pin còn bao nhiêu?"}]}}]},
+    ])).encode("utf-8")
+    response = requests.Response()
+    response.status_code = 200
+    response.headers["Content-Type"] = "text/event-stream"
+    response.raw = io.BytesIO(body)
+    session = MagicMock()
+    session.post.return_value = response
+    events = list(_client_with(session).stream(system="s", contents=[]))
+    text = "".join(value for kind, value in events if kind == "text")
+    assert "Trong phố, bạn nên dùng chế độ Eco." in text
+    assert "GỢI Ý:" in text

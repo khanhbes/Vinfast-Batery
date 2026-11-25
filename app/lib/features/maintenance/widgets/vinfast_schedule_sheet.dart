@@ -260,6 +260,8 @@ class _VisitSheetState extends State<VisitSheet> {
                     ? 'Ngày hẹn, chưa chọn'
                     : 'Ngày hẹn ${DateFormat('dd/MM/yyyy').format(_date!)}',
                 excludeSemantics: true,
+                // QA 170 R-03: the action, or TalkBack and Switch Access see no button.
+                onTap: _pickDate,
                 child: InkWell(
                   key: const ValueKey('visit-date'),
                   borderRadius: BorderRadius.circular(14),
@@ -358,6 +360,8 @@ class _MilestoneChoice extends StatelessWidget {
     selected: selected,
     label: '$title. $caption',
     excludeSemantics: true,
+    // QA 170 R-03: the action, or TalkBack and Switch Access see no button.
+    onTap: onTap,
     child: Material(
       type: MaterialType.transparency,
       child: InkWell(

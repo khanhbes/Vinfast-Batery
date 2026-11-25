@@ -258,8 +258,10 @@ class AchievementsController extends StateNotifier<AchievementsState> {
       String? cursor;
       final seen = <String>{};
       var reachedEnd = false;
+      var limited = false;
       for (var i = 0; i < _maxPages; i++) {
         final result = await page(cursor: cursor);
+        limited = limited || result.limitedByPlan;
         var reachedKnown = false;
         for (final s in result.items) {
           final entry = LedgerSession.fromSession(s);
@@ -276,7 +278,11 @@ class AchievementsController extends StateNotifier<AchievementsState> {
         if (reachedKnown && !full) break;
       }
       if (full && reachedEnd) {
-        _data.sessions.removeWhere((id, _) => !seen.contains(id));
+        // QA 170 R-51: a plan-limited list (Free: 30 days) is not the whole
+        // history; pruning it made sessions, kWh and streaks go backwards.
+        if (!limited) {
+          _data.sessions.removeWhere((id, _) => !seen.contains(id));
+        }
         _data.lastFullSync = _clock();
       }
       _data.lastSync = _clock();
@@ -304,6 +310,20 @@ class AchievementsController extends StateNotifier<AchievementsState> {
     final fresh = _evaluate(celebrate: true);
     await _local.save(id, _data);
     if (fresh.isNotEmpty && _remote != null) {
+      try {
+        // QA 170 R-18: the summary is written whole, so fold in what other
+        // phones saved first (earliest date wins); otherwise this phone's
+        // map replaced theirs and the unlock dates differed per phone.
+        final remote = await _remote.load(id);
+        for (final e in remote.entries) {
+          final mine = _data.unlocked[e.key];
+          if (mine == null || e.value.isBefore(mine)) {
+            _data.unlocked[e.key] = e.value;
+          }
+        }
+      } on Object catch (e) {
+        debugPrint('[Achievements] remote merge skipped (${e.runtimeType})');
+      }
       final points = pointsFor(_data.unlocked.keys);
       try {
         await _remote.save(

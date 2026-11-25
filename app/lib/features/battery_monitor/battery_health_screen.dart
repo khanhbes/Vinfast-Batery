@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import '../smart_charging/shelly_needed.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/services/dev_view.dart';
 
+import '../../core/widgets/app_popup.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/services/pinova_api.dart';
 import '../../core/theme/luxe_theme.dart';
@@ -830,7 +832,7 @@ class _Hero extends StatelessWidget {
     if (verdict == null) {
       // QA 143: a Free plan has no test to point to, and the estimate comes
       // from energy the Shelly outlet measured.
-      return LuxeNotice(
+      final notice = LuxeNotice(
         key: const ValueKey('health-need-data'),
         icon: Icons.hourglass_empty_rounded,
         color: LuxeColors.champagne,
@@ -842,6 +844,15 @@ class _Hero extends StatelessWidget {
                   'để app ước tính.'
             : 'Chưa đủ dữ liệu. Sau mỗi lần sạc qua ổ Shelly (tăng từ 20% trở '
                   'lên), nhập % trên đồng hồ xe để app ước tính.',
+      );
+      // QA 170 R-12: and a way to the plug when there is none.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          notice,
+          const SizedBox(height: 10),
+          const ShellyNeeded(what: 'Sức khỏe pin'),
+        ],
       );
     }
     // QA 152: the same glass as every other card, raised because it is what
@@ -899,6 +910,17 @@ class _Hero extends StatelessWidget {
                   key: const ValueKey('health-detail'),
                   style: LuxeText.caption,
                 ),
+                // QA 170 R-62: an old number says so in the owner's view too.
+                if (!dev && verdict.stale) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'Số của ${_month(health.estimate?.at)}',
+                    key: const ValueKey('health-stale'),
+                    style: LuxeText.caption.copyWith(
+                      color: LuxeColors.champagne,
+                    ),
+                  ),
+                ],
                 if (dev) ...[
                   if (verdict.capacityText case final capacity?) ...[
                     const SizedBox(height: 2),
@@ -1130,7 +1152,28 @@ class _TestCard extends ConsumerWidget {
   final bool dev;
 
   /// QA 141: step 3 opens the Charge tab with 100% already set.
-  void _chargeToFull(BuildContext context, WidgetRef ref) {
+  /// QA 170 R-62: only from ≤ the test's start %, or the charge is not a test.
+  void _chargeToFull(BuildContext context, WidgetRef ref, int max) {
+    final vehicle = ref.read(vehicleProvider(vehicleId)).valueOrNull;
+    final soc =
+        ref.read(chargingEstimateProvider(vehicleId)) ??
+        (vehicle?.hasBatteryData == true ? vehicle!.currentBattery : null);
+    if (soc == null) {
+      AppPopup.showInfo(
+        'Cần % pin hiện tại',
+        detail: 'Cập nhật % pin trên đồng hồ xe rồi bắt đầu bài kiểm tra.',
+      );
+      return;
+    }
+    if (soc > max) {
+      AppPopup.showInfo(
+        'Cần pin từ $max% trở xuống',
+        detail:
+            'Pin đang $soc%. Đi xe tới khi còn $max% hoặc thấp hơn rồi '
+            'bắt đầu, lần sạc này mới được tính là bài kiểm tra.',
+      );
+      return;
+    }
     ref.read(pendingChargeTargetSocProvider.notifier).state = (
       vehicleId: vehicleId,
       targetSoc: 100,
@@ -1172,7 +1215,7 @@ class _TestCard extends ConsumerWidget {
             title: 'Làm bài kiểm tra pin',
             subtitle: 'Sạc đầy, đi xuống ≤ $max% rồi sạc đầy lại',
             onTap: vehicleId.isNotEmpty
-                ? () => _chargeToFull(context, ref)
+                ? () => _chargeToFull(context, ref, max)
                 : null,
           ),
         if (dev)
@@ -1184,7 +1227,7 @@ class _TestCard extends ConsumerWidget {
               icon: icon,
               title: '${i + 1}. $text',
               onTap: i == chargeStep && vehicleId.isNotEmpty
-                  ? () => _chargeToFull(context, ref)
+                  ? () => _chargeToFull(context, ref, max)
                   : null,
             ),
         if (test != null)

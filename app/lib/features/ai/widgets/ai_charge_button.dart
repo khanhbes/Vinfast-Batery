@@ -73,6 +73,13 @@ class _AIChargeButtonState extends State<AIChargeButton>
       enabled: enabled,
       label: widget.label,
       excludeSemantics: true,
+      // QA 170 R-03: the action, or TalkBack and Switch Access see no button.
+      onTap: enabled
+          ? () {
+              HapticFeedback.mediumImpact();
+              widget.onPressed();
+            }
+          : null,
       child: GestureDetector(
         onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
         onTapCancel: () => setState(() => _pressed = false),

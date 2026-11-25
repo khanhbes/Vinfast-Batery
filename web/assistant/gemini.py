@@ -114,6 +114,9 @@ class GeminiClient:
                 return
             raise GeminiUnavailable(f"http{response.status_code}")
         text, signature, calls, sent = [], None, [], False
+        # QA 170 R-01: an event stream without a charset is decoded as ISO-8859-1
+        # by requests, which garbled Vietnamese and hid the "GỢI Ý:" line.
+        response.encoding = "utf-8"
         try:
             for raw in response.iter_lines(decode_unicode=True):
                 if time.monotonic() - started > budget:

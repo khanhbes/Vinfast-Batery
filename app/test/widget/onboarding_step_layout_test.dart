@@ -124,7 +124,11 @@ void main() {
     expect(welcome.title, 'Thiết lập xe của bạn');
     expect(welcome.description, isNot(contains('bảo vệ')));
     await tester.pumpWidget(fixture(step: 1, brightness: Brightness.light));
-    expect(find.text('Bước 2/9 · Bắt buộc'), findsOneWidget);
+    expect(find.text('Bước 2/7 · Bắt buộc'), findsOneWidget);
+    // QA 170 R-10: birthday and distance are gone; the battery % is step 4.
+    await tester.pumpWidget(fixture(step: 5, brightness: Brightness.light));
+    expect(find.text('Bước 4/7 · Tùy chọn'), findsOneWidget);
+    expect(OnboardingStepCopy.steps[5].title, 'Pin xe đang bao nhiêu %?');
   });
 
   testWidgets('disabled Continue and horizontal gesture cannot advance', (
@@ -139,7 +143,7 @@ void main() {
       tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
       isNull,
     );
-    expect(find.text('Bước 2/9 · Bắt buộc'), findsOneWidget);
+    expect(find.text('Bước 2/7 · Bắt buộc'), findsOneWidget);
 
     await tester.pumpWidget(
       fixture(
@@ -171,7 +175,7 @@ void main() {
       tester.widget<AnimatedSwitcher>(find.byType(AnimatedSwitcher)).duration,
       Duration.zero,
     );
-    expect(find.text('Bước 2/9 · Bắt buộc'), findsOneWidget);
+    expect(find.text('Bước 2/7 · Bắt buộc'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

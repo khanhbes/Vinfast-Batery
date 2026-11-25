@@ -189,7 +189,9 @@ void main() {
       );
 
   group('one vehicle photo everywhere (QA 131)', () {
-    test('a Feliz always shows the bundled photo', () {
+    // Since 1655de3 the photo the admin published (in the owner's colour)
+    // comes first; the bundled Feliz photo is the fallback without one.
+    test('a Feliz without a catalogue photo shows the bundled one', () {
       expect(
         VehicleImages.resolve(name: 'VinFast Feliz S'),
         VehicleImages.felizUrl,
@@ -197,11 +199,18 @@ void main() {
       expect(
         VehicleImages.forVehicleMap({
           'vinfastModelId': 'feliz-2024',
-          'catalogSnapshot': {
-            'media': {'heroUrl': 'https://media.example.net/other.webp'},
-          },
+          'catalogSnapshot': {'media': <String, dynamic>{}},
         }),
         VehicleImages.felizUrl,
+      );
+      expect(
+        VehicleImages.forVehicleMap({
+          'vinfastModelId': 'feliz-2024',
+          'catalogSnapshot': {
+            'media': {'heroUrl': 'https://media.example.net/feliz.webp'},
+          },
+        }),
+        'https://media.example.net/feliz.webp',
       );
     });
 

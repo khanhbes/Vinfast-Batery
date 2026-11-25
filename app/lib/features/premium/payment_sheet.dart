@@ -353,6 +353,7 @@ class _PaymentSheetState extends ConsumerState<PaymentSheet> {
               ? 'Kích hoạt miễn phí'
               : 'Thanh toán ${formatVnd(quote.amount)} bằng MoMo',
           busyLabel: quote.free ? 'Đang kích hoạt…' : 'Đang mở MoMo…',
+          slowLabel: quote.free ? 'Đang bật gói cho tài khoản…' : null,
           doneLabel: quote.free ? 'Đã kích hoạt' : 'Đã mở MoMo',
           icon: quote.free
               ? Icons.check_circle_outline_rounded

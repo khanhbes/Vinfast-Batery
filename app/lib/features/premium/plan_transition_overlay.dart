@@ -213,15 +213,19 @@ class _PlanTransitionOverlayState extends State<PlanTransitionOverlay>
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    ColoredBox(
-                      color: LuxeColors.background.withValues(alpha: 0.94),
-                    ),
-                    CustomPaint(
-                      painter: _StagePainter(
-                        t: t,
-                        colors: colors,
-                        glow: plan.glow,
-                        burst: _upgrade && !_reduced,
+                    // QA 170 R-21: fully opaque; at 94% the price and the
+                    // tab bar showed through under the plan's name.
+                    const ColoredBox(color: LuxeColors.background),
+                    // QA 170 R-46: the stage repaints alone, not with the
+                    // medal and text above it.
+                    RepaintBoundary(
+                      child: CustomPaint(
+                        painter: _StagePainter(
+                          t: t,
+                          colors: colors,
+                          glow: plan.glow,
+                          burst: _upgrade && !_reduced,
+                        ),
                       ),
                     ),
                     SafeArea(
@@ -574,12 +578,19 @@ class _StagePainter extends CustomPainter {
         final p = c + Offset(math.cos(angle), math.sin(angle)) * dist;
         final fade = (1 - fly) * math.min(1.0, fly * 6);
         final color = colors[hue % colors.length];
+        // QA 170 R-46: a radial gradient, not 44 blurs at once (the frames
+        // dropped right when the sparks burst).
+        final halo = radius * 2.4 + 6;
         canvas.drawCircle(
           p,
-          radius * 2.4,
+          halo,
           Paint()
-            ..color = color.withValues(alpha: 0.35 * fade)
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+            ..shader = RadialGradient(
+              colors: [
+                color.withValues(alpha: 0.35 * fade),
+                color.withValues(alpha: 0),
+              ],
+            ).createShader(Rect.fromCircle(center: p, radius: halo)),
         );
         canvas.drawCircle(
           p,

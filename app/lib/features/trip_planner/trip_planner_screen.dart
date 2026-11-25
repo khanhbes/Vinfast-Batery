@@ -394,6 +394,17 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
           'predictedUsePct': ?trip.predictedUsePct,
         },
       ], source: 'trip');
+      if (result.rejected > 0) {
+        // QA 170 R-50: the server keeps rides it can learn from. Say why this
+        // one was not kept and leave the ride open so a typo can be fixed.
+        AppPopup.showWarning(
+          'Chuyến này không dùng để học',
+          detail:
+              '${rejectedTripReason(distanceKm: distance, usedPct: used)} '
+              'Kiểm tra lại số rồi bấm Đã đến nơi, hoặc Hủy ghi nếu số đã đúng.',
+        );
+        return;
+      }
       await _postReading(soc: input.soc, odoKm: odoKm, source: 'trip_end');
       await _storeActiveTrip(null);
       if (!mounted) return;
@@ -422,6 +433,17 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
       if (widget.learningService == null) api?.close();
       if (mounted) setState(() => _savingTrip = false);
     }
+  }
+
+  /// QA 170 R-63: dropping a ride being recorded asks first.
+  Future<void> _cancelTrip() async {
+    final ok = await showLuxeConfirm(
+      context,
+      title: 'Hủy ghi chuyến này?',
+      message: 'Số % pin và ODO lúc xuất phát sẽ bị bỏ.',
+      confirmLabel: 'Hủy ghi',
+    );
+    if (ok == true && mounted) await _storeActiveTrip(null);
   }
 
   Widget _tripRecorder() {
@@ -477,7 +499,7 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
                   ),
                   TextButton(
                     key: const ValueKey('trip-record-cancel'),
-                    onPressed: () => _storeActiveTrip(null),
+                    onPressed: _cancelTrip,
                     style: TextButton.styleFrom(
                       minimumSize: const Size(48, 48),
                     ),
@@ -1072,10 +1094,12 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
             segments: const [
               (TripWeather.dry, 'Khô ráo'),
               (TripWeather.rain, 'Mưa'),
-              (TripWeather.hot, 'Nóng'),
+              // QA 170 R-49: "Nóng" had factor 1.0, the same as Khô ráo.
               (TripWeather.cold, 'Lạnh'),
             ],
-            selected: _conditions.weather,
+            selected: _conditions.weather == TripWeather.hot
+                ? TripWeather.dry
+                : _conditions.weather,
             onChanged: (v) => _setConditions(_conditions.copyWith(weather: v)),
           ),
           const SizedBox(height: 14),
@@ -1297,7 +1321,7 @@ class _TripResultCard extends StatelessWidget {
                   const Text('HAO KHOẢNG', style: LuxeText.eyebrow),
                   const SizedBox(height: 4),
                   LuxeMetalText(
-                    '${plan.usePct.round()}%',
+                    tripPctText(plan.usePct),
                     style: const TextStyle(
                       fontSize: 40,
                       height: 1,
@@ -1305,8 +1329,10 @@ class _TripResultCard extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '${plan.useLowPct.round()}–${plan.useHighPct.round()}% '
-                    'tùy đường',
+                    plan.useHighPct < 1
+                        ? 'quãng ngắn'
+                        : '${plan.useLowPct.round()}–${plan.useHighPct.round()}% '
+                              'tùy đường',
                     style: LuxeText.caption.copyWith(fontSize: 12.5),
                   ),
                 ],
@@ -2106,3 +2132,19 @@ class _ToggleRow extends StatelessWidget {
     ),
   );
 }
+
+/// Why the server skips a ride (`trip_model.normalize_sample`), in words.
+@visibleForTesting
+String rejectedTripReason({
+  required double distanceKm,
+  required double usedPct,
+}) {
+  if (usedPct <= 0) return 'Pin lúc đến không thấp hơn lúc đi.';
+  if (distanceKm < 0.3) return 'Quãng đường dưới 0.3 km.';
+  if (distanceKm > 300) return 'Quãng đường trên 300 km.';
+  return 'Mức hao pin không khớp với quãng đường đã đi.';
+}
+
+/// QA 170 R-63: a short ride rounds to 0%; say "dưới 1%" instead.
+@visibleForTesting
+String tripPctText(double pct) => pct < 0.5 ? 'dưới 1%' : '${pct.round()}%';

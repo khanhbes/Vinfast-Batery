@@ -351,7 +351,7 @@ void main() {
     controller.telemetryRequests[0].completeError(StateError('late telemetry'));
     await tester.pumpAndSettle();
     expect(find.text('Không thể tải dữ liệu biểu đồ.'), findsNothing);
-    expect(find.text('Phiên này chưa có telemetry chi tiết.'), findsOneWidget);
+    expect(find.text('Phiên này chưa có số đo chi tiết.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

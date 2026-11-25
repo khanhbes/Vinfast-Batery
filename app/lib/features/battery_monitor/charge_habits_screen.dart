@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../smart_charging/shelly_needed.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/services/pinova_api.dart';
@@ -207,6 +208,9 @@ class _Body extends StatelessWidget {
                 'giá (hiện có ${a.sessions}). Sau mỗi lần sạc, nhập % trên '
                 'đồng hồ xe để kết quả chính xác hơn.',
           ),
+          const SizedBox(height: 10),
+          // QA 170 R-12: the charges come through the Shelly plug.
+          const ShellyNeeded(what: 'Thói quen sạc'),
         ],
         if (a.comments.isNotEmpty) ...[
           const LuxeSectionLabel('NHẬN XÉT'),
@@ -770,9 +774,11 @@ class _ScheduleCard extends ConsumerWidget {
                       builder: (_) => NightChargingScreen(
                         vehicleId: vehicleId,
                         initialTarget: s.targetPct.clamp(80, 90),
-                        initialWake: TimeOfDay(
-                          hour: wake.hour,
-                          minute: (wake.minute / 5).ceil() * 5 % 60,
+                        // QA 170 R-64: 23:57 rounds up to 00:00, not 23:00.
+                        initialWake: TimeOfDay.fromDateTime(
+                          wake.add(
+                            Duration(minutes: (5 - wake.minute % 5) % 5),
+                          ),
                         ),
                       ),
                     ),

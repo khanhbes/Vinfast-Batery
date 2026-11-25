@@ -8,6 +8,7 @@ import 'package:vinfast_battery/core/widgets/battery_bot_mascot.dart';
 import 'package:vinfast_battery/core/widgets/error_state.dart';
 import 'package:vinfast_battery/core/widgets/luxe_kit.dart';
 import 'package:vinfast_battery/core/widgets/offline_dock.dart';
+import 'package:vinfast_battery/features/ai/widgets/active_charging_card_v2.dart';
 
 /// Wi-Fi, never changing (the network is driven by `debugNetwork`).
 class _QuietNetwork implements Connectivity {
@@ -193,6 +194,54 @@ void main() {
     await settle(tester);
     expect(find.text('Mất kết nối Internet'), findsOneWidget);
     expect(find.text('Cài đặt mạng'), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('QA 170 R-41: offline while charging leaves Stop uncovered', (
+    tester,
+  ) async {
+    var stops = 0;
+    await tester.pumpWidget(
+      app(
+        Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: SingleChildScrollView(
+              child: ActiveChargingCardV2(
+                currentPercent: 63,
+                targetPercent: 80,
+                estimatedSoc: 63,
+                remaining: const Duration(minutes: 30),
+                completionTime: '09:30',
+                sessionEnergyWh: 96,
+                powerW: 412,
+                voltageV: 231,
+                currentA: 1.8,
+                temperatureC: 31,
+                timerVerified: true,
+                onStop: () => stops++,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(OfflineDock.stopButtons.value, 1);
+    outcome = ProbeOutcome.ready;
+    await tester.runAsync(() => AppConnection.instance.start());
+    AppConnection.instance.debugNetwork(online: false);
+    await settle(tester);
+    expect(find.text('Mất kết nối Internet'), findsNothing);
+    expect(find.text('Cài đặt mạng'), findsNothing);
+    await tester.tap(find.text('Dừng sạc'));
+    expect(stops, 1);
+    // The card leaves: the dock comes back for the rest of the app.
+    await tester.pumpWidget(app(const Scaffold(body: SizedBox.expand())));
+    await tester.pump();
+    expect(OfflineDock.stopButtons.value, 0);
+    await settle(tester);
+    expect(find.text('Mất kết nối Internet'), findsOneWidget);
     await finish(tester);
   });
 

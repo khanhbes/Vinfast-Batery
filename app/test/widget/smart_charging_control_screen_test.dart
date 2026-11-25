@@ -296,6 +296,35 @@ void main() {
     });
   });
 
+  testWidgets('QA 170 R-02: no battery reading asks for it, no fake 100%', (
+    tester,
+  ) async {
+    final controller = harness();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          smartChargingControllerProvider.overrideWith(
+            (ref, args) => controller,
+          ),
+        ],
+        child: MaterialApp(
+          navigatorKey: AppPopup.navigatorKey,
+          scaffoldMessengerKey: AppPopup.messengerKey,
+          home: const SmartChargingControlScreen(
+            vehicleId: 'VF-001',
+            currentSoc: 100,
+            hasBatteryReading: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const ValueKey('charge-first-reading')), findsOneWidget);
+    expect(find.text('Nhập % pin trên đồng hồ xe'), findsOneWidget);
+    expect(find.byKey(const ValueKey('create-plan-button')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('requires estimated SOC acknowledgement before start', (
     tester,
   ) async {

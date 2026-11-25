@@ -112,7 +112,7 @@ class _CommandProgressStripState extends State<CommandProgressStrip> {
           };
     final subtitle = verified
         ? (on
-              ? 'Shelly báo relay bật và hẹn giờ tự ngắt đang chạy.'
+              ? 'Shelly báo ổ đã bật và hẹn giờ tự ngắt đang chạy.'
               : 'Shelly báo ổ đã tắt.')
         : switch (widget.kind) {
             RelayCommandKind.on =>
@@ -125,7 +125,7 @@ class _CommandProgressStripState extends State<CommandProgressStrip> {
       RelayCommandKind.on => const [
         'Gửi lệnh tới máy chủ',
         'Kiểm tra an toàn và bật ổ có hẹn giờ',
-        'Đọc lại: relay bật, hẹn giờ chạy',
+        'Đọc lại: ổ đã bật, hẹn giờ đang chạy',
       ],
       RelayCommandKind.off || RelayCommandKind.offAwaitingReadback => const [
         'Gửi lệnh tắt',
@@ -147,7 +147,9 @@ class _CommandProgressStripState extends State<CommandProgressStrip> {
       liveRegion: true,
       label: verified
           ? '$title. $subtitle'
-          : '$title. $subtitle. $seconds giây.',
+          // QA 170 R-44: the subtitle ends with its own full stop.
+          : '$title. ${subtitle.endsWith('.') ? subtitle : '$subtitle.'} '
+                '$seconds giây.',
       excludeSemantics: true,
       child: AnimatedContainer(
         key: ValueKey(

@@ -44,6 +44,12 @@ class OfflineDock extends StatefulWidget {
   /// xe"): its retry, or null.
   static final pendingSync = ValueNotifier<Future<void> Function()?>(null);
 
+  /// QA 170 R-41: how many "Dừng sạc" buttons are on screen (the active
+  /// charging card registers itself). While one is, nothing floats over the
+  /// bottom of the page: the card covered Stop and a tap there opened the
+  /// phone's network settings. The page's [OfflineStamp] still says offline.
+  static final stopButtons = ValueNotifier<int>(0);
+
   /// How long "Đã kết nối lại" stays.
   static const recoveredFor = Duration(milliseconds: 2400);
 
@@ -67,6 +73,7 @@ class _OfflineDockState extends State<OfflineDock> {
     OfflineDock.shellBottom.addListener(_rebuild);
     OfflineDock.observer.top.addListener(_rebuild);
     OfflineDock.pendingSync.addListener(_rebuild);
+    OfflineDock.stopButtons.addListener(_rebuild);
     _changed(rebuild: false);
   }
 
@@ -76,6 +83,7 @@ class _OfflineDockState extends State<OfflineDock> {
     OfflineDock.shellBottom.removeListener(_rebuild);
     OfflineDock.observer.top.removeListener(_rebuild);
     OfflineDock.pendingSync.removeListener(_rebuild);
+    OfflineDock.stopButtons.removeListener(_rebuild);
     _ticker?.cancel();
     _recoveredTimer?.cancel();
     super.dispose();
@@ -133,6 +141,7 @@ class _OfflineDockState extends State<OfflineDock> {
     final show =
         _connection.started &&
         !top.popup &&
+        OfflineDock.stopButtons.value == 0 &&
         (link.offline || _recovered || sync != null);
     final media = MediaQuery.of(context);
     final shell = OfflineDock.shellBottom.value;
@@ -405,6 +414,8 @@ class _OfflinePill extends StatelessWidget {
       button: true,
       label: 'Ngoại tuyến. Mở thông báo kết nối',
       excludeSemantics: true,
+      // QA 170 R-03: the action, or TalkBack and Switch Access see no button.
+      onTap: onTap,
       child: Material(
         color: LuxeColors.raisedHigh,
         elevation: 8,

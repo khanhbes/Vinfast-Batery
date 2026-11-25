@@ -61,6 +61,9 @@ def charge_habits(sessions, *, now: datetime, wh_per_pct: float | None = None,
             "tempC": (getattr(s, "shelly_temperature_max_c", None) if getattr(s, "shelly_temperature_max_c", None)
                       is not None else s.shelly_temperature_c),
             "confirmed": s.actual_end_soc is not None,
+            # QA 170 R-52: the app asks for a full charge when the gauge's
+            # trust is not high (QA 158); that one is not "too often full".
+            "calibration": getattr(s, "gauge_trust_level", None) in ("medium", "low"),
         })
     rows.sort(key=lambda r: r["start"])
     result = {
@@ -77,6 +80,7 @@ def charge_habits(sessions, *, now: datetime, wh_per_pct: float | None = None,
     ends = [r["endPct"] for r in rows if r["endPct"] is not None]
     depths = [r["endPct"] - r["startPct"] for r in rows if r["endPct"] is not None]
     full = sum(1 for r in rows if r["full"])
+    calibration = sum(1 for r in rows if r["full"] and r["calibration"])
     low = sum(1 for r in rows if r["startPct"] < LOW_PCT)
     night = sum(1 for r in rows if r["start"].hour >= 22 or r["start"].hour < 6)
     temps = [float(r["tempC"]) for r in rows if r["tempC"] is not None]
@@ -87,6 +91,8 @@ def charge_habits(sessions, *, now: datetime, wh_per_pct: float | None = None,
         "avgDepthPct": round(sum(depths) / len(depths)) if depths else None,
         "equivalentCycles": round(sum(max(0.0, d) for d in depths) / 100, 1),
         "fullShare": round(full / n, 2),
+        "calibrationFulls": calibration,
+        "extraFullShare": round((full - calibration) / n, 2),
         "lowStartShare": round(low / n, 2),
         "nightShare": round(night / n, 2),
         "maxOutletTempC": round(max(temps)) if temps else None,
@@ -132,17 +138,20 @@ def charge_habits(sessions, *, now: datetime, wh_per_pct: float | None = None,
             comments.append({"level": "warn" if stats["fullShare"] < 0.25 else "info", "text":
                 f"Chỉ {round(stats['fullShare'] * 100)}% số lần sạc lên gần đầy. Ắc quy chì để lưng chừng lâu ngày sẽ mau yếu."})
             suggestions.append("Ắc quy chì nên sạc đầy sau mỗi lần dùng.")
-    elif stats["fullShare"] > 0.5:
+    elif stats["extraFullShare"] > 0.5:
         score -= 25
         comments.append({"level": "warn", "text":
-            f"{round(stats['fullShare'] * 100)}% số lần sạc lên gần 100%. Giữ pin đầy lâu làm pin chai nhanh hơn."})
-        suggestions.append("Hằng ngày dừng ở 80–90%; chỉ sạc đầy trước chuyến đi xa.")
-    elif stats["fullShare"] > 0.25:
+            f"{round(stats['extraFullShare'] * 100)}% số lần sạc lên gần 100%. Giữ pin đầy lâu làm pin chai nhanh hơn."})
+        suggestions.append("Hằng ngày dừng ở 80–90%; sạc đầy khi sắp đi xa hoặc khi Pinova nhắc.")
+    elif stats["extraFullShare"] > 0.25:
         score -= 8
         comments.append({"level": "info", "text":
-            f"{round(stats['fullShare'] * 100)}% số lần sạc lên gần 100%: được, nhưng nên ít hơn."})
+            f"{round(stats['extraFullShare'] * 100)}% số lần sạc lên gần 100%: được, nhưng nên ít hơn."})
     else:
         comments.append({"level": "good", "text": "Ít khi sạc tới 100%, tốt cho tuổi thọ pin."})
+    if not lead_acid and calibration:
+        comments.append({"level": "good", "text":
+            f"{calibration} lần sạc đầy để đồng hồ xe chính xác lại, không tính là sạc đầy quá nhiều."})
     if stats["lowStartShare"] > 0.3:
         score -= 25
         comments.append({"level": "warn", "text":

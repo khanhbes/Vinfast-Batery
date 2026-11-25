@@ -89,6 +89,7 @@ void main() {
     'Timed start submits once and restores control after completion',
     (tester) async {
       final pending = Completer<void>();
+      final confirmed = Completer<void>();
       var calls = 0;
       await tester.pumpWidget(
         MaterialApp(
@@ -100,10 +101,14 @@ void main() {
                   readyForControl: true,
                   onOff: () {},
                   clock: () => DateTime(2026, 10, 29, 7),
-                  onStart: (stopAt) {
+                  onStart: (stopAt, sending) async {
                     calls++;
                     expect(stopAt, DateTime(2026, 10, 29, 9));
-                    return pending.future;
+                    // QA 170 R-14: nothing says "Đang bật sạc…" until the
+                    // owner confirms.
+                    await confirmed.future;
+                    sending();
+                    await pending.future;
                   },
                 ),
               ),
@@ -117,6 +122,9 @@ void main() {
       await tester.pump();
       await tester.tap(button);
       expect(calls, 1);
+      expect(find.text('Đang bật sạc…'), findsNothing);
+      confirmed.complete();
+      await tester.pump();
       expect(find.text('Đang bật sạc…'), findsOneWidget);
       pending.complete();
       await tester.pumpAndSettle();

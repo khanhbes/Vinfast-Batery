@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../smart_charging/shelly_needed.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/services/dev_view.dart';
@@ -137,7 +138,8 @@ class ChargeMonitorView {
           : const {},
       full: json['full'] == true,
       events: [
-        for (final item in (json['events'] as List? ?? const []).whereType<Map>())
+        for (final item
+            in (json['events'] as List? ?? const []).whereType<Map>())
           (
             item['sessionId']?.toString() ?? '',
             DateTime.tryParse(item['at']?.toString() ?? '')?.toLocal(),
@@ -207,7 +209,12 @@ class ChargeMonitorScreen extends ConsumerWidget {
                     ? 'Máy chủ chưa cập nhật tính năng này.'
                     : 'Chưa tải được giám sát sạc. Kéo xuống để thử lại.',
               ),
-              data: (view) => MonitorBody(view: view, vehicleId: vehicleId),
+              // QA 170 R-12: nothing to watch without a plug; one line
+              // instead of seven switches.
+              data: (view) => ShellyNeeded(
+                what: 'Giám sát sạc',
+                child: MonitorBody(view: view, vehicleId: vehicleId),
+              ),
             ),
           ],
         ),
@@ -237,33 +244,47 @@ class MonitorBody extends ConsumerStatefulWidget {
 
 class _MonitorBodyState extends ConsumerState<MonitorBody> {
   late ChargeMonitorSettings _settings = widget.view.settings;
+  late ChargeMonitorSettings _confirmed = widget.view.settings;
   bool _saving = false;
+  ChargeMonitorSettings? _queued;
 
+  /// QA 170 R-66: switches stay usable while a save runs; taps made
+  /// meanwhile are sent once it ends (only the latest), one at a time.
   Future<void> _save(ChargeMonitorSettings next) async {
-    final previous = _settings;
-    setState(() {
-      _settings = next;
-      _saving = true;
-    });
-    try {
-      final saver = widget.saver;
-      if (saver != null) {
-        await saver(next);
-      } else {
-        await PinovaApi().call(
-          'PUT',
-          _monitorPath(widget.vehicleId),
-          body: next.toMap(),
-        );
-      }
-    } on Object {
-      if (mounted) {
-        setState(() => _settings = previous);
-        AppPopup.showWarning('Chưa lưu được cài đặt. Thử lại sau.');
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
+    setState(() => _settings = next);
+    if (_saving) {
+      _queued = next;
+      return;
     }
+    _saving = true;
+    var sending = next;
+    while (true) {
+      try {
+        final saver = widget.saver;
+        if (saver != null) {
+          await saver(sending);
+        } else {
+          await PinovaApi().call(
+            'PUT',
+            _monitorPath(widget.vehicleId),
+            body: sending.toMap(),
+          );
+        }
+        _confirmed = sending;
+      } on Object {
+        _queued = null;
+        if (mounted) {
+          setState(() => _settings = _confirmed);
+          AppPopup.showWarning('Chưa lưu được cài đặt. Thử lại sau.');
+        }
+        break;
+      }
+      final queued = _queued;
+      _queued = null;
+      if (queued == null || !mounted) break;
+      sending = queued;
+    }
+    _saving = false;
   }
 
   Future<void> _pickQuiet() async {
@@ -287,13 +308,23 @@ class _MonitorBodyState extends ConsumerState<MonitorBody> {
     if (start == null || !mounted) return;
     final end = await showLuxeTimePicker(
       context,
-      initialTime: parse(_settings.quietEnd, const TimeOfDay(hour: 6, minute: 0)),
+      initialTime: parse(
+        _settings.quietEnd,
+        const TimeOfDay(hour: 6, minute: 0),
+      ),
       title: 'Kết thúc giờ yên lặng',
     );
     if (end == null || !mounted) return;
     String fmt(TimeOfDay t) =>
         '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-    if (fmt(start) == fmt(end)) return;
+    if (fmt(start) == fmt(end)) {
+      // QA 170 R-66: say why nothing was saved.
+      AppPopup.showWarning(
+        'Chưa lưu giờ yên lặng',
+        detail: 'Giờ bắt đầu và giờ kết thúc đang trùng nhau.',
+      );
+      return;
+    }
     await _save(_settings.copyWith(quietStart: fmt(start), quietEnd: fmt(end)));
   }
 
@@ -334,7 +365,9 @@ class _MonitorBodyState extends ConsumerState<MonitorBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LuxeReveal(child: _StatusCard(view: view, settings: _settings)),
+        LuxeReveal(
+          child: _StatusCard(view: view, settings: _settings),
+        ),
         const SizedBox(height: 14),
         LuxeReveal(
           index: 1,
@@ -360,7 +393,11 @@ class _MonitorBodyState extends ConsumerState<MonitorBody> {
           index: 4,
           child: _SettingsCard(
             settings: _settings,
-            saving: _saving,
+            learning: widget.view.warningsLive
+                ? null
+                : 'Cảnh báo bắt đầu gửi sau ${widget.view.required} lần sạc '
+                      '(${widget.view.evaluated.clamp(0, widget.view.required)}/${widget.view.required}). '
+                      'Báo động nguy hiểm luôn bật.',
             onChanged: _save,
             onPickQuiet: _pickQuiet,
           ),
@@ -438,7 +475,8 @@ class _StatusCard extends StatelessWidget {
     if (!settings.warnings) {
       warnings = 'Bạn đã tắt cảnh báo';
     } else if (view.learning) {
-      warnings = 'Đang học mức sạc của xe (${view.evaluated}/${view.required} lần sạc)';
+      warnings =
+          'Đang học mức sạc của xe (${view.evaluated}/${view.required} lần sạc)';
     } else if (!view.globalEnabled) {
       warnings = 'Cảnh báo sắp có, đang chạy ngầm';
     } else {
@@ -518,23 +556,26 @@ class _ReferenceCard extends StatelessWidget {
               '${(r['windowSigmaW'] as num).toStringAsFixed(1)} W',
             ),
         ],
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 4,
-          children: [
-            TextButton.icon(
-              key: const ValueKey('monitor-relearn-charger'),
-              onPressed: () => onRelearn('charger'),
-              icon: const Icon(Icons.refresh_rounded, size: 20),
-              label: const Text('Tôi đã đổi bộ sạc'),
-            ),
-            TextButton.icon(
-              onPressed: () => onRelearn('battery'),
-              icon: const Icon(Icons.battery_charging_full_rounded, size: 20),
-              label: const Text('Tôi đã thêm pin'),
-            ),
-          ],
-        ),
+        // QA 170 R-66: nothing learned yet, nothing to learn again.
+        if (power != null) ...[
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 4,
+            children: [
+              TextButton.icon(
+                key: const ValueKey('monitor-relearn-charger'),
+                onPressed: () => onRelearn('charger'),
+                icon: const Icon(Icons.refresh_rounded, size: 20),
+                label: const Text('Tôi đã đổi bộ sạc'),
+              ),
+              TextButton.icon(
+                onPressed: () => onRelearn('battery'),
+                icon: const Icon(Icons.battery_charging_full_rounded, size: 20),
+                label: const Text('Tôi đã thêm pin'),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -656,7 +697,10 @@ class _ScoresCard extends StatelessWidget {
                             // constraints is 0 wide (bars vanished on 2.2.6+249).
                             child: FractionallySizedBox(
                               widthFactor: 1,
-                              heightFactor: (items[i].$3 / 100).clamp(0.08, 1.0),
+                              heightFactor: (items[i].$3 / 100).clamp(
+                                0.08,
+                                1.0,
+                              ),
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
                                   // Newest brightest (QA 152), the rest a step back.
@@ -692,30 +736,28 @@ class _ScoresCard extends StatelessWidget {
 class _SettingsCard extends StatelessWidget {
   const _SettingsCard({
     required this.settings,
-    required this.saving,
+    required this.learning,
     required this.onChanged,
     required this.onPickQuiet,
   });
 
   final ChargeMonitorSettings settings;
-  final bool saving;
+
+  /// QA 170 R-55: why nothing is sent yet, or null once warnings go out.
+  final String? learning;
   final ValueChanged<ChargeMonitorSettings> onChanged;
   final VoidCallback onPickQuiet;
 
   @override
   Widget build(BuildContext context) {
-    final on = settings.warnings && !saving;
+    final on = settings.warnings;
     Widget toggle(String title, bool value, ValueChanged<bool>? change) =>
         ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: Row(
             children: [
               Expanded(child: Text(title, style: LuxeText.body)),
-              LuxeSwitch(
-                value: value,
-                onChanged: change,
-                semanticLabel: title,
-              ),
+              LuxeSwitch(value: value, onChanged: change, semanticLabel: title),
             ],
           ),
         );
@@ -723,16 +765,21 @@ class _SettingsCard extends StatelessWidget {
       title: 'Cài đặt cảnh báo',
       icon: Icons.notifications_active_rounded,
       children: [
+        if (learning case final note?) ...[
+          Text(
+            note,
+            key: const ValueKey('monitor-learning-note'),
+            style: LuxeText.caption,
+          ),
+          const SizedBox(height: 8),
+        ],
         toggle(
           'Nhận cảnh báo',
           settings.warnings,
-          saving ? null : (v) => onChanged(settings.copyWith(warnings: v)),
+          (v) => onChanged(settings.copyWith(warnings: v)),
         ),
         const SizedBox(height: 8),
-        Text(
-          'Độ nhạy',
-          style: LuxeText.body.copyWith(color: LuxeColors.muted),
-        ),
+        Text('Độ nhạy', style: LuxeText.body.copyWith(color: LuxeColors.muted)),
         const SizedBox(height: 6),
         IgnorePointer(
           ignoring: !on,

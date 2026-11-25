@@ -249,10 +249,12 @@ void main() {
     await tester.drag(find.text('Chi phí'), const Offset(0, -240));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(title).dy, lessThan(before - 100));
-    await tester.ensureVisible(find.text('Bắt đầu phiên sạc đầu tiên'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Bắt đầu phiên sạc đầu tiên'));
-    expect(started, 1);
+    // QA 170 R-12: no plug linked here, so the empty history says what is
+    // needed and offers the plug, not a charge it cannot start.
+    expect(find.text('Bắt đầu phiên sạc đầu tiên'), findsNothing);
+    await tester.ensureVisible(find.text('Tìm hiểu ổ Shelly'));
+    expect(find.text('Tìm hiểu ổ Shelly'), findsOneWidget);
+    expect(started, 0);
     expect(tester.takeException(), isNull);
   });
 

@@ -219,6 +219,15 @@ class HomeScreen extends ConsumerWidget {
                                   );
                                   final charging =
                                       live != null && stored != null;
+                                  // QA 170 R-42: the session, not the
+                                  // estimate, decides "Sạc ngay".
+                                  final sessionActive =
+                                      charging ||
+                                      ref.watch(
+                                        chargingSessionActiveProvider(
+                                          vehicleId,
+                                        ),
+                                      );
                                   final vehicle = charging
                                       ? stored.copyWith(
                                           currentBattery: live,
@@ -241,6 +250,7 @@ class HomeScreen extends ConsumerWidget {
                                         learned: learned,
                                         rangePending: pending,
                                         charging: charging,
+                                        sessionActive: sessionActive,
                                         onCharge: () => openChargeControl(ref),
                                         onOpenVehicle: () => Navigator.push(
                                           context,
@@ -311,7 +321,10 @@ class HomeScreen extends ConsumerWidget {
                           ),
 
                         // ── Shelly checklist banner if skipped in onboarding ──
-                        const _ShellyChecklistSliver(),
+                        // QA 170 R-11: only after the battery % is known, so
+                        // the Overview asks for one thing at a time.
+                        if (vehicleAsync.valueOrNull?.hasBatteryData != false)
+                          const _ShellyChecklistSliver(),
 
                         // ── Dynamic Customizable Widgets ──
                         for (final id in visibleWidgets)

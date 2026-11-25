@@ -1,6 +1,7 @@
 """HTTP surface for Pinova Premium (QA 135)."""
 from __future__ import annotations
 
+from request_timing import mark
 from html import escape
 
 from flask import Blueprint, Response, jsonify, request
@@ -68,8 +69,11 @@ def create_billing_blueprint(*, entitlements, promos, auth_resolver, require_adm
                 payments.reconcile_user(uid)
             except Exception:
                 pass  # a MoMo hiccup must not hide the plan
+            mark("reconcile")
         summary = entitlements.summary(uid)
+        mark("summary")
         summary["pendingPromo"] = promos.pending(uid)
+        mark("pendingPromo")
         summary["payments"] = payments.channels() if payments is not None else {"momo": False}
         return summary
 

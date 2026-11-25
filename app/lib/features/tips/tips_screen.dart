@@ -152,7 +152,9 @@ class _TipsScreenState extends ConsumerState<TipsScreen> {
           context,
           ref,
           vehicleId: id,
-          currentSoc: vehicle?.currentBattery.toDouble(),
+          currentSoc: vehicle?.hasBatteryData == true
+              ? vehicle!.currentBattery.toDouble()
+              : null,
           currentOdoKm: vehicle?.currentOdo.toDouble(),
         );
       case 'battery_health':

@@ -629,6 +629,11 @@ class _MedalTile extends StatelessWidget {
       label:
           '${hidden ? 'Thành tựu bí mật' : p.def.title}, ${p.def.rarity.label}, ${p.unlocked ? 'đã mở khóa' : p.label}',
       excludeSemantics: true,
+      // QA 170 R-03: the action, or TalkBack and Switch Access see no button.
+      onTap: () {
+        HapticFeedback.selectionClick();
+        AchievementDetailSheet.show(context, p);
+      },
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(

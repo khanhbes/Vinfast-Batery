@@ -393,6 +393,15 @@ Mọi điểm dữ liệu đo đạc tuân thủ cấu trúc:
   - Mỗi số chỉ hiện một lần: thẻ xe (%, tuổi số đọc, km + dải ước tính, trạng thái ổ Shelly + "Sạc ngay"), thao tác nhanh (Lộ trình, Bảo dưỡng, Giám sát sạc) + Cập nhật % pin & ODO, Sức khỏe pin, 7 ngày qua. Đừng thêm lại dải số liệu hay thẻ quãng đường.
   - Thanh tự vẽ bằng `FractionallySizedBox` quanh `DecoratedBox` rỗng phải có `widthFactor` (không thì rộng 0); test nên kiểm kích thước.
 
+- **QA 170 (25/11/2026, chủ app chọn) — sửa theo rà soát UI/UX (`docs/qa_evidence/qa170-ra-soat-ui-ux-2026-11-23.md`):**
+  - Nhắc sạc đầy chỉ theo độ tin của đồng hồ (`gaugeTrust`, QA 158), không đếm lần sạc lưng chừng; `habits` không trừ điểm lần sạc đầy bắt đầu khi độ tin `medium/low` (`calibrationFulls`, `extraFullShare`). Mẹo nói theo cùng quy tắc.
+  - Khảo sát hiện 7 bước (chỉ số 3, 4 bị bỏ qua để bản nháp cũ vẫn mở lại được): bỏ ngày sinh, quãng đường; bước 5 hỏi % pin hiện tại và ghi thành số đọc đầu tiên sau commit. Danh sách xe có ô tìm, VinFast lên đầu.
+  - Tổng quan: thẻ "Việc tiếp theo", mỗi lúc một việc (% pin trước, ổ Shelly sau); hướng dẫn 4 bước chỉ mở khi người dùng bấm xem lại; chưa liên kết ổ thì thẻ xe không có "Sạc ngay". Khối cần ổ dùng `ShellyNeeded` (một dòng + "Tìm hiểu ổ Shelly").
+  - Cài đặt: Pinova Bot, Giao diện, Thông báo đẩy (`PushNotificationsRow`) ở tab Cài đặt; không còn mục Ngôn ngữ. Lịch bảo dưỡng chuẩn chỉ cho dòng Feliz (`VinFastSchedule.appliesTo`); ODO lúc "đã làm" lớn hơn ODO xe thì ghi vào xe (hỏi lại khi lệch > 500 km).
+  - Chuyển trang 300 ms `easeOutCubic`. Free: công tắc bật là rãnh bạch kim đặc + dấu tích; Pro: nút thép xanh, thẻ `raised` viền thép. Vùng chạm ≥ 48 dp gồm nút tròn của Lịch sử (`HistoryGlassButton`), chip Bảo dưỡng.
+  - Chờ lâu: `LuxeWaitText` (đổi câu sau 2 s, báo máy chủ chậm sau 6 s). `request_timing.mark()` thêm `steps` vào dòng `[access]` (checkout, onboarding commit, billing/me) để tìm bước chậm.
+  - Hồ sơ AI: thiếu `consentEnabled` nghĩa là cho phép học; xóa dữ liệu AI giữ cài đặt Giám sát sạc. Stream Gemini đọc UTF-8 (`response.encoding`).
+
 ### 3.7. BatteryBot (trợ lý AI)
 
 - **Hiện hành (Task 124, 15/10/2026):** app `HybridAssistantEngine` → `POST /api/assistant/chat` (Flask, `web/assistant/`, Gemini `GEMINI_CHAT_MODEL` qua REST). **Gemini chặn Azure East Asia (Hồng Kông)** → API gọi qua relay APIM Consumption ở Japan East (`GEMINI_RELAY_URL`, secret `gemini-relay-token`, header `X-Relay-Token`; `deploy/azure/gemini-relay-apim.bicep`); khóa Gemini chỉ nằm trong named value của APIM. Subscription Student: chỉ 1 Container Apps environment, không tạo được App Service plan, vùng cho phép eastasia/japaneast/koreacentral/indonesiacentral/indiasouthcentral.
@@ -441,6 +450,22 @@ cd ../web/dashboard
 npm run lint
 npm run build
 ```
+
+### 4.1. Kiểm giao diện trên máy thật qua adb (QA 170, 23/11/2026)
+
+- **APK thử:** `flutter build apk --profile --no-pub --target-platform android-arm64 --dart-define=APP_API_BASE_URL=<API production>`. `run.ps1` chỉ build release/debug và chép bản release vào `web/apk`.
+- **Chạm theo nhãn, không theo tọa độ:** đọc nhãn từ `uiautomator dump` ngay trước mỗi lần chạm và kiểm Pinova đang ở trước. Back ở gốc tab Tổng quan thoát app (`PopScope`), lệnh chạm sau đó rơi vào app khác.
+- **Tài khoản thật có ổ Shelly:** chỉ xem. Nút nguồn ở Theo giờ chỉ mở sheet xác nhận; lệnh chỉ gửi sau khi tích ô và xác nhận trong sheet (`StartChargeConfirmationSheet`), "Hủy" không gửi gì.
+- **Máy quét đồng hồ** gửi một ảnh vùng ngắm lên máy chủ khi sau 2,5 giây chưa khóa được số: chỉ mở khi máy đang chĩa vào đồng hồ xe, hoặc khi đã tắt mạng để xem giao diện.
+- **Thông báo nổi:** tắt tạm (`settings put global heads_up_notifications_enabled 0`, trả lại sau) trước khi chạm; thông báo nổi vừa lọt vào ảnh chụp vừa hứng lệnh chạm ở đầu màn hình. Nhãn trùng ("Sạc AI" vừa là đoạn chuyển mục vừa là chip lọc ở Lịch sử): chọn nút nằm trên cùng.
+- **Gõ chữ qua adb** đi qua bộ gõ Telex ("ex" thành "ẽ"): gõ "exx", rồi đọc lại ô nhập trước khi gửi.
+- **Phiên sạc thử không nối xe** (dưới 30 Wh) tự ẩn khỏi Lịch sử; thẻ báo mất mạng che nút "Dừng sạc" (R-41 trong báo cáo QA 170), thu gọn thẻ trước khi bấm Dừng.
+- **Back:** chỉ gửi khi thanh tab không hiện và có bằng chứng một trang hay sheet đang mở; "Pinova đang ở trước" là chưa đủ.
+- **TalkBack qua adb:** `input tap` đi vòng qua TalkBack (vẫn là bấm thường). Đặt tiêu điểm bằng một lần chạm qua màn cảm ứng ảo (`uinput`), kích hoạt bằng Alt+Enter qua bàn phím ảo; tắt TalkBack rồi mới `uiautomator dump`.
+- **Đổi tạm cài đặt máy** (`font_scale`; `transition_animation_scale` = 0 để bật Giảm chuyển động): đọc giá trị cũ, trả lại bằng `trap`, đọc lại để xác nhận.
+- **Giới hạn máy:** `screenrecord` lỗi trên OnePlus 9 Pro (Android 14), Xiaomi 17 Ultra quay được 120 khung/giây; `pm clear` bị OxygenOS chặn (gỡ rồi cài lại); `settings put global` bị OnePlus từ chối (không tắt được thông báo nổi qua adb).
+- **Tài khoản test không có hồ sơ AI:** lưu cài đặt Giám sát sạc tạo tài liệu `AiVehicleProfiles` thiếu `consentEnabled`, làm tắt quyền học (R-47); "Xóa model & dữ liệu cá nhân" đưa về mặc định. Kho giả trong `web/tests` không gộp tài liệu như Firestore, nên lỗi kiểu này phải thử bằng kho giả có `set(merge=True)`.
+- **Bằng chứng:** ảnh ở `app/qa-evidence/` (không lên git), báo cáo ở `docs/qa_evidence/`. Các vấn đề giao diện còn mở: `docs/qa_evidence/qa170-ra-soat-ui-ux-2026-11-23.md`.
 
 ---
 

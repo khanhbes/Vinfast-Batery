@@ -163,8 +163,12 @@ class _NightChargingScreenState extends ConsumerState<NightChargingScreen> {
   // at 88% opened this screen as 75% and offered a charge it did not need.
   late double _current = (widget.currentSoc ?? 40).clamp(0, 100).toDouble();
 
+  /// QA 170 R-02: the vehicle has no % yet; the 40 above is only where the
+  /// slider starts, so it shows "—" and says nothing about tonight.
+  bool get _unknown => widget.currentSoc == null && !_currentConfirmed;
+
   /// The server takes a plan only from 5% under the target.
-  bool get _tooHigh => _current > _target - 5;
+  bool get _tooHigh => !_unknown && _current > _target - 5;
 
   /// QA 148: the plan runs hours from now on this number, so the owner sets it.
   bool _currentConfirmed = false;
@@ -183,13 +187,22 @@ class _NightChargingScreenState extends ConsumerState<NightChargingScreen> {
         .valueOrNull;
     final whPerPct = learned?.whPerPct;
     final powerW = learned?.powerW;
-    if (whPerPct == null || powerW == null || _tooHigh) return null;
+    if (whPerPct == null || powerW == null || _tooHigh || _unknown) {
+      return null;
+    }
     final minutes = ((_target - _current) * whPerPct / powerW * 60).ceil();
     final now = DateTime.now();
     var wake = DateTime(now.year, now.month, now.day, _wake.hour, _wake.minute);
     if (!wake.isAfter(now)) wake = wake.add(const Duration(days: 1));
     final finish = wake.subtract(const Duration(minutes: 20));
     final start = finish.subtract(Duration(minutes: minutes));
+    // QA 170 R-54: not enough night left. The server then starts the plug at
+    // once (night.py), so say that before the swipe, not a start time gone by.
+    if (!start.isAfter(now)) {
+      final done = now.add(Duration(minutes: minutes));
+      return 'Không đủ giờ: sẽ bật ngay khi hẹn, '
+          'đạt $_target% khoảng ${formatClock(done)}';
+    }
     return 'Ước tính bật khoảng ${formatClock(start)}, '
         'đạt $_target% khoảng ${formatClock(finish)}';
   }
@@ -402,7 +415,7 @@ class _NightChargingScreenState extends ConsumerState<NightChargingScreen> {
                       min: 0,
                       max: (_target - 5).toDouble(),
                       divisions: _target - 5,
-                      label: '${_current.round()}%',
+                      label: _unknown ? '—' : '${_current.round()}%',
                       semanticFormatterCallback: (v) =>
                           'Pin hiện tại ${v.round()}%',
                       onChanged: _busy
@@ -417,7 +430,7 @@ class _NightChargingScreenState extends ConsumerState<NightChargingScreen> {
                     width: 56,
                     child: ExcludeSemantics(
                       child: Text(
-                        '${_current.round()}%',
+                        _unknown ? '—' : '${_current.round()}%',
                         textAlign: TextAlign.end,
                         style: LuxeText.item,
                       ),

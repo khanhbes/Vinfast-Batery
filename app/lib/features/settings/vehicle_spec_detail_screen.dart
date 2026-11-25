@@ -54,8 +54,9 @@ class _VehicleSpecDetailScreenState extends State<VehicleSpecDetailScreen> {
   }
 
   Future<void> _pickColor(String id) async {
-    if (_savingColor || id == (_colorId ?? widget.vehicleData['colorId']))
+    if (_savingColor || id == (_colorId ?? widget.vehicleData['colorId'])) {
       return;
+    }
     final before = _colorId;
     setState(() {
       _colorId = id;
@@ -101,8 +102,9 @@ class _VehicleSpecDetailScreenState extends State<VehicleSpecDetailScreen> {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(22),
                     border: Border.all(
+                      // QA 170 R-59: a choice, not a verified state.
                       color: color.id == selected.id
-                          ? LuxeColors.emerald
+                          ? context.planAccent
                           : LuxeColors.hairlineStrong,
                     ),
                   ),
@@ -148,7 +150,8 @@ class _VehicleSpecDetailScreenState extends State<VehicleSpecDetailScreen> {
     super.initState();
     final v = widget.vehicleData;
     _modelCtrl = TextEditingController(text: v['nickname'] ?? '');
-    _yearCtrl = TextEditingController(text: '${v['year'] ?? 2024}');
+    // QA 170 R-60: no year is unknown, not 2024.
+    _yearCtrl = TextEditingController(text: '${v['year'] ?? ''}');
     _licensePlateCtrl = TextEditingController(text: v['licensePlate'] ?? '');
     _batteryTypeCtrl = TextEditingController(
       text: batteryChemistryLabel(
@@ -180,8 +183,11 @@ class _VehicleSpecDetailScreenState extends State<VehicleSpecDetailScreen> {
     _sohCtrl.text = v['hasSohData'] != false && soh is num
         ? '${soh.round()}'
         : '';
+    // QA 170 R-60: an ODO nobody entered stays empty, not "0".
     final odo = v['currentOdo'];
-    _odoCtrl.text = '${odo is num ? odo.toInt() : 0}';
+    _odoCtrl.text = v['hasOdoData'] != false && odo is num
+        ? '${odo.toInt()}'
+        : '';
   }
 
   @override
@@ -215,13 +221,18 @@ class _VehicleSpecDetailScreenState extends State<VehicleSpecDetailScreen> {
       AppPopup.showMessage('Sức khỏe pin phải từ 1 đến 100%.');
       return;
     }
-    final odo = int.tryParse(_odoCtrl.text.trim().replaceAll(' ', ''));
-    if (odo == null || odo < 0 || odo > maxOdoKm) {
+    // QA 170 R-60: saving the name or plate must not record "0 km" as read.
+    final odoText = _odoCtrl.text.trim().replaceAll(' ', '');
+    final odo = odoText.isEmpty ? null : int.tryParse(odoText);
+    if (odoText.isNotEmpty && (odo == null || odo < 0 || odo > maxOdoKm)) {
       AppPopup.showMessage('ODO phải từ 0 đến 999 999 km.');
       return;
     }
     final oldOdo = _saved['currentOdo'];
-    if (oldOdo is num && odo < oldOdo) {
+    if (odo != null &&
+        oldOdo is num &&
+        _saved['hasOdoData'] != false &&
+        odo < oldOdo) {
       // The one place an ODO may go down: fixing a number typed by mistake.
       final fix = await showLuxeConfirm(
         context,
@@ -244,8 +255,8 @@ class _VehicleSpecDetailScreenState extends State<VehicleSpecDetailScreen> {
           'licensePlate': _licensePlateCtrl.text.trim(),
           if (soh != null) 'stateOfHealth': soh.toDouble(),
           if (soh != null) 'hasSohData': true,
-          'currentOdo': odo.toDouble(),
-          'hasOdoData': true,
+          if (odo != null) 'currentOdo': odo.toDouble(),
+          if (odo != null) 'hasOdoData': true,
         },
       );
 
@@ -261,7 +272,8 @@ class _VehicleSpecDetailScreenState extends State<VehicleSpecDetailScreen> {
           'licensePlate': _licensePlateCtrl.text.trim(),
           if (soh != null) 'stateOfHealth': soh.toDouble(),
           if (soh != null) 'hasSohData': true,
-          'currentOdo': odo,
+          'currentOdo': ?odo,
+          if (odo != null) 'hasOdoData': true,
         });
         AppPopup.showSuccess('Đã cập nhật thông số');
       } else {
@@ -454,7 +466,7 @@ class _VehicleSpecDetailScreenState extends State<VehicleSpecDetailScreen> {
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    LuxeTag(_yearCtrl.text),
+                    if (_yearCtrl.text.isNotEmpty) LuxeTag(_yearCtrl.text),
                     LuxeTag('${_batteryCapCtrl.text} Wh'),
                     LuxeTag(_batteryTypeCtrl.text, color: LuxeColors.steel),
                   ],

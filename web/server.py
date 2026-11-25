@@ -52,6 +52,8 @@ import functools
 import glob
 import warnings
 import time
+
+import request_timing
 import threading
 from concurrent.futures import ThreadPoolExecutor, wait
 import numpy as np
@@ -510,6 +512,9 @@ def _log_request(response) -> None:
     if code:
         # Why it failed (QA 129: five 503s on /live had no cause in the log).
         entry['code'] = code
+    steps = request_timing.marks()
+    if steps:
+        entry['steps'] = steps
     try:
         print('[access] ' + json.dumps(entry, separators=(',', ':')), flush=True)
     except Exception:
@@ -1316,6 +1321,7 @@ def commit_mobile_onboarding():
             vehicle_id=deterministic_vehicle_id,
             runner=(lambda operation: operation(transaction)) if transaction is not None else None,
         )
+        request_timing.mark('createVehicle')
         if vehicle_status >= 300 or vehicle_result.get('success') is not True:
             retryable = vehicle_status >= 500
             message = vehicle_result.get('error') or 'Không thể tạo xe'
@@ -1411,12 +1417,14 @@ def commit_mobile_onboarding():
         elif draft_ref is not None and hasattr(draft_ref, 'delete'):
             draft_ref.delete()
         return jsonify(response_payload), 200
+    request_timing.mark('validated')
     try:
         if hasattr(database, 'transaction'):
             from google.cloud import firestore
             result = firestore.transactional(commit_operation)(database.transaction())
         else:
             result = commit_operation(None)
+        request_timing.mark('transaction')
     except Exception as exc:
         app.logger.warning(
             'onboarding_commit_failed request_id=%s error=%s',
@@ -1433,6 +1441,7 @@ def commit_mobile_onboarding():
         }), 503
     if result[1] == 200:
         _audit('onboarding_commit', 'users', request._uid, request._uid, request._email, {'operationId': operation_id})
+        request_timing.mark('audit')
     return result
 
 

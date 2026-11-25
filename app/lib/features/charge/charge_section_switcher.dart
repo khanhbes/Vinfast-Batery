@@ -119,13 +119,15 @@ class _SectionTab extends StatelessWidget {
       selected: selected,
       label: label,
       excludeSemantics: true,
+      // QA 170 R-03: the action, or TalkBack and Switch Access see no button.
+      onTap: onTap,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(99),
         splashColor: Colors.transparent,
         highlightColor: const Color(0x0AFFFFFF),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
+          constraints: const BoxConstraints(minHeight: 48),
           child: Center(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),

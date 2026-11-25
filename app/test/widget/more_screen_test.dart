@@ -56,7 +56,11 @@ void main() {
     expect(find.text('Trung tâm thông báo'), findsOneWidget);
 
     // Sign out button & branding footer
-    expect(find.text('Pinova Bot đang nhớ gì'), findsOneWidget);
+    // QA 170 R-20: one Bot entry; Giao diện and Thông báo đẩy one level up.
+    expect(find.text('Pinova Bot'), findsOneWidget);
+    expect(find.text('Giao diện'), findsOneWidget);
+    expect(find.text('Thông báo đẩy'), findsOneWidget);
+    expect(find.text('Pinova Bot đang nhớ gì'), findsNothing);
     // QA 141: the version comes from the installed package (none in tests).
     await tester.scrollUntilVisible(
       find.text('Hệ sinh thái quản lý & tối ưu năng lượng xe điện'),

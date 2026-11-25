@@ -2024,10 +2024,13 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
         source: 'SmartChargingController.manualOn',
       );
       if (!_disposed) {
+        // QA 170 R-71: Vietnamese like Sạc AI, and read the plug back at
+        // once: the outcome is unknown, the relay may be on.
         state = state.copyWith(
           phase: SmartChargingViewPhase.editing,
-          actionError: 'Charging start failed. Check connection and retry.',
+          actionError: 'Không thể bật sạc. Hãy kiểm tra kết nối và thử lại.',
         );
+        _startConfirmationBurst();
       }
       return false;
     } finally {

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/luxe_theme.dart';
 import '../../../core/theme/plan_style.dart';
+import '../../../core/widgets/offline_dock.dart';
 import '../../../core/widgets/seven_segment_text.dart';
 import '../../../data/models/app_appearance.dart';
 import '../../../data/models/charge_report.dart';
@@ -169,10 +170,23 @@ class _ActiveChargingCardV2State extends State<ActiveChargingCardV2>
   void initState() {
     super.initState();
     _armEndTimer();
+    // QA 170 R-41: keep the offline card off this card's Stop button. In a
+    // microtask, so the dock never rebuilds while this tree is building.
+    scheduleMicrotask(() {
+      if (_registered || !mounted) return;
+      _registered = true;
+      OfflineDock.stopButtons.value++;
+    });
   }
+
+  bool _registered = false;
 
   @override
   void dispose() {
+    if (_registered) {
+      _registered = false;
+      scheduleMicrotask(() => OfflineDock.stopButtons.value--);
+    }
     _endTimer?.cancel();
     _flow.dispose();
     _enter.dispose();
@@ -315,7 +329,8 @@ class _ActiveChargingCardV2State extends State<ActiveChargingCardV2>
                 ),
                 _Metric(
                   label: 'Dòng',
-                  value: '${widget.currentA.toStringAsFixed(1)} A',
+                  // QA 170 R-44: two decimals like the plug card (0.04 A read 0.0 A).
+                  value: '${widget.currentA.toStringAsFixed(2)} A',
                 ),
                 _Metric(
                   label: 'Đã nạp',

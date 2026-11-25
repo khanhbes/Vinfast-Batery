@@ -193,7 +193,7 @@ void main() {
       });
     }
 
-    testWidgets('an ODO past the vehicle is refused, nothing is saved', (
+    testWidgets('QA 170 R-65: a big jump past the vehicle ODO asks first', (
       tester,
     ) async {
       final saved = await pump(tester, 1);
@@ -205,9 +205,17 @@ void main() {
       await tester.ensureVisible(save);
       await tester.pump();
       await tester.tap(save);
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
       expect(saved, isEmpty);
-      expect(find.textContaining('Lớn hơn ODO hiện tại'), findsOneWidget);
+      expect(find.text('Đúng, lưu'), findsOneWidget);
+      await tester.tap(find.text('Hủy'));
+      await tester.pumpAndSettle();
+      expect(saved, isEmpty);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Đúng, lưu'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(saved.single.odo, 9000);
       await tester.pump(const Duration(seconds: 2));
     });
   });

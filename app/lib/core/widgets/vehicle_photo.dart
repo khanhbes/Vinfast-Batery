@@ -7,8 +7,8 @@ import '../../data/models/vinfast_model_spec.dart';
 import '../../core/theme/luxe_theme.dart';
 
 /// One photo per vehicle, the same on every screen (QA 131: the 360° viewer
-/// was removed). A Feliz always shows the owner's photo bundled with the
-/// app; other models show their catalog photo, else the line art.
+/// was removed). The catalogue photo in the owner's colour comes first; a
+/// Feliz without one shows the photo bundled with the app; else line art.
 abstract final class VehicleImages {
   static const String felizAsset = 'assets/vehicles/feliz_mint.webp';
   static const String felizUrl = 'asset:$felizAsset';

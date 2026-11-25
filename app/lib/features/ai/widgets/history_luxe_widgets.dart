@@ -523,7 +523,7 @@ class HistoryScopeToggle extends StatelessWidget {
     }
 
     return Container(
-      height: 42,
+      height: 48,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(99),
@@ -663,24 +663,31 @@ class HistoryGlassButton extends StatelessWidget {
       enabled: onPressed != null,
       label: tooltip,
       excludeSemantics: true,
-      child: Material(
-        type: MaterialType.transparency,
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onPressed,
-          child: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: LuxeColors.glass,
-              border: Border.all(color: LuxeColors.hairline),
-            ),
-            child: Icon(
-              icon,
-              size: size * 0.45,
-              color: onPressed == null ? LuxeColors.dim : LuxeColors.text,
+      // QA 170 R-03: the action, or TalkBack and Switch Access see no button.
+      onTap: onPressed,
+      // QA 170 R-06: the circle may look smaller, the tap area is 48 dp.
+      child: SizedBox.square(
+        dimension: size < 48 ? 48 : size,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onPressed,
+            child: Center(
+              child: Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: LuxeColors.glass,
+                  border: Border.all(color: LuxeColors.hairline),
+                ),
+                child: Icon(
+                  icon,
+                  size: size * 0.45,
+                  color: onPressed == null ? LuxeColors.dim : LuxeColors.text,
+                ),
+              ),
             ),
           ),
         ),
@@ -1081,6 +1088,8 @@ class HistoryActiveCard extends StatelessWidget {
       button: true,
       label: 'Phiên đang sạc, mở chi tiết realtime',
       excludeSemantics: true,
+      // QA 170 R-03: the action, or TalkBack and Switch Access see no button.
+      onTap: onTap,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
