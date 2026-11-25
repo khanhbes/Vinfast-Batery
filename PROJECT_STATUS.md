@@ -12,13 +12,14 @@
 
 > **Task108 (11/10/2026) — Điều khiển Shelly qua Azure đã nghiệm thu trên OnePlus (APK 1.1.9+144), không tải, có giám sát.** Redeem mã web → `server_cloud`, safety test thật Pass; Start/Stop trong app và BatteryBot bật/tắt (luôn xác nhận) đều có readback; timer phần cứng tự tắt; trạng thái đồng bộ Cài đặt/Sạc pin/BatteryBot, mở lại app vẫn “Đã kết nối”. Còn mở: xem 108.4.
 
-## 171. Task Completion Log — Sửa theo báo cáo QA 170 (24–25/11/2026, chủ app: "đọc và phân tích bắt đầu sửa", "tiếp tục fix tiếp… hỏi tôi multiple questions") — Code + test xong, APK 2.2.8+251
+## 171. Task Completion Log — Sửa theo báo cáo QA 170 (24–25/11/2026, chủ app: "đọc và phân tích bắt đầu sửa", "tiếp tục fix tiếp… hỏi tôi multiple questions") — Code + test xong, **đã deploy 26/11/2026** (API `vinfast-api--api106-1125171515`, worker `vinfast-worker-control--0000037`, commit `220f775`), APK 2.2.8+251 đã build (chưa cài: không có điện thoại nối adb)
 
 - **Ưu tiên cao:** R-01 stream Pinova Bot lỗi dấu (`gemini.py` đặt UTF-8); R-47 lưu Giám sát sạc làm tắt quyền học (`consentEnabled` thiếu = bật); R-48 xóa dữ liệu AI giữ cài đặt cảnh báo; R-41 thẻ mất mạng không che "Dừng sạc"; R-59/R-60 ảnh Feliz có sẵn, năm/ODO trống không ghi 0.
 - **Trợ năng, sửa nhỏ:** R-03 (khoảng 18 nút có `onTap` cho TalkBack), R-06 (vùng chạm 48 dp), R-13, R-14, R-05 (gradient vòng %), R-21, R-22, R-71, R-54, R-64, R-51, R-18, R-53, R-58, R-42.
 - **Chủ app chọn (25/11):** R-52 một quy tắc sạc đầy theo độ tin đồng hồ; R-49 bỏ "Nóng"; R-65 ODO bảo dưỡng ghi vào xe; R-15 Premium (nút theo gói chọn, gói đang dùng không có nút kích hoạt, mở thẳng ô mã); R-16 màu Free/Pro; R-17/R-46 chuyển trang 300 ms, tia lửa không blur; R-20 Cài đặt phẳng; R-57 lịch chuẩn cho mọi dòng Feliz (xe chủ app là Feliz 2025); R-10/11/12/19 người dùng mới (khảo sát 7 bước hỏi % pin, thẻ "Việc tiếp theo", chế độ chưa có ổ Shelly); R-04 chữ tiến độ + mốc thời gian từng bước; R-55, R-62, R-50, R-63, R-66; R-24/R-44 câu chữ. Pinova Bot 3.3.1.
 - **Log production 14 ngày (Log Analytics, chỉ đọc):** `POST /api/billing/checkout` p50 15,6 s; `POST /api/mobile/onboarding/commit` p50 6,5 s; `GET /api/billing/me` p50 2,5 s. Chưa sửa máy chủ: đã thêm `steps` vào dòng `[access]`, sau deploy tra lại để sửa đúng bước.
 - **Kiểm thử:** `flutter analyze` không lỗi; `flutter test` 1617 qua; backend `pytest --basetemp` 1093 qua, 15 bỏ qua (`test_worker_runtime::test_fixture_boot_and_shutdown` hụt thời gian khi chạy song song với flutter test, chạy riêng 19/19 qua).
+- **Deploy:** cổng worktree sạch (api/worker/qa build, kiểm nguồn image 96 file, pytest Linux 1081 qua, boot, worker smoke) → digest API `eea70747…`, worker `c408fbeb…`; `/api/health`, `/api/ready` 200. `request_timing.py` phải nằm trong `Dockerfile.api`, `.dockerignore` và `check_api_image_source.py` (Dockerfile chép từng file).
 - **Còn mở:** R-44 ý 4 (thẻ "ĐANG SẠC 100%" khi ổ kéo 4 W), phần còn lại của R-24, câu "cần ổ Shelly" ở Thành tựu, Trung tâm thông báo ở hai chỗ.
 
 ## 170. Task Completion Log — Rà soát UI/UX trên máy thật, ba gói Free/Pro/Ultra (22–23/11/2026, chủ app yêu cầu) — Hoàn tất 23/11, chỉ đánh giá, chưa sửa mã
