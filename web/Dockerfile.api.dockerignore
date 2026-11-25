@@ -8,6 +8,7 @@
 !csv_security.py
 !sync_writes.py
 !request_limits.py
+!request_timing.py
 !vehicle_catalog.py
 !vehicle_media.py
 !catalog_research_worker.py

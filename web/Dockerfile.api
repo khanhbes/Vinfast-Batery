@@ -14,7 +14,7 @@ RUN pip install --no-cache-dir -r requirements-api.txt
 # Keep every first-party module imported by server.py in the runtime image.
 # Listing these explicitly preserves the small image context while preventing
 # a successful build that only fails later when Gunicorn boots a worker.
-COPY server.py auth_context.py deployment_policy.py telemetry_schema.py csv_security.py sync_writes.py request_limits.py vehicle_catalog.py vehicle_media.py catalog_research_worker.py smart_charge_worker.py smart_charge_worker_entry.py ./
+COPY server.py auth_context.py deployment_policy.py telemetry_schema.py csv_security.py sync_writes.py request_limits.py request_timing.py vehicle_catalog.py vehicle_media.py catalog_research_worker.py smart_charge_worker.py smart_charge_worker_entry.py ./
 COPY scripts/migrate_vehicle_catalog.py ./scripts/migrate_vehicle_catalog.py
 COPY assets/vinfast_specs_fallback.json ./assets/vinfast_specs_fallback.json
 COPY ai_server/ ./ai_server/
@@ -32,6 +32,7 @@ RUN test -s /app/server.py \
     && test -s /app/csv_security.py \
     && test -s /app/sync_writes.py \
     && test -s /app/request_limits.py \
+    && test -s /app/request_timing.py \
     && test -s /app/shelly/push_notifications.py
 
 RUN mkdir -p /app/models

@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
 FLAT = (
     "requirements-api.txt", "server.py", "auth_context.py", "deployment_policy.py",
-    "telemetry_schema.py", "csv_security.py", "sync_writes.py", "request_limits.py",
+    "telemetry_schema.py", "csv_security.py", "sync_writes.py", "request_limits.py", "request_timing.py",
     "vehicle_catalog.py", "vehicle_media.py", "catalog_research_worker.py", "smart_charge_worker.py",
     "smart_charge_worker_entry.py", "scripts/migrate_vehicle_catalog.py",
     "assets/vinfast_specs_fallback.json",
