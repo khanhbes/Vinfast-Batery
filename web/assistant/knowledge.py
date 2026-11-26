@@ -108,7 +108,7 @@ BUILTIN: list[dict] = [
      "body": "Pinova Bot ghi nhớ những điều bạn kể (ví dụ quãng đường đi làm) và thói quen sạc để trả lời sát hơn. Xem, xóa từng mục hoặc tắt học trong Cài đặt → Trợ lý AI → 'Pinova Bot đang nhớ gì'. Câu hỏi được xử lý bởi Google Gemini qua máy chủ của app; bot không lưu toàn bộ cuộc trò chuyện lên máy chủ. Mỗi ngày có 50 lượt AI, hết lượt bot trả lời ở chế độ cơ bản."},
     {"id": "bot-scope", "title": "Pinova Bot làm được gì",
      "keywords": ["bot làm được gì", "giúp gì", "trợ lý", "batterybot"],
-     "body": "Pinova Bot trả lời về app, xe, pin, sạc và Shelly; đọc trạng thái sạc và lịch sử của bạn; mở đúng màn hình; ước tính pin cho chuyến đi và thời gian sạc; chuẩn bị sạc đến X% hoặc bật sạc hẹn giờ (cần vuốt xác nhận), dừng sạc; cập nhật mức pin, ODO, xe đang chọn, mục tiêu sạc, giá điện; tạo/đổi/hủy lịch nhắc bảo dưỡng; bật/tắt thông báo đẩy. Thay đổi dữ liệu luôn có thẻ xác nhận."},
+     "body": "Pinova Bot trả lời về app, xe, pin, sạc và Shelly; đọc trạng thái sạc và lịch sử của bạn; mở đúng màn hình; ước tính pin cho chuyến đi và thời gian sạc; chuẩn bị sạc đến X% hoặc bật sạc theo giờ (cần vuốt xác nhận), dừng sạc; cập nhật mức pin, ODO, xe đang chọn, mục tiêu sạc, giá điện; tạo/đổi/hủy lịch nhắc bảo dưỡng; bật/tắt thông báo đẩy. Thay đổi dữ liệu luôn có thẻ xác nhận."},
 ]
 
 

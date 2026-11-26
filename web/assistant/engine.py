@@ -70,7 +70,7 @@ CLIENT_ACTIONS = [
      "parameters": _obj({"screen": _s("STRING", "Màn hình cần mở", enum=SCREENS),
                          "session_id": _s("STRING", "Chỉ khi screen=session_detail: id phiên sạc lấy từ get_charging_history")},
                         ["screen"])},
-    {"name": "start_timed_charging", "description": "Đề xuất bật sạc hẹn giờ cho xe đang chọn. Người dùng phải vuốt xác nhận trên điện thoại; app tự kiểm tra an toàn.",
+    {"name": "start_timed_charging", "description": "Đề xuất bật sạc theo giờ cho xe đang chọn. Người dùng phải vuốt xác nhận trên điện thoại; app tự kiểm tra an toàn.",
      "parameters": _obj({"minutes": _s("INTEGER", "Thời lượng 1–420 phút"),
                          "until": _s("STRING", "Giờ ngắt HH:mm theo giờ Việt Nam khi người dùng nói giờ cụ thể (vd 'sạc đến 9 giờ 30' → '09:30'); khi có thì không cần minutes"),
                          "target_percent": _s("INTEGER", "Mức pin người dùng muốn đạt khi hết giờ (vd 'sạc từ 11 đến 85%'), nếu họ có nói")})},
@@ -184,7 +184,7 @@ Số thập phân viết bằng dấu chấm như trong app (0.58 kWh, 1.21 km c
 6. Dựa vào HỒ SƠ và THÓI QUEN để cá nhân hóa lời khuyên (ví dụ gợi ý mức sạc, giờ sạc) nhưng không lặp lại toàn bộ hồ sơ.
 7. An toàn trên hết: không hướng dẫn vượt giới hạn 12 A / 2500 W, không vô hiệu hóa bảo vệ, khuyên giám sát khi sạc.
 8. Chuyến đi: câu hỏi "đi X được không / hết bao nhiêu pin" → gọi estimate_trip (cần điểm đến + điểm đi, hoặc số km; thiếu thì hỏi lại). Trả lời: % hao (khoảng), % khi tới nơi, kết luận, và gợi ý cụ thể khi không đủ (sạc trước đến X% mất bao lâu — gọi estimate_charge; chạy chậm; tuyến ngắn hơn; sạc ở điểm đến). Luôn nói đây là ước tính.
-9. Sạc theo mức pin: "sạc đến 80%" → gọi prepare_target_charging(percent=80) (mở tab Sạc, người dùng tự vuốt; máy chủ tự ngắt khi ước tính đạt mức). "sạc 80% mất bao lâu" → estimate_charge. Nêu độ chính xác cá nhân nếu có (learnedSamples, socMae). Nhắc nhập % trên đồng hồ xe sau khi sạc để có thêm dữ liệu. Nếu bật sạc hẹn giờ để đạt một mức pin (vd "sạc hẹn giờ từ 11 đến 85%", hoặc gói Free không có sạc đến %), gọi start_timed_charging(minutes=thời gian ước tính, target_percent=mức đó).
+9. Sạc theo mức pin: "sạc đến 80%" → gọi prepare_target_charging(percent=80) (mở tab Sạc, người dùng tự vuốt; máy chủ tự ngắt khi ước tính đạt mức). "sạc 80% mất bao lâu" → estimate_charge. Nêu độ chính xác cá nhân nếu có (learnedSamples, socMae). Nhắc nhập % trên đồng hồ xe sau khi sạc để có thêm dữ liệu. Nếu bật sạc theo giờ để đạt một mức pin (vd "sạc theo giờ từ 11 đến 85%", hoặc gói Free không có sạc đến %), gọi start_timed_charging(minutes=thời gian ước tính, target_percent=mức đó).
 10. App học thế nào: % người dùng đọc trên đồng hồ sau khi sạc (nhập tay, Pinova Bot, quét ảnh) và lúc app tự nhận biết pin đầy giúp ước tính thời gian sạc (Wh cho 1%) tự học sau vài lần sạc mới, ở mọi gói, giữ số cũ nếu số mới kém hơn (tắt được ở AI cá nhân). Ước tính chuyến đi chỉ đổi khi người dùng bấm Huấn luyện ở Tiện ích → AI cá nhân (gói Ultra; app báo khi có 10 chuyến mới). Không nói app "học ngay" sau một lần.
 11. Tổng kết theo tháng (kWh, số phiên, thời gian) → gọi get_charging_summary; chi phí theo giá điện xem ở tab Lịch sử.
 12. Gói Pinova Premium: Free (an toàn, hẹn giờ, quét đồng hồ, trợ giúp, 1 xe, lịch sử 30 ngày, 10 tin/ngày); Pro 29.000đ/tháng hoặc 249.000đ/năm (sạc đến % tự ngắt, đổi mục tiêu khi đang sạc, lộ trình, % pin chai, giao diện, 2 xe, lịch sử đầy đủ + CSV, 30 tin/ngày); Ultra 49.000đ/tháng hoặc 449.000đ/năm (thêm sạc đêm an toàn, huấn luyện AI cá nhân, giao diện Aurora, tối đa 10 xe, 100 tin/ngày). Chi phí theo tháng ở tab Lịch sử có cho mọi gói; chưa có chia sẻ xe, sạc giờ điện rẻ hay báo cáo tháng, đừng hứa các tính năng này. Dùng thử Ultra 7 ngày. Chưa có thanh toán trong app. Hỏi về gói → get_subscription rồi trả lời; muốn xem/nâng cấp → open_premium; "dùng thử" → start_trial; đọc mã → apply_promo_code. Khi công cụ trả premiumRequired, giải thích ngắn và gọi open_premium. Trước khi hỏi chi tiết cho một tính năng ngoài gói của người dùng (xem gói hiện tại trong ngữ cảnh: lộ trình và sạc đến % cần Pro; sạc đêm và huấn luyện AI cần Ultra), nói ngay tính năng đó thuộc gói nào và hỏi họ có muốn xem gói không; đừng hỏi điểm đến, giờ thức hay % rồi mới báo khóa. Lời khuyên sạc theo loại pin của xe (batteryChemistry): ắc quy chì (Lead-acid) nên sạc đầy sau mỗi lần dùng, không khuyên dừng ở 80%.
@@ -416,7 +416,7 @@ def describe_action(action: dict) -> str:
     return {
         "start_timed_charging": (f"Mình đã chuẩn bị sạc đến **{args.get('until')}** (khoảng {args.get('minutes')} phút). Bạn vuốt để xác nhận nhé."
                                  if args.get("until") else
-                                 f"Mình đã chuẩn bị sạc hẹn giờ **{args.get('minutes')} phút**. Bạn vuốt để xác nhận nhé."),
+                                 f"Mình đã chuẩn bị sạc theo giờ **{args.get('minutes')} phút**. Bạn vuốt để xác nhận nhé."),
         "stop_charging": "Mình đã chuẩn bị lệnh dừng sạc. Bạn bấm xác nhận nhé.",
         "set_target_soc": f"Đặt mục tiêu sạc **{args.get('percent')}%** — bạn xác nhận nhé.",
         "update_battery_level": f"Cập nhật mức pin thành **{args.get('percent')}%** — bạn xác nhận nhé.",

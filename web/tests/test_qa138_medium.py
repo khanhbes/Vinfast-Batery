@@ -34,7 +34,7 @@ def test_a_plan_ending_before_the_night_start_is_refused_when_armed():
     with pytest.raises(SmartChargeError) as caught:
         service.arm_night_plan("owner", "car", {"wakeAt": "06:30", "currentSoc": 30, "confirmed": True})
     assert caught.value.code == "planEndsBeforeStart"
-    assert "01:00" in caught.value.message and "Sạc hẹn giờ" in caught.value.message
+    assert "01:00" in caught.value.message and "Sạc theo giờ" in caught.value.message
 
 
 def test_a_plan_that_ended_meanwhile_cancels_quietly_with_a_reason():

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from . import features
@@ -126,13 +127,20 @@ class EntitlementService:
                 cached = self._cache.get(uid)
             if cached and (now - cached[0]).total_seconds() < CACHE_SECONDS:
                 return dict(cached[1])
-        data = self._read(uid)
+        value = self._state_of(self._read(uid), now)
+        with self._lock:
+            self._cache[uid] = (now, value)
+        return dict(value)
+
+    @staticmethod
+    def _state_of(data: dict, now: datetime) -> dict:
+        """The plan an entitlement document describes at ``now``."""
         tier = features.normalize_tier(data.get("tier"))
         status = str(data.get("status") or ("active" if tier != "free" else "none"))
         expires = _utc(data.get("expiresAt"))
         if tier != "free" and (status not in ("active", "trial") or expires is None or expires <= now):
             tier, status = "free", ("expired" if status in ("active", "trial") or expires else status)
-        value = {
+        return {
             "tier": tier,
             "status": status,
             "period": data.get("period"),
@@ -141,9 +149,6 @@ class EntitlementService:
             "lastPlan": features.normalize_tier(data.get("tier")),
             "lastExpiresAt": _iso(expires),
         }
-        with self._lock:
-            self._cache[uid] = (now, value)
-        return dict(value)
 
     def tier(self, uid: str) -> str:
         """Tier the gates use (Ultra for everyone when enforcement is off)."""
@@ -165,11 +170,16 @@ class EntitlementService:
         return features.limit(self.tier(uid), name)
 
     def summary(self, uid: str) -> dict:
-        state = self.state(uid, fresh=True)
+        # QA 170 R-04: the trial marker is read while the plan is (two
+        # round trips to Firestore nam5, one after the other before).
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            trial = pool.submit(self._trial_used, uid)
+            state = self.state(uid, fresh=True)
+            trial_used = trial.result()
         gate_tier = state["tier"] if self.enforced else "ultra"
         return {
             **state,
-            "trialAvailable": not self._trial_used(uid),
+            "trialAvailable": not trial_used,
             "trialDays": features.TRIAL_DAYS,
             "trialTier": features.TRIAL_TIER,
             "features": features.feature_map(gate_tier),
@@ -244,10 +254,15 @@ class EntitlementService:
                 "source": data.get("source"), "orderIds": list(data.get("orderIds") or [])}
 
     def apply_purchase(self, uid: str, *, order_id: str, tier: str, period: str, days: int,
-                       amount: int, carried: int = 0, source: str = "momo") -> dict:
+                       amount: int, carried: int = 0, source: str = "momo",
+                       summary: bool = True) -> dict | None:
         """A paid order (QA 145). The same plan still running is extended
         from its end; anything else starts now. Applying the same order
-        twice changes nothing."""
+        twice changes nothing.
+
+        QA 170 R-04: the plan comes from the document already read (it was
+        read twice), and ``summary=False`` skips the two reads of a summary
+        nobody uses (each read crosses to Firestore nam5)."""
         tier = str(tier or "").lower()
         if tier not in features.PAID_TIERS:
             raise BillingError("invalidTier", "Gói phải là pro hoặc ultra.")
@@ -255,8 +270,8 @@ class EntitlementService:
         data = self._read(uid)
         order_ids = list(data.get("orderIds") or [])
         if order_id in order_ids:
-            return self.summary(uid)
-        current = self.state(uid, fresh=True)
+            return self.summary(uid) if summary else None
+        current = self._state_of(data, now)
         extend = current["tier"] == tier and current["status"] == "active"
         start = max(now, _utc(data.get("expiresAt")) or now) if extend else now
         expires = start + timedelta(days=int(days))
@@ -273,7 +288,7 @@ class EntitlementService:
                                             "expiresAt": _iso(expires), "orderId": order_id,
                                             "source": source}),
         })
-        return self.summary(uid)
+        return self.summary(uid) if summary else None
 
     def revoke(self, uid: str, actor: str = "") -> dict:
         now = self.clock()

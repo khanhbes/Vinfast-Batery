@@ -131,7 +131,7 @@ def default_prompt_layers() -> list[dict[str, Any]]:
             "tokenBudget": 1000,
             "templateText": (
                 "Chính sách gói Pinova Premium hiện hành:\n"
-                "- Gói Free: an toàn Shelly, sạc hẹn giờ, quét đồng hồ, trợ giúp, 1 xe, lịch sử 30 ngày, 10 tin/ngày.\n"
+                "- Gói Free: an toàn Shelly, sạc theo giờ, quét đồng hồ, trợ giúp, 1 xe, lịch sử 30 ngày, 10 tin/ngày.\n"
                 "- Gói Pro (29.000đ/tháng hoặc 249.000đ/năm): sạc đến % tự ngắt, đổi mục tiêu khi đang sạc, ước tính lộ trình, % pin chai, 2 xe, 30 tin/ngày.\n"
                 "- Gói Ultra (49.000đ/tháng hoặc 449.000đ/năm): thêm sạc đêm an toàn, huấn luyện AI cá nhân, giao diện Aurora, tối đa 10 xe, 100 tin/ngày.\n"
                 "Tài liệu hướng dẫn liên quan câu hỏi:\n{{knowledge_snippets}}"
@@ -533,7 +533,7 @@ def default_tool_definitions() -> list[dict[str, Any]]:
         # --- Risk Level 3: Physical Shelly Control, Vehicle Switch, Billing ---
         {
             "name": "start_timed_charging",
-            "labelVi": "Chuẩn bị bật sạc hẹn giờ (Yêu cầu vuốt xác nhận)",
+            "labelVi": "Chuẩn bị bật sạc theo giờ (Yêu cầu vuốt xác nhận)",
             "executionSide": "client_action",
             "riskLevel": 3,
             "enabled": True,
@@ -668,7 +668,7 @@ def default_eval_cases() -> list[dict[str, Any]]:
         # --- Suite 1: Happy Path (5 cases) ---
         {
             "id": "eval-hp-01",
-            "title": "Bật sạc hẹn giờ 45 phút trên xe đang chọn",
+            "title": "Bật sạc theo giờ 45 phút trên xe đang chọn",
             "suite": "happy_path",
             "suiteLabelVi": "Luồng chuẩn",
             "mockContext": base_ctx,

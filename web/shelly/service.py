@@ -351,7 +351,7 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
         if not _optional_float(trusted_payload.get("estimatedCapacityWh")):
             raise SmartChargeError(
                 "capacityUnavailable",
-                "Xe chưa có dung lượng pin đã được xác minh; hãy cập nhật catalog hoặc dùng Sạc hẹn giờ.",
+                "Xe chưa có dung lượng pin đã được xác minh; hãy cập nhật catalog hoặc dùng Sạc theo giờ.",
                 409,
             )
         if self.predictor is None:

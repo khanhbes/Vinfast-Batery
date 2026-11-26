@@ -218,7 +218,7 @@ class NightChargingMixin:
             raise SmartChargeError(
                 "planEndsBeforeStart",
                 f"Gói hiện tại hết hạn lúc {ends.astimezone(VN):%H:%M %d/%m}, trước giờ bật sạc đêm "
-                f"({start_at.astimezone(VN):%H:%M}). Hãy gia hạn gói hoặc dùng Sạc hẹn giờ.", 409)
+                f"({start_at.astimezone(VN):%H:%M}). Hãy gia hạn gói hoặc dùng Sạc theo giờ.", 409)
         plan_id = f"{vehicle_id}-{start_at.astimezone(VN).strftime('%Y%m%d%H%M')}"
         plan = {
             "uid": uid, "vehicleId": vehicle_id, "planId": plan_id, "state": "armed",

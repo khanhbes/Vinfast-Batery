@@ -1,6 +1,8 @@
 """HTTP surface for Pinova Premium (QA 135)."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+
 from request_timing import mark
 from html import escape
 
@@ -70,9 +72,14 @@ def create_billing_blueprint(*, entitlements, promos, auth_resolver, require_adm
             except Exception:
                 pass  # a MoMo hiccup must not hide the plan
             mark("reconcile")
-        summary = entitlements.summary(uid)
-        mark("summary")
-        summary["pendingPromo"] = promos.pending(uid)
+        # QA 170 R-04: the pending code is read while the plan is (two
+        # independent round trips to Firestore nam5, one after the other
+        # before).
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(promos.pending, uid)
+            summary = entitlements.summary(uid)
+            mark("summary")
+            summary["pendingPromo"] = pending.result()
         mark("pendingPromo")
         summary["payments"] = payments.channels() if payments is not None else {"momo": False}
         return summary

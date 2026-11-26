@@ -88,8 +88,12 @@ class PaymentService:
             with self._lock:
                 self._orders[order["orderId"]] = dict(order)
             return
-        self._ref(order["orderId"]).set(order)
-        self._user_ref(order["uid"], order["orderId"]).set(self._summary_fields(order))
+        # QA 170 R-04: one commit for the order and its copy under the user
+        # (two sequential writes before, each a round trip to nam5).
+        batch = self.db.batch()
+        batch.set(self._ref(order["orderId"]), order)
+        batch.set(self._user_ref(order["uid"], order["orderId"]), self._summary_fields(order))
+        batch.commit()
 
     def _update(self, order: dict, changes: dict) -> dict:
         order = {**order, **changes, "updatedAt": self.clock()}
@@ -247,10 +251,10 @@ class PaymentService:
         if quote["free"]:
             self._put(order)
             mark("putOrder")
-            self._fulfil(order, trans_id=None)
+            # QA 170 R-04: _fulfil returns the order as stored; reading it
+            # back cost one more round trip to Firestore.
+            result = self.public(self._fulfil(order, trans_id=None))
             mark("fulfil")
-            result = self.public(self._get(order_id) or order)
-            mark("readBack")
             return result
         label = "Pro" if quote["tier"] == "pro" else "Ultra"
         try:
@@ -296,7 +300,8 @@ class PaymentService:
                                          days=int(order["days"]), amount=int(order["amount"]),
                                          carried=int(order.get("credit") or 0),
                                          source=("momo" if order.get("method") == "momo"
-                                                 or int(order.get("credit") or 0) > 0 else "promo"))
+                                                 or int(order.get("credit") or 0) > 0 else "promo"),
+                                         summary=False)
         mark("applyPurchase")
         if order.get("promoCode"):
             self.promos.consume(uid, order["promoCode"], order_id)
