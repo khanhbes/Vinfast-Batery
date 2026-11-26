@@ -28,6 +28,7 @@ class BatteryHealth {
     this.vehicleSohPct,
     this.testMaxStartPct = 30,
     this.full = true,
+    this.consentEnabled = true,
     this.uncertaintyPct,
     this.baseline,
     this.lowPct,
@@ -72,6 +73,10 @@ class BatteryHealth {
   /// Trend and guided test included (Pro/Ultra; QA 140).
   final bool full;
 
+  /// QA 170 R-56: "Cho phép AI học" (missing: on). Off, new charges are not
+  /// queued, so the number stops moving and the page says why.
+  final bool consentEnabled;
+
   /// QA 152: how far the estimate itself may be off, in points (from how
   /// much the single charges scatter). Null from an older server.
   final double? uncertaintyPct;
@@ -110,6 +115,7 @@ class BatteryHealth {
     vehicleSohPct: (map['vehicleSohPct'] as num?)?.toDouble(),
     testMaxStartPct: (map['testMaxStartPct'] as num?)?.toDouble() ?? 30,
     full: map['full'] != false,
+    consentEnabled: map['consentEnabled'] != false,
     uncertaintyPct: switch (map['spread']) {
       {'uncertaintyPct': final num u} => u.toDouble(),
       _ => null,
@@ -835,8 +841,13 @@ class _Hero extends StatelessWidget {
       final notice = LuxeNotice(
         key: const ValueKey('health-need-data'),
         icon: Icons.hourglass_empty_rounded,
-        color: LuxeColors.champagne,
-        message: !dev
+        // QA 170 R-36: "not enough data yet" is information, steel as in
+        // Thói quen sạc (it was champagne here).
+        color: LuxeColors.steel,
+        message: !health.consentEnabled
+            ? 'Chưa đủ dữ liệu, và app không học thêm vì bạn đã tắt "Cho '
+                  'phép AI học" ở AI cá nhân.'
+            : !dev
             ? 'Chưa đủ dữ liệu. Sạc qua ổ Shelly rồi nhập % trên đồng hồ xe.'
             : health.full
             ? 'Chưa đủ dữ liệu. Sau mỗi lần sạc qua ổ Shelly (tăng từ 20% trở '
@@ -916,6 +927,16 @@ class _Hero extends StatelessWidget {
                   Text(
                     'Số của ${_month(health.estimate?.at)}',
                     key: const ValueKey('health-stale'),
+                    style: LuxeText.caption.copyWith(
+                      color: LuxeColors.champagne,
+                    ),
+                  ),
+                ],
+                if (!health.consentEnabled) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'Số này không cập nhật vì bạn đã tắt "Cho phép AI học".',
+                    key: const ValueKey('health-consent-off'),
                     style: LuxeText.caption.copyWith(
                       color: LuxeColors.champagne,
                     ),
@@ -1153,7 +1174,11 @@ class _TestCard extends ConsumerWidget {
 
   /// QA 141: step 3 opens the Charge tab with 100% already set.
   /// QA 170 R-62: only from ≤ the test's start %, or the charge is not a test.
-  void _chargeToFull(BuildContext context, WidgetRef ref, int max) {
+  Future<void> _chargeToFull(
+    BuildContext context,
+    WidgetRef ref,
+    int max,
+  ) async {
     final vehicle = ref.read(vehicleProvider(vehicleId)).valueOrNull;
     final soc =
         ref.read(chargingEstimateProvider(vehicleId)) ??
@@ -1174,6 +1199,17 @@ class _TestCard extends ConsumerWidget {
       );
       return;
     }
+    // QA 170 R-27: say which step this is before the jump to the Charge tab.
+    final go = await showLuxeConfirm(
+      context,
+      title: 'Bước cuối: sạc tới 100%',
+      message:
+          'Pin đang $soc%. Mình mở tab Sạc với mục tiêu 100%, bạn bật sạc ở '
+          'đó. Khi bộ sạc báo đầy, bài kiểm tra xong và kết quả hiện ở đây.',
+      confirmLabel: 'Mở tab Sạc',
+      danger: false,
+    );
+    if (go != true || !context.mounted) return;
     ref.read(pendingChargeTargetSocProvider.notifier).state = (
       vehicleId: vehicleId,
       targetSoc: 100,

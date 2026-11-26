@@ -21,7 +21,8 @@ abstract final class StartSocFreshness {
         : age == null
         ? 'Chưa rõ số này lưu từ khi nào.'
         : 'Số này lưu từ $age.';
-    return '$what Pin đã giảm nếu xe đã chạy, hãy đọc lại trên đồng hồ xe.';
+    // QA 170 R-45: shorter (the charge tabs opened with about 100 words).
+    return '$what Xe đã chạy thì đọc lại trên đồng hồ xe.';
   }
 
   static String? _age(DateTime? savedAt, DateTime now) {

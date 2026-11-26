@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'luxe_vehicle_hero.dart';
+
 import '../../../core/theme/luxe_theme.dart';
 import '../../../core/utils/number_text.dart';
 import '../../../core/widgets/luxe_kit.dart';
@@ -60,7 +62,14 @@ class LcdClusterHero extends StatelessWidget {
     required this.vehicle,
     this.learned,
     this.rangePending = false,
+    this.charging = false,
+    this.onCharge,
   });
+
+  /// QA 170 R-61: the charge state and "Sạc ngay" / "Xem phiên sạc" as on
+  /// the Luxe style (this style had neither).
+  final bool charging;
+  final VoidCallback? onCharge;
 
   /// QA 141: the learned model has not answered yet; range shows "—".
   final bool rangePending;
@@ -189,18 +198,13 @@ class LcdClusterHero extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   const _LcdLabel('KM'),
-                  const SizedBox(width: 24),
-                  const _LcdLabel('SOH'),
-                  const SizedBox(width: 8),
-                  SevenSegmentText(
-                    f.soh == null ? '--' : '${f.soh}',
-                    height: 28,
-                  ),
-                  const SizedBox(width: 4),
-                  const _LcdLabel('%'),
+                  // QA 170 R-61: no "SOH" here; the number the owner typed
+                  // sat above the measured Sức khỏe pin card.
                 ],
               ),
             ),
+            const SizedBox(height: 14),
+            HeroChargeStatusRow(charging: charging, onCharge: onCharge),
           ],
         ),
       ),
@@ -268,10 +272,14 @@ class CompactMetricsHero extends StatelessWidget {
     this.learned,
     this.rangePending = false,
     this.charging = false,
+    this.onCharge,
   });
 
   /// QA 149: a charge is running; the % is the charge's estimate.
   final bool charging;
+
+  /// QA 170 R-61: the way to the Charge tab, as on the Luxe style.
+  final VoidCallback? onCharge;
 
   /// QA 141: the learned model has not answered yet; range shows "—".
   final bool rangePending;
@@ -293,7 +301,6 @@ class CompactMetricsHero extends StatelessWidget {
         f.rangeKm == null ? '—' : '${f.rangeKm} km',
         false,
       ),
-      ('Sức khỏe pin', f.soh == null ? '—' : '${f.soh}%', false),
       ('ODO', f.odoKm == null ? '—' : '${groupThousands(f.odoKm!)} km', false),
       (
         'Dung lượng pin',
@@ -347,6 +354,8 @@ class CompactMetricsHero extends StatelessWidget {
               );
             },
           ),
+          const SizedBox(height: 14),
+          HeroChargeStatusRow(charging: charging, onCharge: onCharge),
         ],
       ),
     );

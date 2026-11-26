@@ -72,10 +72,7 @@ class _StopChargingConfirmationSheetState
           const SizedBox(height: 6),
           const Text('Dừng sạc?', style: LuxeText.title),
           const SizedBox(height: 6),
-          const Text(
-            'Dữ liệu đã ghi vẫn được giữ và chỉ dùng để học phần sạc thực tế.',
-            style: LuxeText.caption,
-          ),
+          const Text('Phần đã sạc vẫn được ghi lại.', style: LuxeText.caption),
           const SizedBox(height: 18),
           LuxeGlass(
             radius: 20,

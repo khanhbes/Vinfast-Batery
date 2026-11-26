@@ -113,6 +113,10 @@ class ChargeMonitorView {
   int get required => (status['required'] as num?)?.toInt() ?? 10;
   bool get learning => status['learning'] == true;
   bool get globalEnabled => status['globalEnabled'] == true;
+
+  /// QA 170 R-56: "Cho phép AI học" is on (a missing flag is an older
+  /// server: on). Off, the vehicle's normal level stops learning.
+  bool get learningAllowed => status['learningAllowed'] != false;
   bool get warningsLive => status['warningsLive'] == true;
   bool get charging => status['charging'] == true;
   String? get activeLevel => status['activeLevel']?.toString();
@@ -474,6 +478,8 @@ class _StatusCard extends StatelessWidget {
     final String warnings;
     if (!settings.warnings) {
       warnings = 'Bạn đã tắt cảnh báo';
+    } else if (view.learning && !view.learningAllowed) {
+      warnings = 'Chưa học được vì bạn đã tắt "Cho phép AI học" (AI cá nhân)';
     } else if (view.learning) {
       warnings =
           'Đang học mức sạc của xe (${view.evaluated}/${view.required} lần sạc)';
@@ -533,7 +539,9 @@ class _ReferenceCard extends StatelessWidget {
       children: [
         if (power == null)
           Text(
-            'Chưa đủ lần sạc để biết mức bình thường. Cần ít nhất 3 lần sạc qua ổ Shelly.',
+            // QA 170 R-45: one way to say a count ("sau N lần sạc").
+            // R-30: charges before the monitor existed are not counted.
+            'Có sau 3 lần sạc qua ổ Shelly, tính từ khi có Giám sát sạc.',
             style: LuxeText.body.copyWith(color: LuxeColors.muted),
           )
         else ...[
@@ -718,6 +726,14 @@ class _ScoresCard extends StatelessWidget {
                   ),
               ],
             ),
+          ),
+          // QA 170 R-30/R-36: what the bar colours mean.
+          const SizedBox(height: 6),
+          Text(
+            'Cột: mỗi lần sạc, mới nhất bên phải · từ 80 Tốt · 60–79 Khá · '
+            'dưới 60 Cần chú ý',
+            key: const ValueKey('monitor-score-legend'),
+            style: LuxeText.caption,
           ),
           const SizedBox(height: 10),
           for (final entry in ChargeReport.componentLabels.entries)

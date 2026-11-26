@@ -856,7 +856,8 @@ class _Price extends StatelessWidget {
         ),
         Text(
           note,
-          style: LuxeText.caption.copyWith(color: LuxeColors.champagne),
+          // QA 170 R-36: a saving is not a warning (was champagne).
+          style: LuxeText.caption.copyWith(color: context.planAccent),
         ),
       ],
     );

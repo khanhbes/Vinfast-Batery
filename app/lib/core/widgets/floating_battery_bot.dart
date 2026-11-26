@@ -99,7 +99,11 @@ class _FloatingBatteryBotState extends ConsumerState<FloatingBatteryBot>
     }
 
     final screenSize = MediaQuery.of(context).size;
-    final isDocked = coordinator.isDocked;
+    // QA 170 R-09 (owner's choice): with large text (×1.15 and up) the
+    // full button covered tiles, arrows and "Sạc ngay"; it stays tucked
+    // into the edge, still tappable, and opens only to speak a bubble.
+    final largeText = MediaQuery.textScalerOf(context).scale(100) >= 115;
+    final isDocked = coordinator.isDocked || (largeText && !isBubbleVisible);
     // Docked while the user scrolls down: tucked into the edge so it stops
     // covering cards and chips ("Cập nhật % pin & ODO", "100% Đầy pin" —
     // QA 129). QA 141: about 36 × 48 dp stays visible (16 dp was hard to

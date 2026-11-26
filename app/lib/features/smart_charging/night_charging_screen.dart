@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../core/services/dev_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,7 +34,11 @@ class NightPlan {
     this.endsLate = false,
     this.error,
     this.resultSoc,
+    this.currentSoc,
   });
+
+  /// QA 170 R-69: the % the plan was made from (the card says it).
+  final int? currentSoc;
 
   /// armed | started | done | cancelled | skipped | missed | failed.
   /// `done` (QA 152): the night charge has ended; [resultSoc] is what it
@@ -58,6 +64,7 @@ class NightPlan {
       finishBy: DateTime.tryParse(map['finishBy']?.toString() ?? '')?.toLocal(),
       endsLate: map['endsLate'] == true,
       error: map['error']?.toString(),
+      currentSoc: (map['currentSoc'] as num?)?.round(),
       resultSoc: switch (map['result']) {
         {'endSoc': final num soc} => soc.round(),
         _ => null,
@@ -215,6 +222,29 @@ class _NightChargingScreenState extends ConsumerState<NightChargingScreen> {
     NightNudge.setEnabled(on).catchError((Object _) {});
   }
 
+  /// QA 170 R-69: the last load failed, so "no plan" is not known.
+  bool _loadFailed = false;
+
+  /// While a plan is armed or running, read it again each minute so the
+  /// card moves from "đã hẹn" to "đang sạc" (and to done) by itself.
+  Timer? _refresh;
+
+  void _syncRefresh() {
+    final live = _plan != null && (_plan!.armed || _plan!.state == 'started');
+    if (live && _refresh == null) {
+      _refresh = Timer.periodic(const Duration(minutes: 1), (_) => _load());
+    } else if (!live) {
+      _refresh?.cancel();
+      _refresh = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _refresh?.cancel();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -233,6 +263,7 @@ class _NightChargingScreenState extends ConsumerState<NightChargingScreen> {
       setState(() {
         _plan = plan;
         _loading = false;
+        _loadFailed = false;
         if (plan != null && widget.initialTarget == null) {
           _target = plan.targetSoc.clamp(80, 90);
           final parts = plan.wakeAt.split(':');
@@ -244,10 +275,12 @@ class _NightChargingScreenState extends ConsumerState<NightChargingScreen> {
           }
         }
       });
+      _syncRefresh();
     } on PinovaApiException catch (error) {
       if (!mounted) return;
       setState(() {
         _loading = false;
+        _loadFailed = _plan == null;
         _error = error.notDeployed
             ? 'Máy chủ chưa cập nhật tính năng sạc đêm.'
             : error.offline
@@ -329,17 +362,6 @@ class _NightChargingScreenState extends ConsumerState<NightChargingScreen> {
     }
   }
 
-  Future<void> _scan() async {
-    final read = await scanDashboard(context, lastOdoKm: widget.currentOdoKm);
-    final soc = read?.soc;
-    if (soc != null && mounted) {
-      setState(() {
-        _currentConfirmed = true;
-        _current = soc.toDouble().clamp(0, 100);
-      });
-    }
-  }
-
   static String _clock(DateTime? at) => at == null
       ? '--:--'
       : '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
@@ -356,261 +378,258 @@ class _NightChargingScreenState extends ConsumerState<NightChargingScreen> {
     final plan = _plan;
     return LuxeScaffold(
       title: 'Sạc đêm an toàn',
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
-        children: [
-          Text(
-            DevViewScope.pick(
-              context,
-              'Sạc vừa đủ trước giờ bạn thức dậy.',
-              'Sạc đến mức vừa đủ ngay trước khi bạn thức dậy: pin không nằm '
-                  'ở mức cao suốt đêm, và ổ sạc được giám sát chặt hơn ban ngày.',
+      // QA 170 R-69: pull to read the plan again.
+      body: RefreshIndicator(
+        color: context.planAccent,
+        backgroundColor: LuxeColors.raised,
+        onRefresh: _load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
+          children: [
+            Text(
+              DevViewScope.pick(
+                context,
+                'Sạc vừa đủ trước giờ bạn thức dậy.',
+                'Sạc đến mức vừa đủ ngay trước khi bạn thức dậy: pin không nằm '
+                    'ở mức cao suốt đêm, và ổ sạc được giám sát chặt hơn ban ngày.',
+              ),
+              style: LuxeText.body,
             ),
-            style: LuxeText.body,
-          ),
-          const SizedBox(height: 16),
-          if (_loading)
-            Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: CircularProgressIndicator(color: context.planAccent),
-              ),
-            )
-          else ...[
-            if (plan != null && (plan.armed || plan.state == 'started'))
-              _PlanCard(plan: plan, busy: _busy, onCancel: _cancel)
-            else ...[
-              if (plan != null && plan.state == 'done')
-                LuxeNotice(
-                  key: const ValueKey('night-last-done'),
-                  icon: Icons.check_circle_rounded,
-                  color: LuxeColors.emerald,
-                  message: plan.resultSoc == null
-                      ? 'Lần sạc đêm gần nhất đã xong.'
-                      : 'Lần sạc đêm gần nhất đã xong, pin khoảng '
-                            '${plan.resultSoc}%.',
-                )
-              else if (plan != null && plan.state != 'cancelled')
-                LuxeNotice(
-                  key: const ValueKey('night-last-state'),
-                  icon: Icons.history_rounded,
-                  color: LuxeColors.champagne,
-                  message: switch (plan.state) {
-                    'missed' =>
-                      'Lần hẹn trước chưa bật kịp (máy chủ bận). Hãy hẹn lại.',
-                    'failed' =>
-                      'Lần hẹn trước không bật được sạc. Kiểm tra ổ Shelly.',
-                    'skipped' =>
-                      'Lần hẹn trước không bật vì lúc đó đang có phiên sạc khác.',
-                    _ => 'Lần hẹn trước chưa chạy được. Hãy hẹn lại.',
-                  },
+            const SizedBox(height: 16),
+            if (_loading)
+              Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: CircularProgressIndicator(color: context.planAccent),
                 ),
-              const LuxeSectionLabel('Pin hiện tại'),
-              Row(
-                children: [
-                  Expanded(
-                    child: Slider(
-                      key: const ValueKey('night-current'),
-                      value: _current.clamp(0, _target - 5).toDouble(),
-                      min: 0,
-                      max: (_target - 5).toDouble(),
-                      divisions: _target - 5,
-                      label: _unknown ? '—' : '${_current.round()}%',
-                      semanticFormatterCallback: (v) =>
-                          'Pin hiện tại ${v.round()}%',
-                      onChanged: _busy
-                          ? null
-                          : (v) => setState(() {
-                              _currentConfirmed = true;
-                              _current = v.roundToDouble();
-                            }),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 56,
-                    child: ExcludeSemantics(
-                      child: Text(
-                        _unknown ? '—' : '${_current.round()}%',
-                        textAlign: TextAlign.end,
-                        style: LuxeText.item,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: _busy ? null : _scan,
-                  icon: const Icon(Icons.document_scanner_rounded, size: 18),
-                  label: const Text('Quét đồng hồ xe'),
-                ),
-              ),
-              const LuxeSectionLabel('Sạc đến'),
-              // QA 150: the night plan stops at 80-90% (server limit); a
-              // lead-acid pack wants a full charge, so say where to get one.
-              if (isLeadAcidChemistry(
-                ref
-                    .watch(vehicleProvider(widget.vehicleId))
-                    .valueOrNull
-                    ?.batteryType,
-              ))
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 10),
-                  child: LuxeNotice(
-                    key: ValueKey('night-lead-acid-note'),
-                    icon: Icons.info_rounded,
-                    color: LuxeColors.steel,
-                    message:
-                        'Xe dùng ắc quy chì nên được sạc đầy. Sạc đêm dừng ở '
-                        '80–90%; muốn sạc đầy, hãy dùng Sạc AI với mục tiêu 100%.',
-                  ),
-                ),
-              LuxeSegmented<int>(
-                key: const ValueKey('night-target'),
-                segments: const [(80, '80%'), (85, '85%'), (90, '90%')],
-                selected: _target,
-                // The current % is the owner's number: a target never
-                // changes it (it was silently lowered to target − 5).
-                onChanged: (v) => setState(() => _target = v),
-              ),
-              const LuxeSectionLabel('Giờ thức dậy'),
-              LuxeSettingsGroup(
-                children: [
-                  LuxeSettingsRow(
-                    key: const ValueKey('night-wake'),
-                    icon: Icons.alarm_rounded,
-                    title: _clock(
-                      DateTime(2000, 1, 1, _wake.hour, _wake.minute),
-                    ),
-                    subtitle: 'Pin đạt mục tiêu khoảng 20 phút trước giờ này',
-                    onTap: _busy
-                        ? null
-                        : () async {
-                            final picked = await showLuxeTimePicker(
-                              context,
-                              initialTime: _wake,
-                              title: 'Giờ thức dậy',
-                            );
-                            if (picked != null) setState(() => _wake = picked);
-                          },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              LuxeSettingsGroup(
-                children: [
-                  LuxeSettingsRow(
-                    key: const ValueKey('night-nudge-switch'),
-                    icon: Icons.nightlight_round,
-                    title: 'Gợi ý vào buổi tối',
-                    subtitle: DevViewScope.pick(
-                      context,
-                      'Nhắc lúc 21 giờ khi pin thấp',
-                      'Từ 21 giờ, Tổng quan hỏi có hẹn sạc đêm không khi pin '
-                          'từ 75% trở xuống',
-                    ),
-                    trailing: LuxeSwitch(
-                      value: _nudge,
-                      semanticLabel: 'Gợi ý sạc đêm vào buổi tối',
-                      onChanged: _setNudge,
-                    ),
-                    onTap: () => _setNudge(!_nudge),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
+              )
+            else if (_loadFailed) ...[
+              // QA 170 R-69: a failed read is not "no plan": the form below
+              // looked like nothing was booked.
               LuxeNotice(
-                key: ValueKey('night-safety'),
-                icon: Icons.shield_moon_rounded,
-                color: context.planAccent,
-                message: DevViewScope.pick(
-                  context,
-                  'Tự ngắt khi ổ nóng hoặc bất thường, và báo thức cho bạn.',
-                  'Ban đêm ngắt ngay khi ổ trên 60 °C (ban ngày 75 °C), khi '
-                      'công suất cao bất thường, hoặc khi sạc kéo dài quá dự '
-                      'đoán; mọi điện thoại của tài khoản nhận cảnh báo kêu như '
-                      'báo thức. Ổ Shelly vẫn có hẹn giờ tự tắt.',
-                ),
+                key: const ValueKey('night-load-failed'),
+                icon: Icons.cloud_off_rounded,
+                color: LuxeColors.champagne,
+                message:
+                    '${_error ?? 'Chưa tải được kế hoạch sạc đêm.'} Kéo xuống '
+                    'để thử lại.',
               ),
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                LuxeNotice(
-                  key: const ValueKey('night-error'),
-                  icon: Icons.error_outline_rounded,
-                  color: LuxeColors.danger,
-                  message: _error!,
-                ),
-              ],
-              const SizedBox(height: 16),
-              if (_busy)
-                Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(12),
-                    child: CircularProgressIndicator(color: context.planAccent),
-                  ),
-                )
+            ] else ...[
+              if (plan != null && (plan.armed || plan.state == 'started'))
+                _PlanCard(plan: plan, busy: _busy, onCancel: _cancel)
               else ...[
-                if (_startEstimate() case final line?) ...[
-                  Text(
-                    line,
-                    key: const ValueKey('night-estimate'),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: LuxeColors.muted,
-                      fontSize: 13,
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                // QA 150: said after the swipe and the % check, "Xe chưa liên
-                // kết ổ Shelly" came two steps too late.
-                if (_shellyMissing) ...[
-                  const LuxeNotice(
-                    key: ValueKey('night-needs-shelly'),
-                    icon: Icons.power_rounded,
-                    color: LuxeColors.champagne,
-                    message:
-                        'Sạc đêm cần ổ cắm thông minh Shelly đã liên kết với '
-                        'xe này. Hãy thiết lập ổ trước khi hẹn.',
-                  ),
-                  Center(
-                    child: TextButton.icon(
-                      key: const ValueKey('night-setup-shelly'),
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const SmartChargerSetupHubScreen(),
-                        ),
-                      ),
-                      icon: const Icon(Icons.power_rounded, size: 18),
-                      label: const Text('Thiết lập ổ Shelly'),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                ],
-                if (_tooHigh)
+                if (plan != null && plan.state == 'done')
                   LuxeNotice(
-                    key: const ValueKey('night-too-high'),
-                    icon: Icons.battery_charging_full_rounded,
-                    color: LuxeColors.steel,
-                    message:
-                        'Pin đang ${_current.round()}%, đã gần mức sạc đêm '
-                        '$_target%. Sạc đêm cần pin thấp hơn mục tiêu ít nhất 5%'
-                        '${_target < 90 && _current <= 85 ? ', hãy chọn mục tiêu cao hơn hoặc để hôm khác' : ', đêm nay chưa cần sạc'}'
-                        '. Nếu số pin chưa đúng, kéo thanh hoặc quét đồng hồ xe.',
+                    key: const ValueKey('night-last-done'),
+                    icon: Icons.check_circle_rounded,
+                    color: LuxeColors.emerald,
+                    message: plan.resultSoc == null
+                        ? 'Lần sạc đêm gần nhất đã xong.'
+                        : 'Lần sạc đêm gần nhất đã xong, pin khoảng '
+                              '${plan.resultSoc}%.',
                   )
-                else
-                  // QA 141: short enough to fit (the % was cut off).
-                  ChargeConfirmControl(
-                    key: const ValueKey('night-confirm'),
-                    label: 'Vuốt để hẹn sạc $_target%',
-                    onConfirmed: _arm,
+                else if (plan != null && plan.state != 'cancelled')
+                  LuxeNotice(
+                    key: const ValueKey('night-last-state'),
+                    icon: Icons.history_rounded,
+                    color: LuxeColors.champagne,
+                    message: switch (plan.state) {
+                      'missed' =>
+                        'Lần hẹn trước chưa bật kịp (máy chủ bận). Hãy hẹn lại.',
+                      'failed' =>
+                        'Lần hẹn trước không bật được sạc. Kiểm tra ổ Shelly.',
+                      'skipped' =>
+                        'Lần hẹn trước không bật vì lúc đó đang có phiên sạc khác.',
+                      _ => 'Lần hẹn trước chưa chạy được. Hãy hẹn lại.',
+                    },
                   ),
+                const LuxeSectionLabel('Pin hiện tại'),
+                // QA 170 R-31 (owner's choice): the same % sheet as the
+                // Charge tab (with the gauge scan), not a slider of its own.
+                LuxeSettingsGroup(
+                  children: [
+                    LuxeSettingsRow(
+                      key: const ValueKey('night-current'),
+                      icon: Icons.battery_std_rounded,
+                      title: _unknown ? '—' : '${_current.round()}%',
+                      subtitle: _currentConfirmed
+                          ? 'Đã xác nhận trên đồng hồ xe'
+                          : 'Chạm để nhập hoặc quét đồng hồ xe',
+                      onTap: _busy ? null : () => _confirmCurrent(),
+                    ),
+                  ],
+                ),
+                const LuxeSectionLabel('Sạc đến'),
+                // QA 150: the night plan stops at 80-90% (server limit); a
+                // lead-acid pack wants a full charge, so say where to get one.
+                if (isLeadAcidChemistry(
+                  ref
+                      .watch(vehicleProvider(widget.vehicleId))
+                      .valueOrNull
+                      ?.batteryType,
+                ))
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 10),
+                    child: LuxeNotice(
+                      key: ValueKey('night-lead-acid-note'),
+                      icon: Icons.info_rounded,
+                      color: LuxeColors.steel,
+                      message:
+                          'Xe dùng ắc quy chì nên được sạc đầy. Sạc đêm dừng ở '
+                          '80–90%; muốn sạc đầy, hãy dùng Sạc AI với mục tiêu 100%.',
+                    ),
+                  ),
+                LuxeSegmented<int>(
+                  key: const ValueKey('night-target'),
+                  segments: const [(80, '80%'), (85, '85%'), (90, '90%')],
+                  selected: _target,
+                  // The current % is the owner's number: a target never
+                  // changes it (it was silently lowered to target − 5).
+                  onChanged: (v) => setState(() => _target = v),
+                ),
+                const LuxeSectionLabel('Giờ thức dậy'),
+                LuxeSettingsGroup(
+                  children: [
+                    LuxeSettingsRow(
+                      key: const ValueKey('night-wake'),
+                      icon: Icons.alarm_rounded,
+                      title: _clock(
+                        DateTime(2000, 1, 1, _wake.hour, _wake.minute),
+                      ),
+                      subtitle: 'Pin đạt mục tiêu khoảng 20 phút trước giờ này',
+                      onTap: _busy
+                          ? null
+                          : () async {
+                              final picked = await showLuxeTimePicker(
+                                context,
+                                initialTime: _wake,
+                                title: 'Giờ thức dậy',
+                              );
+                              if (picked != null) {
+                                setState(() => _wake = picked);
+                              }
+                            },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                LuxeSettingsGroup(
+                  children: [
+                    LuxeSettingsRow(
+                      key: const ValueKey('night-nudge-switch'),
+                      icon: Icons.nightlight_round,
+                      title: 'Gợi ý vào buổi tối',
+                      subtitle: DevViewScope.pick(
+                        context,
+                        'Nhắc lúc 21 giờ khi pin thấp',
+                        'Từ 21 giờ, Tổng quan hỏi có hẹn sạc đêm không khi pin '
+                            'từ 75% trở xuống',
+                      ),
+                      trailing: LuxeSwitch(
+                        value: _nudge,
+                        semanticLabel: 'Gợi ý sạc đêm vào buổi tối',
+                        onChanged: _setNudge,
+                      ),
+                      onTap: () => _setNudge(!_nudge),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                LuxeNotice(
+                  key: ValueKey('night-safety'),
+                  icon: Icons.shield_moon_rounded,
+                  color: context.planAccent,
+                  message: DevViewScope.pick(
+                    context,
+                    'Tự ngắt khi ổ nóng hoặc bất thường, và báo thức cho bạn.',
+                    'Ban đêm ngắt ngay khi ổ trên 60 °C (ban ngày 75 °C), khi '
+                        'công suất cao bất thường, hoặc khi sạc kéo dài quá dự '
+                        'đoán; mọi điện thoại của tài khoản nhận cảnh báo kêu như '
+                        'báo thức. Ổ Shelly vẫn có hẹn giờ tự tắt.',
+                  ),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  LuxeNotice(
+                    key: const ValueKey('night-error'),
+                    icon: Icons.error_outline_rounded,
+                    color: LuxeColors.danger,
+                    message: _error!,
+                  ),
+                ],
+                const SizedBox(height: 16),
+                if (_busy)
+                  Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(12),
+                      child: CircularProgressIndicator(
+                        color: context.planAccent,
+                      ),
+                    ),
+                  )
+                else ...[
+                  if (_startEstimate() case final line?) ...[
+                    Text(
+                      line,
+                      key: const ValueKey('night-estimate'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: LuxeColors.muted,
+                        fontSize: 13,
+                        height: 1.4,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  // QA 150: said after the swipe and the % check, "Xe chưa liên
+                  // kết ổ Shelly" came two steps too late.
+                  if (_shellyMissing) ...[
+                    const LuxeNotice(
+                      key: ValueKey('night-needs-shelly'),
+                      icon: Icons.power_rounded,
+                      color: LuxeColors.champagne,
+                      message:
+                          'Sạc đêm cần ổ cắm thông minh Shelly đã liên kết với '
+                          'xe này. Hãy thiết lập ổ trước khi hẹn.',
+                    ),
+                    Center(
+                      child: TextButton.icon(
+                        key: const ValueKey('night-setup-shelly'),
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const SmartChargerSetupHubScreen(),
+                          ),
+                        ),
+                        icon: const Icon(Icons.power_rounded, size: 18),
+                        label: const Text('Thiết lập ổ Shelly'),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+                  if (_tooHigh)
+                    LuxeNotice(
+                      key: const ValueKey('night-too-high'),
+                      icon: Icons.battery_charging_full_rounded,
+                      color: LuxeColors.steel,
+                      message:
+                          'Pin đang ${_current.round()}%, đã gần mức sạc đêm '
+                          '$_target%. Sạc đêm cần pin thấp hơn mục tiêu ít nhất 5%'
+                          '${_target < 90 && _current <= 85 ? ', hãy chọn mục tiêu cao hơn hoặc để hôm khác' : ', đêm nay chưa cần sạc'}'
+                          '. Nếu số pin chưa đúng, kéo thanh hoặc quét đồng hồ xe.',
+                    )
+                  else
+                    // QA 141: short enough to fit (the % was cut off).
+                    ChargeConfirmControl(
+                      key: const ValueKey('night-confirm'),
+                      label: 'Vuốt để hẹn sạc $_target%',
+                      onConfirmed: _arm,
+                    ),
+                ],
               ],
             ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -650,6 +669,14 @@ class _PlanCard extends StatelessWidget {
             'Đến ${plan.targetSoc}% trước ${plan.wakeAt}',
             style: LuxeText.title.copyWith(fontSize: 22),
           ),
+          if (plan.currentSoc case final from?) ...[
+            const SizedBox(height: 2),
+            Text(
+              'Tính từ $from% lúc hẹn',
+              key: const ValueKey('night-plan-from'),
+              style: LuxeText.caption,
+            ),
+          ],
           const SizedBox(height: 6),
           if (!running && start != null)
             Text(

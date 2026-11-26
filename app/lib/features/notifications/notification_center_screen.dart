@@ -454,7 +454,7 @@ class _NotificationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (icon, accent, _) = _typeStyle(notification.type, context.planAccent);
+    final (icon, accent, _) = _styleOf(notification, context.planAccent);
     final unread = notification.isUnread;
 
     return Padding(
@@ -593,8 +593,8 @@ class _NotificationDetailSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (icon, accent, typeLabel) = _typeStyle(
-      notification.type,
+    final (icon, accent, typeLabel) = _styleOf(
+      notification,
       context.planAccent,
     );
     final metadata = _metadataRows();
@@ -830,6 +830,26 @@ class _NotificationDetailSheet extends StatelessWidget {
 
 /// Icon, accent and label per notification type (LUXE palette).
 /// [accent]: the plan's colour (QA 140); a finished sync stays emerald.
+/// QA 170 R-26: the server files every item as "system", so the icon comes
+/// from what the item is: a charge session's end (its payload names the
+/// session and its state) or an alert while charging.
+(IconData, Color, String) _styleOf(UserNotification n, Color accent) {
+  if (n.type == NotificationType.system) {
+    final payload = n.payload ?? const <String, dynamic>{};
+    if (n.id.contains('_anomaly_')) {
+      return _typeStyle(NotificationType.batteryAlert, accent);
+    }
+    if (payload['sessionId'] != null) {
+      return switch (payload['state']?.toString()) {
+        'completed' => (Icons.bolt_rounded, LuxeColors.emerald, 'Phiên sạc'),
+        'failed' => (Icons.bolt_rounded, LuxeColors.danger, 'Phiên sạc'),
+        _ => (Icons.bolt_rounded, LuxeColors.champagne, 'Phiên sạc'),
+      };
+    }
+  }
+  return _typeStyle(n.type, accent);
+}
+
 (IconData, Color, String) _typeStyle(NotificationType type, Color accent) =>
     switch (type) {
       NotificationType.modelUpdated => (
@@ -883,9 +903,13 @@ String inboxBody(String title, String message) {
   final head = title.trim();
   // Only when the title is a sentence of its own ("Đã dừng sạc. Shelly…"),
   // not the start of a longer one ("Phiên sạc bị ngắt trước giờ dự kiến").
-  if (head.isNotEmpty && body.startsWith('$head. ')) {
-    final rest = body.substring(head.length + 2).trim();
-    if (rest.isNotEmpty) body = rest;
+  // QA 170 R-26: also "Pin đã đầy: …" under the title "Pin đã đầy".
+  for (final joint in const ['. ', ': ']) {
+    if (head.isNotEmpty && body.startsWith('$head$joint')) {
+      final rest = body.substring(head.length + joint.length).trim();
+      if (rest.isNotEmpty) body = rest[0].toUpperCase() + rest.substring(1);
+      break;
+    }
   }
   return body.replaceAll('Mở app để kiểm tra.', 'Mở Sạc pin để xem chi tiết.');
 }

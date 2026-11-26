@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/services/dev_view.dart';
 import '../../../core/theme/luxe_theme.dart';
 import '../../../core/theme/plan_style.dart';
 import '../../../core/widgets/app_popup.dart';
@@ -184,14 +185,31 @@ class _TimedChargingSectionV2State extends State<TimedChargingSectionV2>
         .ignore();
   }
 
+  /// The soonest end − can reach: 5 minutes from now rounded up to the next
+  /// 5 minutes (QA 170 R-43: rounding down to the minute left 4 min 30 s,
+  /// and only then did the page say "ít nhất 5 phút" and lock the button).
+  DateTime get _earliest {
+    final now = widget.clock();
+    return TimedChargingSectionV2.stopAtFor(
+      TimedChargingSectionV2.endAfter(TimedChargingSectionV2.minLength, now),
+      now,
+    );
+  }
+
+  /// The latest end + can reach, on the minute, never past 7 hours.
+  DateTime get _latest {
+    final at = widget.clock().add(TimedChargingSectionV2.maxLength);
+    return DateTime(at.year, at.month, at.day, at.hour, at.minute);
+  }
+
+  bool get _canEarlier => _stopAt.isAfter(_earliest);
+  bool get _canLater => _stopAt.isBefore(_latest);
+
   /// − / +: moves the end by [delta], kept within 5 minutes – 7 hours.
   void _shift(Duration delta) {
-    final now = widget.clock();
     var at = _stopAt.add(delta);
-    final earliest = now.add(TimedChargingSectionV2.minLength);
-    final latest = now.add(TimedChargingSectionV2.maxLength);
-    if (at.isBefore(earliest)) at = earliest;
-    if (at.isAfter(latest)) at = latest;
+    if (at.isBefore(_earliest)) at = _earliest;
+    if (at.isAfter(_latest)) at = _latest;
     HapticFeedback.selectionClick();
     _setEnd(TimeOfDay(hour: at.hour, minute: at.minute));
   }
@@ -332,8 +350,13 @@ class _TimedChargingSectionV2State extends State<TimedChargingSectionV2>
             children: [
               const Text('NGẮT LÚC', style: LuxeText.eyebrow),
               const SizedBox(height: 6),
-              const Text(
-                'Chọn giờ ổ Shelly tự tắt. Chạm giờ để chọn, hoặc dùng − / +.',
+              // QA 170 R-45: one short line before the controls.
+              Text(
+                DevViewScope.pick(
+                  context,
+                  'Chọn giờ ổ Shelly tự tắt.',
+                  'Chọn giờ ổ Shelly tự tắt. Chạm giờ để chọn, hoặc dùng − / +.',
+                ),
                 style: LuxeText.caption,
               ),
               const SizedBox(height: 14),
@@ -343,7 +366,7 @@ class _TimedChargingSectionV2State extends State<TimedChargingSectionV2>
                     key: const ValueKey('timed-end-minus'),
                     icon: Icons.remove_rounded,
                     label: 'Sớm hơn 15 phút',
-                    onTap: _submitting
+                    onTap: _submitting || !_canEarlier
                         ? null
                         : () => _shift(-TimedChargingSectionV2.step),
                   ),
@@ -397,26 +420,30 @@ class _TimedChargingSectionV2State extends State<TimedChargingSectionV2>
                     key: const ValueKey('timed-end-plus'),
                     icon: Icons.add_rounded,
                     label: 'Muộn hơn 15 phút',
-                    onTap: _submitting
+                    onTap: _submitting || !_canLater
                         ? null
                         : () => _shift(TimedChargingSectionV2.step),
                   ),
                 ],
               ),
               const SizedBox(height: 14),
-              const Row(
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
+                  const Icon(
                     Icons.verified_user_rounded,
                     size: 15,
                     color: LuxeColors.muted,
                   ),
-                  SizedBox(width: 8),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Hẹn giờ được nạp thẳng vào ổ Shelly, an toàn độc lập với điện thoại. Đang sạc vẫn đổi được giờ ngắt.',
-                      style: TextStyle(
+                      DevViewScope.pick(
+                        context,
+                        'Ổ tự tắt đúng giờ, kể cả khi điện thoại tắt.',
+                        'Hẹn giờ được nạp thẳng vào ổ Shelly, an toàn độc lập với điện thoại. Đang sạc vẫn đổi được giờ ngắt.',
+                      ),
+                      style: const TextStyle(
                         color: LuxeColors.muted,
                         fontSize: 12.5,
                         height: 1.4,

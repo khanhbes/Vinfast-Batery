@@ -404,7 +404,13 @@ class _PersonalAiSettingsState extends ConsumerState<PersonalAiSettingsScreen> {
                   pendingRows: ChargeSampleRow.listFrom(
                     status.charge.raw['pendingSamples'],
                   ),
-                  learned: _chargeLearned(status.charge),
+                  // QA 170 R-28: one number in the owner's view; power,
+                  // error, layers and drift in develop mode.
+                  learned: DevViewScope.pick(
+                    context,
+                    _chargeLearnedShort(status.charge),
+                    _chargeLearned(status.charge),
+                  ),
                   tag: status.chargeLearningTag,
                   sources: DevViewScope.pick(
                     context,
@@ -429,7 +435,11 @@ class _PersonalAiSettingsState extends ConsumerState<PersonalAiSettingsScreen> {
                   status: status.trip,
                   unit: 'chuyến',
                   learned: _tripLearned(status),
-                  sources: _tripSources(status.trip),
+                  sources: DevViewScope.pick(
+                    context,
+                    'Học từ chuyến đi và ODO + % pin bạn nhập.',
+                    _tripSources(status.trip),
+                  ),
                   busy: _training == 'trip',
                   enabled: consent && _training == null && trainAllowed,
                   onTrain: () => _train('trip', 'finetune'),
@@ -466,7 +476,11 @@ class _PersonalAiSettingsState extends ConsumerState<PersonalAiSettingsScreen> {
                   icon: Icons.psychology_rounded,
                   accent: consent ? context.planAccent : null,
                   title: 'Cho phép AI học từ dữ liệu xe',
-                  subtitle: 'Có thể tắt hoặc xóa dữ liệu bất cứ lúc nào.',
+                  // QA 170 R-56: say what stops when it is off.
+                  subtitle: consent
+                      ? 'Có thể tắt hoặc xóa dữ liệu bất cứ lúc nào.'
+                      : 'Đang tắt: ước tính sạc, Sức khỏe pin và Giám sát sạc '
+                            'không học thêm từ các lần sạc mới.',
                   trailing: LuxeSwitch(
                     value: consent,
                     semanticLabel: 'Cho phép AI học từ dữ liệu xe',
@@ -517,6 +531,13 @@ class _PersonalAiSettingsState extends ConsumerState<PersonalAiSettingsScreen> {
         ),
       ),
     );
+  }
+
+  static String _chargeLearnedShort(ModelTrainingStatus status) {
+    final wh = (status.raw['whPerPct'] as num?)?.toDouble();
+    return wh == null
+        ? 'Đang dùng thông số dòng xe.'
+        : 'Đã học: ${wh.toStringAsFixed(1)} Wh cho 1%.';
   }
 
   static String _chargeLearned(ModelTrainingStatus status) {
@@ -803,15 +824,17 @@ class _ModelCard extends StatelessWidget {
                   ),
                 ),
                 // QA 141: a real button (plain text did not look tappable).
-                OutlinedButton.icon(
-                  key: ValueKey('retrain-$unit'),
-                  onPressed: canRetrain ? onRetrain : null,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 48),
+                // QA 170 R-45: nothing trained yet, nothing to train again.
+                if (status.trained > 0)
+                  OutlinedButton.icon(
+                    key: ValueKey('retrain-$unit'),
+                    onPressed: canRetrain ? onRetrain : null,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                    label: const Text('Huấn luyện lại từ đầu'),
                   ),
-                  icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                  label: const Text('Huấn luyện lại từ đầu'),
-                ),
               ],
             ),
           // QA 150: the dimmed button gave no reason.

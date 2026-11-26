@@ -733,7 +733,7 @@ class _SetupState extends ConsumerState<SmartChargerSetupHubScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Sạc thông minh Shelly',
+              'Ổ Shelly',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(

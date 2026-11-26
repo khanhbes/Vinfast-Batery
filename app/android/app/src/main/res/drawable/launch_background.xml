@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Native first frame matches ONE LINE. Flutter draws the logo. -->
+<!-- QA 170 R-34: the Pinova mark on the native first frame, so the engine's
+     start (about 1 s on a fresh install) is not an empty black screen. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/splash_background" />
+    <item>
+        <bitmap android:gravity="center" android:src="@drawable/ic_launcher_foreground" />
+    </item>
 </layer-list>

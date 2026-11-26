@@ -226,3 +226,20 @@ def test_a_finished_night_charge_closes_its_plan():
     assert provider.status.relay is False
     # Stored: the next read does not need the session again.
     assert service.night_plans.get("owner", "car")["state"] == "done"
+
+
+def test_qa170_an_odd_error_in_one_plan_does_not_stop_the_loop():
+    """R-69: an unexpected error is logged on the plan and tried again."""
+    service, _repo, provider, clock = _service()
+    _clock_at(clock, _at(22))
+    plan = service.arm_night_plan("owner", "car", {"wakeAt": "06:30", "currentSoc": 30, "confirmed": True})
+    start = datetime.fromisoformat(plan["startAt"].replace("Z", "+00:00"))
+    _clock_at(clock, start + timedelta(minutes=1))
+    real = service._start_night_plan
+    service._start_night_plan = lambda p: (_ for _ in ()).throw(KeyError("odd"))
+    assert _due(service) == 0
+    stored = service.night_plan("owner", "car")
+    assert stored["state"] == "armed" and stored["lastError"] == "KeyError"
+    service._start_night_plan = real
+    _clock_at(clock, start + timedelta(minutes=2))
+    assert _due(service) == 1 and provider.status.relay is True

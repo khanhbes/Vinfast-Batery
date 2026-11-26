@@ -61,8 +61,8 @@ void main() {
     testWidgets('memory screen fits 320dp at text x$scale', (tester) async {
       await _pump(tester, scale);
       expect(find.text('Pinova Bot đang nhớ gì'), findsOneWidget);
-      await tester.scrollUntilVisible(find.textContaining('3/50'), 200);
-      expect(find.textContaining('3/50'), findsOneWidget);
+      await tester.scrollUntilVisible(find.textContaining('còn 47/50'), 200);
+      expect(find.textContaining('còn 47/50'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Đi làm khoảng 12 km mỗi ngày'),
         200,

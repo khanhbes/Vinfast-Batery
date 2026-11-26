@@ -23,10 +23,14 @@ import 'smart_charger_setup_hub_screen.dart';
 import '../../core/widgets/app_popup.dart';
 import '../../core/theme/plan_style.dart';
 
+/// A verified link (QA 170 R-25).
+const _linked = LuxeColors.emerald;
+
 /// Normal Mode Shelly setup.
 /// Designed for everyday users: hides all technical secrets (Cloud keys,
 /// raw tokens, device IDs, RPC URLs), provides a guided single-tap connect,
 /// animated radar scan, safety test confirmation, and troubleshooting checklist.
+
 class ShellyConnectScreen extends ConsumerStatefulWidget {
   const ShellyConnectScreen({super.key});
 
@@ -459,7 +463,7 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
       data: LuxeTheme.of(context),
       child: LuxeScaffold(
         appBar: LuxeAppBar(
-          title: 'Sạc thông minh Shelly',
+          title: 'Ổ Shelly',
           actions: [
             if (_developerUnlocked)
               LuxeCircleButton(
@@ -1139,8 +1143,10 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
                     horizontal: 8,
                     vertical: 4,
                   ),
+                  // QA 170 R-25: a verified link is emerald, as on the
+                  // Charge tab and the Settings tile (it was the plan colour).
                   decoration: BoxDecoration(
-                    color: ui.primary.withValues(alpha: 0.15),
+                    color: _linked.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Row(
@@ -1148,16 +1154,16 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
                       Container(
                         width: 8,
                         height: 8,
-                        decoration: BoxDecoration(
+                        decoration: const BoxDecoration(
                           shape: BoxShape.circle,
-                          color: ui.primary,
+                          color: _linked,
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Text(
+                      const Text(
                         'ĐÃ KẾT NỐI',
                         style: TextStyle(
-                          color: ui.primary,
+                          color: _linked,
                           fontSize: 11.5,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.6,
@@ -1228,14 +1234,18 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
         icon: const Icon(Icons.bolt_rounded),
         label: const Text('Đến trang điều khiển sạc'),
       ),
-      const SizedBox(height: 10),
-      OutlinedButton.icon(
-        onPressed: _disconnect,
-        icon: const Icon(Icons.power_settings_new_rounded),
-        label: const Text('Ngắt kết nối thiết bị'),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: LuxeColors.danger,
-          side: BorderSide(color: LuxeColors.danger.withValues(alpha: 0.4)),
+      // QA 170 R-25: the rare, destructive action is smaller and set apart
+      // from the main button.
+      const SizedBox(height: 28),
+      Center(
+        child: TextButton.icon(
+          onPressed: _disconnect,
+          icon: const Icon(Icons.power_settings_new_rounded, size: 18),
+          label: const Text('Ngắt kết nối thiết bị'),
+          style: TextButton.styleFrom(
+            foregroundColor: LuxeColors.danger,
+            minimumSize: const Size(48, 48),
+          ),
         ),
       ),
     ];

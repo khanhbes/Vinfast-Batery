@@ -20,6 +20,7 @@ import '../../core/widgets/luxe_kit.dart';
 import '../../core/widgets/luxe_skeleton.dart';
 import '../../core/widgets/responsive_card_grid.dart';
 import '../../data/models/smart_charge_cost.dart';
+import '../../data/services/charge_estimator.dart';
 import '../../data/models/smart_charge_history.dart';
 import '../../data/models/smart_charging_session.dart';
 import '../../core/providers/entitlement_provider.dart';
@@ -766,7 +767,7 @@ class _HistoryScreenState extends State<SmartChargeHistoryScreen> {
   String? get _activeFilterLabel {
     final parts = <String>[
       if (_filter == ChargingStrategy.aiTarget) 'Sạc AI',
-      if (_filter == ChargingStrategy.manualTimed) 'Hẹn giờ',
+      if (_filter == ChargingStrategy.manualTimed) 'Theo giờ',
       if (_filter != null &&
           _filter != ChargingStrategy.aiTarget &&
           _filter != ChargingStrategy.manualTimed)
@@ -851,46 +852,73 @@ class _HistoryScreenState extends State<SmartChargeHistoryScreen> {
                 }),
               ),
             ],
-            Container(
-              width: 1,
-              height: 22,
-              margin: const EdgeInsets.symmetric(horizontal: 10),
-              color: LuxeColors.hairline,
-            ),
-            _chip('Tất cả', _filter == null, () => _setStrategy(null)),
-            _chip(
-              'Sạc AI',
-              _filter == ChargingStrategy.aiTarget,
-              () => _setStrategy(ChargingStrategy.aiTarget),
-            ),
-            _chip(
-              'Hẹn giờ',
-              _filter == ChargingStrategy.manualTimed,
-              () => _setStrategy(ChargingStrategy.manualTimed),
-            ),
-            _chip(
-              'Hoàn thành',
-              _statusFilter == SmartChargeHistorySessionFilter.completed,
-              () => _setStatus(SmartChargeHistorySessionFilter.completed),
-              dot: LuxeColors.emerald,
-            ),
-            _chip(
-              'Dừng sớm',
-              _statusFilter == SmartChargeHistorySessionFilter.stoppedEarly,
-              () => _setStatus(SmartChargeHistorySessionFilter.stoppedEarly),
-              dot: historyAmber,
-            ),
-            _chip(
-              'Thiếu số đo',
-              _statusFilter == SmartChargeHistorySessionFilter.partial,
-              () => _setStatus(SmartChargeHistorySessionFilter.partial),
-              dot: LuxeColors.platinumMid,
-            ),
           ],
         ),
       ),
+      // QA 170 R-39 (owner's choice): two labelled rows, each with its own
+      // "Tất cả": the kind of charge (pick one) and the outcome (pick one).
+      // "Bỏ lọc" above still clears both.
+      const SizedBox(height: 10),
+      _filterRow('Kiểu sạc', const ValueKey('history-filter-kind'), [
+        _chip('Tất cả', _filter == null, () => _setStrategy(null)),
+        _chip(
+          'Sạc AI',
+          _filter == ChargingStrategy.aiTarget,
+          () => _setStrategy(ChargingStrategy.aiTarget),
+        ),
+        _chip(
+          'Theo giờ',
+          _filter == ChargingStrategy.manualTimed,
+          () => _setStrategy(ChargingStrategy.manualTimed),
+        ),
+      ]),
+      const SizedBox(height: 8),
+      _filterRow('Kết quả', const ValueKey('history-filter-outcome'), [
+        _chip(
+          'Tất cả',
+          _statusFilter == SmartChargeHistorySessionFilter.all,
+          () => setState(() {
+            _visibleCount = 20;
+            _statusFilter = SmartChargeHistorySessionFilter.all;
+          }),
+        ),
+        _chip(
+          'Hoàn thành',
+          _statusFilter == SmartChargeHistorySessionFilter.completed,
+          () => _setStatus(SmartChargeHistorySessionFilter.completed),
+          dot: LuxeColors.emerald,
+        ),
+        _chip(
+          'Dừng sớm',
+          _statusFilter == SmartChargeHistorySessionFilter.stoppedEarly,
+          () => _setStatus(SmartChargeHistorySessionFilter.stoppedEarly),
+          dot: historyAmber,
+        ),
+        _chip(
+          'Thiếu số đo',
+          _statusFilter == SmartChargeHistorySessionFilter.partial,
+          () => _setStatus(SmartChargeHistorySessionFilter.partial),
+          dot: LuxeColors.platinumMid,
+        ),
+      ]),
       const SizedBox(height: 6),
     ],
+  );
+
+  Widget _filterRow(String label, Key key, List<Widget> chips) => Padding(
+    key: key,
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    child: Wrap(
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(right: 10),
+          child: Text(label.toUpperCase(), style: LuxeText.eyebrow),
+        ),
+        ...chips,
+      ],
+    ),
   );
 
   Widget _chip(String label, bool selected, VoidCallback onTap, {Color? dot}) =>
@@ -2082,6 +2110,20 @@ class _DetailState extends State<SmartChargeSessionDetailScreen> {
     }
     final transportMarkers = <double>{};
     final rearmMarkers = <double>{};
+    // QA 170 R-23: at most about four time labels, on round minutes; the
+    // chart's own last label (253 next to 250) is dropped.
+    final spanMinutes = source.last.timestamp
+        .difference(source.first.timestamp)
+        .inMinutes;
+    final timeStep = <double>[
+      5,
+      10,
+      15,
+      30,
+      60,
+      120,
+      180,
+    ].firstWhere((step) => spanMinutes / step <= 4, orElse: () => 240);
     for (var index = 1; index < source.length; index++) {
       if (source[index].transport != source[index - 1].transport) {
         transportMarkers.add(source[index].elapsedSeconds / 60);
@@ -2127,8 +2169,17 @@ class _DetailState extends State<SmartChargeSessionDetailScreen> {
               sideTitles: SideTitles(
                 showTitles: true,
                 reservedSize: 26,
+                interval: timeStep,
                 getTitlesWidget: (value, meta) =>
-                    Text('${value.round()}m', style: axisStyle),
+                    value % timeStep != 0 && value == meta.max
+                    ? const SizedBox.shrink()
+                    : Text(
+                        // QA 170 R-24: minutes as elsewhere ("45p", "4g10").
+                        formatChargeDurationShort(
+                          Duration(minutes: value.round()),
+                        ),
+                        style: axisStyle,
+                      ),
               ),
             ),
             leftTitles: AxisTitles(

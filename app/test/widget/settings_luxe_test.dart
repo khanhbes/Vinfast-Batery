@@ -99,7 +99,7 @@ void main() {
       final list = find.byType(Scrollable).first;
       for (final text in [
         'Xe của tôi',
-        'Sạc thông minh Shelly',
+        'Ổ Shelly',
         'Cài đặt hệ thống',
         'Trung tâm thông báo',
         'Đăng xuất tài khoản',
@@ -128,7 +128,7 @@ void main() {
         'Sức khỏe pin',
         'Sạc đêm an toàn',
         'AI cá nhân',
-        'Bảo dưỡng xe',
+        'Bảo dưỡng',
         'Thành tựu',
       ]) {
         await tester.scrollUntilVisible(find.text(text), 200, scrollable: list);

@@ -259,9 +259,10 @@ class _Figure extends StatelessWidget {
             ),
           ),
         ),
+        // QA 170 R-08: two lines before an ellipsis ("kWh 7 n…" at ×2).
         Text(
           label,
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(color: LuxeColors.dim, fontSize: 11.5),
         ),
@@ -397,8 +398,11 @@ class _BarsPainter extends CustomPainter {
                   ]
                 // QA 169: the rest in the plan's colour, a step back.
                 : [
-                    Color.lerp(accent, LuxeColors.platinum, 0.55)!
-                        .withValues(alpha: 0.75),
+                    Color.lerp(
+                      accent,
+                      LuxeColors.platinum,
+                      0.55,
+                    )!.withValues(alpha: 0.75),
                     Color.lerp(accent, Colors.black, 0.6)!,
                   ],
           ),

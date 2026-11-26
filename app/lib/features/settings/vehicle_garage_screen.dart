@@ -275,8 +275,9 @@ class _VehicleGarageScreenState extends ConsumerState<VehicleGarageScreen> {
       battery: num2(VehicleModel.capacityWhFrom(v)),
       // QA 143: a SoH nobody entered is not "100".
       soh: v['hasSohData'] == false ? null : num2(v['stateOfHealth']),
-      odo: num2(v['currentOdo']),
-      level: num2(v['currentBattery']),
+      // QA 170 R-07: an ODO or % nobody entered is unknown, not 0.
+      odo: v['hasOdoData'] == false ? null : num2(v['currentOdo']),
+      level: v['hasBatteryData'] == false ? null : num2(v['currentBattery']),
       licensePlate: v['licensePlate'] as String?,
       batteryType: (v['batteryType'] ?? v['batteryChemistry']) as String?,
       isSelected: isSelected,

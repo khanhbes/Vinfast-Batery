@@ -221,7 +221,9 @@ class _AssistantSettingsScreenState
                           size: 18,
                           color: LuxeColors.platinumMid,
                         )
-                      : null,
+                      // QA 170 R-37: a choice, not a page: no ">" beside the
+                      // radio mark.
+                      : const SizedBox.shrink(),
                   onTap: !online || _saving
                       ? null
                       : id == 'concierge' && !s.conciergeAllowed

@@ -19,7 +19,6 @@ import '../../../data/services/shelly_connection_coordinator.dart';
 import '../../../data/services/smart_charge_preferences_service.dart';
 import '../../../data/services/trip_energy_model.dart';
 import '../../achievements/achievements_screen.dart';
-import '../../battery_monitor/battery_monitor_screen.dart';
 import '../../maintenance/maintenance_screen.dart';
 import '../../notifications/notification_center_screen.dart';
 import '../../settings/assistant_memory_screen.dart';
@@ -227,7 +226,6 @@ class AppAssistantActionHost implements AssistantActionHost {
     final Widget? page = switch (screen) {
       'maintenance' => const MaintenanceScreen(),
       'achievements' => const AchievementsScreen(),
-      'battery_monitor' => BatteryMonitorScreen(vehicle: vehicle),
       'trip_planner' =>
         vehicle == null
             ? null
@@ -260,7 +258,9 @@ class AppAssistantActionHost implements AssistantActionHost {
                 ),
               ),
       // QA 140: every plan sees the estimate; the screen locks the rest.
-      'battery_health' =>
+      // QA 170 R-70 (owner's choice): the old "Theo dõi pin" screen is gone;
+      // its Bot command opens Sức khỏe pin.
+      'battery_health' || 'battery_monitor' =>
         vehicle == null
             ? null
             : BatteryHealthScreen(vehicleId: vehicle.vehicleId),

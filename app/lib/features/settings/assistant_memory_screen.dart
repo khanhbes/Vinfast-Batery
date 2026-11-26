@@ -126,7 +126,7 @@ class _AssistantMemoryScreenState extends State<AssistantMemoryScreen> {
               children: [
                 LuxeSettingsRow(
                   icon: Icons.auto_awesome_rounded,
-                  title: 'Học từ cuộc trò chuyện',
+                  title: 'Học từ điều bạn kể',
                   subtitle: snapshot == null
                       ? 'Đang tải…'
                       : snapshot.learningEnabled
@@ -134,7 +134,7 @@ class _AssistantMemoryScreenState extends State<AssistantMemoryScreen> {
                       : 'Đang tắt · Pinova Bot không ghi nhớ thêm',
                   trailing: LuxeSwitch(
                     value: snapshot?.learningEnabled ?? true,
-                    semanticLabel: 'Học từ cuộc trò chuyện',
+                    semanticLabel: 'Học từ điều bạn kể',
                     onChanged: snapshot == null || _busy
                         ? null
                         : (value) => _run(() => _api.setLearning(value)),
@@ -143,9 +143,11 @@ class _AssistantMemoryScreenState extends State<AssistantMemoryScreen> {
                 if (snapshot != null)
                   LuxeSettingsRow(
                     icon: Icons.forum_rounded,
-                    title: 'Lượt AI hôm nay',
-                    subtitle:
-                        '${snapshot.usedToday}/${snapshot.dailyLimit} tin · hết lượt sẽ dùng chế độ cơ bản',
+                    // QA 170 R-37: counted the way Cài đặt Pinova Bot does
+                    // ("còn x/y"); it said "0/100" here for none used.
+                    title:
+                        'Hôm nay còn ${(snapshot.dailyLimit - snapshot.usedToday).clamp(0, snapshot.dailyLimit)}/${snapshot.dailyLimit} tin',
+                    subtitle: 'Hết lượt thì Bot trả lời ở chế độ cơ bản',
                   ),
               ],
             ),

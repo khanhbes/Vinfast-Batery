@@ -21,15 +21,17 @@ void main() {
       final launch = File(
         'android/app/src/main/res/$qualifier/launch_background.xml',
       ).readAsStringSync();
-      expect(launch, isNot(contains('bitmap')));
+      // QA 170 R-34 (owner's choice): the Pinova mark on the native first
+      // frame, so a cold start is not an empty black screen for a second.
+      expect(launch, contains('@drawable/ic_launcher_foreground'));
       expect(launch, contains('@color/splash_background'));
     }
     for (final qualifier in ['values-v31', 'values-night-v31']) {
       final styles = File(
         'android/app/src/main/res/$qualifier/styles.xml',
       ).readAsStringSync();
-      expect(styles, contains('@drawable/splash_empty'));
-      expect(styles, isNot(contains('@mipmap/ic_launcher')));
+      expect(styles, contains('@drawable/ic_launcher_foreground'));
+      expect(styles, isNot(contains('@drawable/splash_empty')));
     }
     final config = File(
       'pubspec.yaml',

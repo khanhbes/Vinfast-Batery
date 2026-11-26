@@ -19,7 +19,6 @@ import 'package:vinfast_battery/features/auth/onboarding_chat_screen.dart';
 import 'package:vinfast_battery/features/auth/password_reset_screen.dart';
 import 'package:vinfast_battery/features/auth/register_screen.dart';
 import 'package:vinfast_battery/features/battery_monitor/battery_health_screen.dart';
-import 'package:vinfast_battery/features/battery_monitor/battery_monitor_screen.dart';
 import 'package:vinfast_battery/features/maintenance/maintenance_screen.dart';
 import 'package:vinfast_battery/features/more/more_screen.dart';
 import 'package:vinfast_battery/features/utilities/utilities_screen.dart';
@@ -159,11 +158,6 @@ final List<_Screen> _screens = [
     name: 'Thông báo',
     tier: PlanTier.free,
     build: () => const NotificationCenterScreen(),
-  ),
-  (
-    name: 'Theo dõi pin',
-    tier: PlanTier.free,
-    build: () => BatteryMonitorScreen(vehicle: _car),
   ),
   (
     name: 'Mô hình AI',

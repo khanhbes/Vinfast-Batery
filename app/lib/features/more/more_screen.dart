@@ -250,7 +250,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
                     ),
                     LuxeTile(
                       icon: Icons.power_rounded,
-                      title: 'Sạc thông minh Shelly',
+                      title: 'Ổ Shelly',
                       shelly: true,
                       onTap: () => _push(const SmartChargerSetupHubScreen()),
                     ),

@@ -122,13 +122,8 @@ class _SessionTile extends StatelessWidget {
     );
     // QA 141: kWh like History (was "867 Wh" here, "0.87 kWh" there).
     final energy = '${formatKwh(session.energyUsedWh / 1000)} kWh';
-    final (label, color) = switch (session.state) {
-      ChargingSessionState.completed => ('Hoàn thành', LuxeColors.emerald),
-      ChargingSessionState.cancelled => ('Đã dừng', LuxeColors.platinumMid),
-      ChargingSessionState.interrupted ||
-      ChargingSessionState.failed => ('Gián đoạn', LuxeColors.champagne),
-      _ => ('Đang sạc', LuxeColors.emerald),
-    };
+    // QA 170 R-24: one label per outcome, the same as History.
+    final (label, color) = historyStatus(session);
 
     return Material(
       type: MaterialType.transparency,

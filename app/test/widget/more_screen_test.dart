@@ -36,18 +36,13 @@ void main() {
 
     // Key action tiles
     expect(find.text('Xe của tôi'), findsOneWidget);
-    expect(find.text('Sạc thông minh Shelly'), findsOneWidget);
+    expect(find.text('Ổ Shelly'), findsOneWidget);
     expect(
       find.text('Trợ lý AI & Dự báo Pin'),
       BetaCapabilities.advancedAi ? findsOneWidget : findsNothing,
     );
     // QA 140: features moved to Tiện ích; Cài đặt keeps settings only.
-    for (final moved in [
-      'Lộ trình',
-      'Bảo dưỡng xe',
-      'Thành tựu',
-      'AI cá nhân',
-    ]) {
+    for (final moved in ['Lộ trình', 'Bảo dưỡng', 'Thành tựu', 'AI cá nhân']) {
       expect(find.text(moved), findsNothing, reason: moved);
     }
     expect(find.text('Cài đặt hệ thống'), findsOneWidget);

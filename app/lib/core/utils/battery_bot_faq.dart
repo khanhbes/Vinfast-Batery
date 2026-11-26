@@ -24,7 +24,7 @@ class BatteryBotFaq {
         'sạc (cả ở màn khóa), hoặc nhắn mình "dừng sạc". Ổ Shelly cũng tự '
         'ngắt theo giờ đã hẹn.',
     'Kết nối Shelly':
-        'Vào Cài đặt → Sạc thông minh Shelly. App tìm ổ trong mạng nhà; '
+        'Vào Cài đặt → Ổ Shelly. App tìm ổ trong mạng nhà; '
         'không thấy thì kết nối qua Shelly Cloud hoặc nhập mã 6 ký tự do '
         'quản trị viên cấp.',
   };
@@ -83,7 +83,7 @@ class BatteryBotFaq {
     BatteryBotAction.guideHistory =>
       'Mở Sạc pin → Lịch sử, chọn xe và khoảng thời gian. Chạm một phiên để xem điện năng và chi phí đã ghi nhận.',
     BatteryBotAction.shellySetup =>
-      'Mở Cài đặt → Sạc thông minh Shelly để kết nối. Trước kiểm tra an toàn, rút mọi tải và chỉ tiếp tục khi bạn đang giám sát thiết bị.',
+      'Mở Cài đặt → Ổ Shelly để kết nối. Trước kiểm tra an toàn, rút mọi tải và chỉ tiếp tục khi bạn đang giám sát thiết bị.',
     null =>
       'Mình là trợ lý hướng dẫn chạy trên điện thoại. Bạn muốn xem pin, kết nối Shelly, tìm lịch sử hay tìm nút dừng sạc?',
   };

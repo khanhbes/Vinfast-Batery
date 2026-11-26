@@ -14,7 +14,6 @@ import 'package:vinfast_battery/features/achievements/controllers/achievements_c
 import 'package:vinfast_battery/features/achievements/services/achievement_engine.dart';
 import 'package:vinfast_battery/features/achievements/services/achievement_signals.dart';
 import 'package:vinfast_battery/features/ai/widgets/history_luxe_widgets.dart';
-import 'package:vinfast_battery/features/battery_monitor/battery_monitor_screen.dart';
 
 /// The owner's trained trip model: 1.21 km/% mixed riding, 77 rides.
 const learned = TripModelParams(
@@ -128,17 +127,6 @@ void main() {
     final summary = SmartChargeHistorySummary.calculate([session('a')]);
     expect(summary.pricedSessions, 0);
     expect(summary.totalGridEnergyWh, 576);
-  });
-
-  test('battery source is said in words', () {
-    expect(batterySourceLabel('user_confirmed'), 'Bạn xác nhận sau khi sạc');
-    expect(batterySourceLabel('reading_chat'), 'Nhập qua Pinova Bot');
-    expect(batterySourceLabel('reading_photo'), 'Quét từ đồng hồ xe');
-    expect(
-      batterySourceLabel('smart_charge_estimated'),
-      'Ước tính sau phiên sạc',
-    );
-    expect(batterySourceLabel(null), 'Bạn nhập');
   });
 
   test('charging notification marks the estimate', () {

@@ -1622,7 +1622,7 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
         _plainInfo(
           Icons.timer_rounded,
           'Chưa có ổ Shelly vẫn dùng được',
-          'Bạn vẫn theo dõi pin, quãng đường, bảo dưỡng và hỏi Pinova Bot. Khi có ổ, vào Cài đặt → Sạc thông minh Shelly để thiết lập.',
+          'Bạn vẫn theo dõi pin, quãng đường, bảo dưỡng và hỏi Pinova Bot. Khi có ổ, vào Cài đặt → Ổ Shelly để thiết lập.',
         ),
         const SizedBox(height: 20),
         OutlinedButton.icon(

@@ -35,7 +35,12 @@ class DiagnosticCheck {
     required this.detail,
     this.fix,
     this.fixLabel,
+    this.optional = false,
   });
+
+  /// QA 170 R-33: something the owner may skip (no Shelly plug, no camera).
+  /// Listed with its fix, but not counted as "nên xem" on the summary.
+  final bool optional;
 
   final String id;
   final String title;
@@ -117,7 +122,8 @@ class DiagnosticsReport {
   final Map<String, Object?> snapshot;
 
   int get problems => checks.where((c) => c.status == CheckStatus.fail).length;
-  int get warnings => checks.where((c) => c.status == CheckStatus.warn).length;
+  int get warnings =>
+      checks.where((c) => c.status == CheckStatus.warn && !c.optional).length;
 }
 
 /// The app-wide self-check behind "Trợ giúp & khắc phục sự cố" (QA 135).
@@ -293,9 +299,12 @@ class AppDiagnostics {
         id: 'shelly',
         title: 'Ổ Shelly',
         status: CheckStatus.warn,
-        detail: 'Chưa liên kết ổ sạc. Sạc thông minh cần Shelly Plug S Gen3.',
+        detail:
+            'Chưa liên kết (không bắt buộc). Sạc tự ngắt cần ổ cắm thông minh '
+            'Shelly Plug S Gen3, mua riêng.',
         fix: CheckFix.openShellySetup,
         fixLabel: 'Kết nối',
+        optional: true,
       );
     }
     if (shelly.codeRefreshRequired) {
@@ -375,6 +384,7 @@ class AppDiagnostics {
       detail: badText,
       fix: blocked ? CheckFix.openAppSettings : fix,
       fixLabel: blocked ? 'Mở cài đặt' : 'Cho phép',
+      optional: warnOnly && id == 'camera',
     );
   }
 }

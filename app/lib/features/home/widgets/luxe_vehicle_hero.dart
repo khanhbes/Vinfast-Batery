@@ -376,9 +376,9 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
               ],
             ),
             const SizedBox(height: 12),
-            _ChargeBar(level: (percent ?? 0) / 100),
+            _ChargeBar(level: percent == null ? null : percent / 100),
             const SizedBox(height: 12),
-            _ChargeStatusRow(
+            HeroChargeStatusRow(
               charging: widget.charging || widget.sessionActive,
               onCharge: widget.onCharge,
             ),
@@ -658,11 +658,14 @@ class _ScooterPainter extends CustomPainter {
 /// Thin capsule battery bar with an emerald fill and a glowing head.
 class _ChargeBar extends StatelessWidget {
   const _ChargeBar({required this.level});
-  final double level;
+
+  /// Null: no reading yet. QA 170 R-07: the empty track only; a red head at
+  /// the start read as a battery at 0%.
+  final double? level;
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(end: level.clamp(0.0, 1.0)),
+    tween: Tween(end: (level ?? 0).clamp(0.0, 1.0)),
     duration: MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 1200),
@@ -678,35 +681,36 @@ class _ChargeBar extends StatelessWidget {
                 color: const Color(0x14FFFFFF),
               ),
             ),
-            Container(
-              width: math.max(8, c.maxWidth * v),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-                gradient: LinearGradient(
-                  colors: v <= 0.2
-                      ? [
-                          Color.lerp(
+            if (level != null)
+              Container(
+                width: math.max(8, c.maxWidth * v),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  gradient: LinearGradient(
+                    colors: v <= 0.2
+                        ? [
+                            Color.lerp(
+                              LuxeColors.level(v * 100, context.planAccent),
+                              LuxeColors.background,
+                              0.45,
+                            )!,
                             LuxeColors.level(v * 100, context.planAccent),
-                            LuxeColors.background,
-                            0.45,
-                          )!,
-                          LuxeColors.level(v * 100, context.planAccent),
-                        ]
-                      : [context.planAccentDeep, context.planAccent],
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: v <= 0.2
-                        ? LuxeColors.level(
-                            v * 100,
-                            context.planAccent,
-                          ).withValues(alpha: 0.33)
-                        : context.planAccentGlow,
-                    blurRadius: 10,
+                          ]
+                        : [context.planAccentDeep, context.planAccent],
                   ),
-                ],
+                  boxShadow: [
+                    BoxShadow(
+                      color: v <= 0.2
+                          ? LuxeColors.level(
+                              v * 100,
+                              context.planAccent,
+                            ).withValues(alpha: 0.33)
+                          : context.planAccentGlow,
+                      blurRadius: 10,
+                    ),
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       ),
@@ -725,9 +729,10 @@ String? _ago(DateTime? at, [DateTime? now]) {
 }
 
 /// QA 169: the charger's state in one line and the way to the Charge tab,
-/// so a new owner sees at once whether the scooter can charge.
-class _ChargeStatusRow extends StatelessWidget {
-  const _ChargeStatusRow({required this.charging, this.onCharge});
+/// so a new owner sees at once whether the scooter can charge. QA 170 R-61:
+/// shared by every Overview style.
+class HeroChargeStatusRow extends StatelessWidget {
+  const HeroChargeStatusRow({super.key, required this.charging, this.onCharge});
 
   final bool charging;
   final VoidCallback? onCharge;

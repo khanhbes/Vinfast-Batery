@@ -24,6 +24,7 @@ import '../../data/services/dashboard_reader.dart';
 import '../../data/services/dashboard_templates.dart';
 import '../../data/services/seven_segment_reader.dart';
 import '../../core/services/guide_registry.dart';
+import '../../core/widgets/offline_dock.dart';
 import '../../core/services/screen_tour.dart';
 
 /// Reads the dashboard the quickest way (QA 131): the live scanner, which
@@ -203,11 +204,24 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _log.open().whenComplete(_start);
+    // QA 170 R-40: the floating offline pill covered "Chụp ảnh"; like the
+    // Stop button, nothing floats over this screen's bottom controls.
+    scheduleMicrotask(() {
+      if (_heldDock || !mounted) return;
+      _heldDock = true;
+      OfflineDock.stopButtons.value++;
+    });
   }
+
+  bool _heldDock = false;
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (_heldDock) {
+      _heldDock = false;
+      scheduleMicrotask(() => OfflineDock.stopButtons.value--);
+    }
     _hintTimer?.cancel();
     _aiTimer?.cancel();
     _stopCamera();

@@ -45,9 +45,11 @@ const _emeraldAllowed = <String, int>{
   'features/maintenance/maintenance_screen.dart': 1,
   'features/more/more_screen.dart': 2, // + charging bolt (QA 149)
   'features/more/widgets/luxe_tile_grid.dart': 1,
-  'features/notifications/notification_center_screen.dart': 1,
+  // QA 170 R-26: a completed charge session's item.
+  'features/notifications/notification_center_screen.dart': 2,
   'features/settings/widgets/training_result_sheet.dart': 1,
-  'features/smart_charging/shelly_connect_screen.dart': 1,
+  // QA 170 R-25: + "ĐÃ KẾT NỐI" (a verified link).
+  'features/smart_charging/shelly_connect_screen.dart': 2,
   'features/smart_charging/smart_charger_setup_hub_screen.dart': 14,
   'features/support/help_center_screen.dart': 3,
 };

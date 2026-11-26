@@ -392,7 +392,7 @@ class AppChatToolGateway implements ChatToolGateway {
       return {
         'allowed': false,
         'userMessage':
-            'Hãy kết nối Shelly qua máy chủ trước khi điều khiển trong chat. Mở Cài đặt → Sạc thông minh Shelly và nhập mã kết nối 6 ký tự do quản trị viên cấp.',
+            'Hãy kết nối Shelly qua máy chủ trước khi điều khiển trong chat. Mở Cài đặt → Ổ Shelly và nhập mã kết nối 6 ký tự do quản trị viên cấp.',
       };
     }
     final live = await liveRead;

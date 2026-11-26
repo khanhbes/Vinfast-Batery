@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/luxe_theme.dart';
 import '../../../core/theme/plan_style.dart';
+import '../../../core/utils/number_text.dart';
 import '../../../core/widgets/offline_dock.dart';
 import '../../../core/widgets/seven_segment_text.dart';
 import '../../../data/models/app_appearance.dart';
@@ -39,7 +40,16 @@ class ActiveChargingCardV2 extends StatefulWidget {
     this.endsOnTimer = false,
     this.style = ChargeStyle.dial,
     this.anomaly,
+    this.powerMeasured = false,
   });
+
+  /// QA 170 R-44: [powerW] is a real reading (not the 0 used when the plug
+  /// has not reported yet). Under 15 W the card says the bike is not taking
+  /// power, the same line the notification and the server use.
+  final bool powerMeasured;
+
+  /// The bike draws under 15 W from a plug that is ON.
+  bool get notDrawing => powerMeasured && powerW.isFinite && powerW < 15;
 
   /// QA 167: the worst live anomaly the server saw (never a shadow one).
   /// A safety notice: shown in every mode, never behind develop mode.
@@ -205,9 +215,8 @@ class _ActiveChargingCardV2State extends State<ActiveChargingCardV2>
     return '$h:$m:$s';
   }
 
-  String _energy(double wh) => wh >= 1000
-      ? '${(wh / 1000).toStringAsFixed(2)} kWh'
-      : '${wh.toStringAsFixed(0)} Wh';
+  // QA 170 R-24: kWh with 2 decimals, as in History (was "430 Wh" here).
+  String _energy(double wh) => '${formatKwh(wh / 1000)} kWh';
 
   @override
   Widget build(BuildContext context) {
@@ -219,7 +228,8 @@ class _ActiveChargingCardV2State extends State<ActiveChargingCardV2>
         widget.timerVerified &&
         _left == Duration.zero;
     final transitional = widget.isStopping || widget.isStarting || ending;
-    final statusColor = transitional
+    final idle = !transitional && widget.notDrawing;
+    final statusColor = transitional || idle
         ? LuxeColors.champagne
         : LuxeColors.emerald;
     final statusText = widget.stopAwaitingReadback
@@ -230,6 +240,8 @@ class _ActiveChargingCardV2State extends State<ActiveChargingCardV2>
         ? 'ĐANG BẬT…'
         : ending
         ? 'HẾT GIỜ · ĐANG NGẮT…'
+        : idle
+        ? 'XE CHƯA NHẬN ĐIỆN'
         : 'ĐANG SẠC';
 
     return LuxeGlass(

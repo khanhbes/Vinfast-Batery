@@ -31,7 +31,7 @@ MAX_TURNS = 3
 CHAT_DEADLINE_SECONDS = 28.0
 
 # QA 163: Pinova Bot's own version (the app shows it in Giới thiệu).
-BOT_SERVER_VERSION = "3.3.1"
+BOT_SERVER_VERSION = "3.3.2"
 
 SCREENS = ["overview", "charge", "history", "settings", "maintenance", "achievements",
            "battery_monitor", "trip_planner", "notifications", "garage", "vehicle_specs",
@@ -361,9 +361,9 @@ def trip_conditions(args: dict) -> TripConditions:
 
 SCREEN_LABELS = {
     "overview": "Tổng quan", "charge": "Sạc pin", "history": "Lịch sử", "settings": "Cài đặt",
-    "maintenance": "Bảo dưỡng xe", "achievements": "Thành tựu", "battery_monitor": "Theo dõi pin",
+    "maintenance": "Bảo dưỡng", "achievements": "Thành tựu",
     "trip_planner": "Lập hành trình", "notifications": "Thông báo", "garage": "Xe của tôi",
-    "vehicle_specs": "Thông số xe", "shelly_setup": "Sạc thông minh Shelly",
+    "vehicle_specs": "Thông số xe", "shelly_setup": "Ổ Shelly",
     "assistant_memory": "Pinova Bot đang nhớ gì", "session_detail": "chi tiết phiên sạc",
     "premium": "Pinova Premium", "help": "Trợ giúp & khắc phục sự cố",
     "night_charging": "Sạc đêm an toàn", "battery_health": "Sức khỏe pin",

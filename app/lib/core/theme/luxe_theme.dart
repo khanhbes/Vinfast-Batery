@@ -28,7 +28,9 @@ abstract final class LuxeColors {
   static const text = Color(0xFFF2F2F0);
   static const muted = Color(0xFF9A9EA5);
   // Raised in Task 121 so secondary text keeps ≥4.5:1 on every surface.
-  static const dim = Color(0xFF858990);
+  // QA 170 R-35: #858990 measured 4.30:1 on the brightest part of the
+  // vehicle card; #8C9097 keeps 4.5:1 there and stays below `muted`.
+  static const dim = Color(0xFF8C9097);
 
   static const emerald = Color(0xFF34D399);
   static const emeraldDeep = Color(0xFF10B981);

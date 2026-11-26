@@ -162,7 +162,7 @@ class UtilitiesScreen extends ConsumerWidget {
                     LuxeTile(
                       key: const ValueKey('utilities-maintenance'),
                       icon: Icons.build_circle_rounded,
-                      title: 'Bảo dưỡng xe',
+                      title: 'Bảo dưỡng',
                       value: 'Lịch theo ODO',
                       onTap: () => push(const MaintenanceScreen()),
                     ),

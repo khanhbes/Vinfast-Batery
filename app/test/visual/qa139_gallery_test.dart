@@ -30,7 +30,6 @@ import 'package:vinfast_battery/features/auth/login_screen.dart';
 import 'package:vinfast_battery/features/auth/onboarding_chat_screen.dart';
 import 'package:vinfast_battery/features/auth/register_screen.dart';
 import 'package:vinfast_battery/features/battery_monitor/battery_health_screen.dart';
-import 'package:vinfast_battery/features/battery_monitor/battery_monitor_screen.dart';
 import 'package:vinfast_battery/features/more/more_screen.dart';
 import 'package:vinfast_battery/features/utilities/utilities_screen.dart';
 import 'package:vinfast_battery/features/overview/overview_screen.dart';
@@ -230,12 +229,6 @@ final List<_Shot> _shots = [
     name: 'Pinova Bot nhớ gì',
     tier: PlanTier.free,
     build: () => const AssistantMemoryScreen(),
-  ),
-  (
-    id: 'monitor',
-    name: 'Theo dõi pin',
-    tier: PlanTier.free,
-    build: () => BatteryMonitorScreen(vehicle: _car),
   ),
   (
     id: 'aimodels',

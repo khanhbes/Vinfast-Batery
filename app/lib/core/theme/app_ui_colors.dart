@@ -18,7 +18,7 @@ class AppUiColors {
   Color get surfaceSoft =>
       dark ? const Color(0xFF1D1F22) : const Color(0xFFE2E8F0);
   Color get cardBackground => dark ? const Color(0xFF121315) : Colors.white;
-  Color get dim => dark ? const Color(0xFF858990) : const Color(0xFF94A3B8);
+  Color get dim => dark ? const Color(0xFF8C9097) : const Color(0xFF94A3B8);
   Color get borderStrong => theme.colorScheme.outline;
   Color get emerald => const Color(0xFF34D399);
   Color get emeraldGlow => const Color(0x3334D399);

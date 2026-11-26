@@ -257,8 +257,18 @@ class NightChargingMixin:
                 self._night_alert(plan["uid"], "Chưa bật được sạc đêm",
                                   "Máy chủ không bật kịp phiên sạc đêm. Xe chưa được sạc.")
                 continue
-            if self._start_night_plan(plan).get("state") == "started":
-                started += 1
+            # QA 170 R-69: one plan failing in an unexpected way does not stop
+            # the plans after it; it is tried again next loop until "missed".
+            try:
+                if self._start_night_plan(plan).get("state") == "started":
+                    started += 1
+            except Exception as error:  # noqa: BLE001 - logged, loop goes on
+                print(f"[night] plan {plan.get('planId')}: {type(error).__name__}")
+                try:
+                    plan.update(lastError=type(error).__name__, updatedAt=now)
+                    self.night_plans.put(plan)
+                except Exception:  # noqa: BLE001
+                    pass
         return started
 
     def _night_preview(self, uid: str, vehicle_id: str, current: float, target: float):

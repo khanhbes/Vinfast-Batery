@@ -347,6 +347,11 @@ class _CheckRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final (icon, color) = switch (check.status) {
       CheckStatus.ok => (Icons.check_circle_rounded, LuxeColors.emerald),
+      // QA 170 R-33: an optional item is information, not a warning.
+      CheckStatus.warn when check.optional => (
+        Icons.info_rounded,
+        LuxeColors.steel,
+      ),
       CheckStatus.warn => (Icons.info_rounded, LuxeColors.champagne),
       CheckStatus.fail => (Icons.cancel_rounded, LuxeColors.danger),
       CheckStatus.unknown => (Icons.help_rounded, LuxeColors.platinumMid),

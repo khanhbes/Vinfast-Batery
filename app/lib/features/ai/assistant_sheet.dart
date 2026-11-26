@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/app_state_providers.dart';
 import '../../core/providers/vehicle_context_provider.dart';
 import '../../core/services/assistant_context_coordinator.dart';
+import '../../core/services/app_connection.dart';
 import '../../core/services/voice_bridge.dart';
 import '../../core/theme/app_ui_colors.dart';
 import '../../core/theme/luxe_theme.dart';
@@ -1653,6 +1654,23 @@ class _InteractiveAssistantSheetState
                                     'vì vi phạm Quy tắc Cộng đồng. Tab Sạc pin '
                                     'và Trợ giúp vẫn dùng bình thường; báo '
                                     'cháy, khói vẫn được trả lời.',
+                              ),
+                            ),
+                    ),
+                    // QA 170 R-40: offline, the answers come from the basic
+                    // mode on the phone; say so where the owner types.
+                    ValueListenableBuilder<AppLinkState>(
+                      valueListenable: AppConnection.instance,
+                      builder: (context, link, _) =>
+                          !AppConnection.instance.started || !link.offline
+                          ? const SizedBox.shrink()
+                          : const Padding(
+                              key: ValueKey('assistant-offline-basic'),
+                              padding: EdgeInsets.fromLTRB(20, 4, 20, 0),
+                              child: Text(
+                                'Đang mất kết nối, Bot trả lời ở chế độ cơ '
+                                'bản trên máy.',
+                                style: LuxeText.caption,
                               ),
                             ),
                     ),

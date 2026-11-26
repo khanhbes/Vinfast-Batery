@@ -48,6 +48,7 @@ class OfflineDock extends StatefulWidget {
   /// charging card registers itself). While one is, nothing floats over the
   /// bottom of the page: the card covered Stop and a tap there opened the
   /// phone's network settings. The page's [OfflineStamp] still says offline.
+  /// R-40: the dashboard scanner holds it too (its "Chụp ảnh" button).
   static final stopButtons = ValueNotifier<int>(0);
 
   /// How long "Đã kết nối lại" stays.
@@ -245,7 +246,8 @@ class _OfflineCard extends StatelessWidget {
         : internet
         ? (
             'Mất kết nối Internet',
-            'Mình vẫn giữ dữ liệu đã lưu cho bạn xem. Có mạng là mình tự kết nối lại.',
+            // QA 170 R-40: the retry line below already says it reconnects.
+            'Mình vẫn giữ dữ liệu đã lưu cho bạn xem.',
             Icons.wifi_off_rounded,
           )
         : (

@@ -26,6 +26,7 @@ import '../../core/services/auth_service.dart';
 import '../../core/widgets/luxe_settings.dart';
 import '../../core/widgets/app_popup.dart';
 import '../../core/theme/plan_style.dart';
+import '../ai/services/learning_flow.dart';
 
 // =============================================================================
 // Service / Maintenance Screen V6 — Category-first, Urgency-clear
@@ -40,6 +41,8 @@ class MaintenanceScreen extends ConsumerStatefulWidget {
 
 class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
   int _currentOdo = 0;
+  bool _odoKnown = false;
+  String _vehicleId = '';
   bool _handbook = false;
   _UrgencyFilter _filter = _UrgencyFilter.all;
   Future<List<AccountReminder>>? _reminders;
@@ -71,6 +74,9 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
         ? null
         : ref.watch(vehicleProvider(vehicleId)).valueOrNull;
     _currentOdo = vehicle?.currentOdo ?? 0;
+    // QA 170 R-07: no ODO yet reads "—", not a drum of zeros.
+    _odoKnown = vehicle?.hasOdoData != false && _currentOdo > 0;
+    _vehicleId = vehicleId;
     _handbook = VinFastSchedule.appliesTo(vehicle?.modelName);
     if (vehicleId.isNotEmpty && _remindersFor != vehicleId) {
       _remindersFor = vehicleId;
@@ -83,7 +89,7 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
         backgroundColor: LuxeColors.background,
         // QA 141: the same header as every other page (glass back button).
         appBar: Navigator.canPop(context)
-            ? const LuxeAppBar(title: 'Lịch bảo dưỡng')
+            ? const LuxeAppBar(title: 'Bảo dưỡng')
             : null,
         extendBodyBehindAppBar: false,
         floatingActionButton: vehicleId.isEmpty
@@ -231,7 +237,17 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
-                  child: OdometerDrum(value: _currentOdo),
+                  child: _odoKnown
+                      ? OdometerDrum(value: _currentOdo)
+                      : const Text(
+                          '—',
+                          key: ValueKey('maintenance-odo-unknown'),
+                          style: TextStyle(
+                            color: LuxeColors.muted,
+                            fontSize: 44,
+                            fontWeight: FontWeight.w300,
+                          ),
+                        ),
                 ),
               ),
               const SizedBox(width: 10),
@@ -244,16 +260,31 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
               ),
             ],
           ),
-          if (_currentOdo == 0) ...[
+          if (!_odoKnown) ...[
             const SizedBox(height: 8),
             const Text(
-              'Chưa có số ODO của xe. Cập nhật ODO trong hồ sơ xe để các mốc được tính chính xác.',
+              'Chưa có số ODO của xe. Nhập ODO để các mốc được tính đúng.',
               style: TextStyle(
                 color: LuxeColors.champagne,
                 fontSize: 12.5,
                 height: 1.4,
               ),
             ),
+            if (_vehicleId.isNotEmpty)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  key: const ValueKey('maintenance-enter-odo'),
+                  onPressed: () =>
+                      BatteryReadingFlow.run(context, vehicleId: _vehicleId),
+                  style: TextButton.styleFrom(
+                    foregroundColor: context.planAccent,
+                    minimumSize: const Size(48, 48),
+                  ),
+                  icon: const Icon(Icons.speed_rounded, size: 18),
+                  label: const Text('Nhập ODO'),
+                ),
+              ),
           ],
           const SizedBox(height: 16),
           OdoTrack(currentOdo: _currentOdo, tasks: tasks),

@@ -264,6 +264,8 @@ class HomeScreen extends ConsumerWidget {
                                         vehicle: vehicle,
                                         learned: learned,
                                         rangePending: pending,
+                                        charging: charging || sessionActive,
+                                        onCharge: () => openChargeControl(ref),
                                       ),
                                       DashboardStyle.compact =>
                                         CompactMetricsHero(
@@ -271,6 +273,8 @@ class HomeScreen extends ConsumerWidget {
                                           learned: learned,
                                           rangePending: pending,
                                           charging: charging,
+                                          onCharge: () =>
+                                              openChargeControl(ref),
                                         ),
                                       DashboardStyle.minimal => MinimalHero(
                                         vehicle: vehicle,

@@ -132,7 +132,7 @@ class LuxeQuickActions extends StatelessWidget {
         (Icons.route_rounded, 'Lộ trình', LuxeColors.steel, trip, tripKey),
       (
         Icons.build_rounded,
-        'Bảo dưỡng xe',
+        'Bảo dưỡng',
         // QA 169: champagne means "needs attention"; this tile is a link.
         LuxeColors.platinum,
         onMaintenance,
@@ -534,14 +534,23 @@ class _CapacityShell extends StatelessWidget {
                 curve: LuxeMotion.enter,
                 builder: (context, t, _) => CustomPaint(
                   painter: _RingPainter(t.clamp(0.0, 1.0)),
-                  child: Center(
-                    child: Text(
-                      v == null ? '—' : '${(t * 100).round()}%',
-                      style: const TextStyle(
-                        color: LuxeColors.text,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w300,
-                        fontFeatures: [ui.FontFeature.tabularFigures()],
+                  // QA 170 R-08: at ×2 "100%" spilled over the ring; it
+                  // shrinks to stay inside the stroke instead.
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          v == null ? '—' : '${(t * 100).round()}%',
+                          key: const ValueKey('health-ring-value'),
+                          style: const TextStyle(
+                            color: LuxeColors.text,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w300,
+                            fontFeatures: [ui.FontFeature.tabularFigures()],
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -559,10 +568,16 @@ class _CapacityShell extends StatelessWidget {
                           ? MediaQuery.textScalerOf(context).scale(56)
                           : 0,
                     ),
-                    child: const Text(
-                      // QA 169: not "dung lượng", which read like the % now.
-                      'SỨC KHỎE PIN · ƯỚC TÍNH',
-                      style: LuxeText.eyebrow,
+                    // QA 170 R-23: one line at 360 dp (it broke in two).
+                    child: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        // QA 169: not "dung lượng", which read like the % now.
+                        'SỨC KHỎE PIN · ƯỚC TÍNH',
+                        maxLines: 1,
+                        style: LuxeText.eyebrow,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 6),

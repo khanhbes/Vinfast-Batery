@@ -55,7 +55,8 @@ class AppearanceScreen extends ConsumerWidget {
           Text(
             DevViewScope.pick(
               context,
-              'Lưu theo tài khoản, mọi điện thoại giống nhau.',
+              // QA 170 R-68: the sound switch below is per phone.
+              'Kiểu hiển thị lưu theo tài khoản, mọi điện thoại giống nhau.',
               'Chọn cách hiển thị Tổng quan, tab Sạc pin và cách bật sạc. '
                   'Lựa chọn lưu theo tài khoản: các điện thoại đăng nhập cùng tài '
                   'khoản hiển thị giống nhau.',
@@ -67,7 +68,8 @@ class AppearanceScreen extends ConsumerWidget {
             const LuxeNotice(
               key: ValueKey('appearance-premium-notice'),
               icon: Icons.workspace_premium_rounded,
-              color: LuxeColors.champagne,
+              // QA 170 R-36: information, not a warning.
+              color: LuxeColors.steel,
               message:
                   'Kiểu Tổng quan và tab Sạc thuộc gói Pro. Kiểu bật sạc '
                   'bên dưới dùng được ở mọi gói.',
@@ -116,13 +118,18 @@ class AppearanceScreen extends ConsumerWidget {
                     title: 'Âm thanh khi sạc',
                     subtitle: DevViewScope.pick(
                       context,
-                      'Chuông ngắn khi bắt đầu và khi sạc xong',
+                      'Chuông ngắn khi bắt đầu và khi sạc xong · chỉ trên '
+                          'máy này',
                       'Tiếng chuông ngắn khi ổ Shelly bật và khi sạc xong. '
-                          'Tự im khi điện thoại ở chế độ im lặng.',
+                          'Tự im khi điện thoại ở chế độ im lặng. Lưu trên '
+                          'máy này, không theo tài khoản.',
                     ),
-                    trailing: Switch(
+                    // The app's own switch (a Material Switch here broke the
+                    // Free/Pro look of QA 170 R-16).
+                    trailing: LuxeSwitch(
                       value: on,
                       onChanged: LuxeFeedback.setSound,
+                      semanticLabel: 'Âm thanh khi sạc',
                     ),
                     onTap: () => LuxeFeedback.setSound(!on),
                   ),

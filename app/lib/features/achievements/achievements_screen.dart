@@ -14,6 +14,7 @@ import 'widgets/achievement_detail_sheet.dart';
 import 'widgets/achievement_medal.dart';
 import 'widgets/achievement_unlock_ceremony.dart';
 import '../../core/theme/plan_style.dart';
+import '../smart_charging/shelly_needed.dart';
 
 /// Thành tựu — the badge collection: rank medallion, up-next strip,
 /// category filter and the full medal grid.
@@ -87,6 +88,13 @@ class _AchievementsScreenState extends ConsumerState<AchievementsScreen> {
                   child: CustomScrollView(
                     slivers: [
                       SliverToBoxAdapter(child: _header(context, state)),
+                      // QA 170 R-12: most badges count charges on the plug.
+                      const SliverPadding(
+                        padding: EdgeInsets.fromLTRB(16, 6, 16, 0),
+                        sliver: SliverToBoxAdapter(
+                          child: ShellyNeeded(what: 'Phần lớn thành tựu'),
+                        ),
+                      ),
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
                         sliver: SliverToBoxAdapter(
@@ -402,7 +410,8 @@ class _StatsStrip extends StatelessWidget {
       ('${stats.sessions}', 'phiên sạc'),
       (
         '${stats.co2Kg.toStringAsFixed(stats.co2Kg < 10 ? 1 : 0)} kg',
-        'CO₂ giảm',
+        // QA 170 R-67: a fixed factor per kWh.
+        'CO₂ giảm, ước tính',
       ),
       ('${stats.currentWeekStreak}', 'tuần liên tiếp'),
     ];

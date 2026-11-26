@@ -195,13 +195,13 @@ void main() {
     await tester.pumpAndSettle();
     final list = _vertical();
     expect(find.byKey(const ValueKey('history-active-filter')), findsNothing);
-    final timerChip = find.text('Hẹn giờ');
+    final timerChip = find.text('Theo giờ');
     await tester.ensureVisible(timerChip);
     await tester.tap(timerChip);
     await tester.pumpAndSettle();
     // Task 127: a chip scrolled out of view made a whole month look empty.
     expect(find.byKey(const ValueKey('history-active-filter')), findsOneWidget);
-    expect(find.textContaining('Đang lọc: Hẹn giờ'), findsOneWidget);
+    expect(find.textContaining('Đang lọc: Theo giờ'), findsOneWidget);
     expect(find.byKey(const ValueKey('history-session-ai')), findsNothing);
     final clear = find.byKey(const ValueKey('history-clear-filter'));
     await tester.ensureVisible(clear);

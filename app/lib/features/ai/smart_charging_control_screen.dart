@@ -10,6 +10,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/luxe_theme.dart';
+import '../../core/widgets/luxe_settings.dart';
 import '../../core/widgets/luxe_kit.dart';
 import '../../core/widgets/battery_bot_mascot.dart';
 import '../../core/services/assistant_context_coordinator.dart';
@@ -1229,6 +1230,7 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
       endsOnTimer: !targetMode,
       sessionEnergyWh: session?.energyUsedWh ?? 0,
       powerW: status?.powerW ?? 0,
+      powerMeasured: status?.powerW != null,
       voltageV: status?.voltageV ?? 0,
       currentA: status?.currentA ?? 0,
       temperatureC: status?.temperatureC,
@@ -1498,6 +1500,21 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
     // clock (QA 128: "Tự ngắt lúc 02:53" shown at 02:40 for 30 minutes).
     final chosenStop = stopAt;
     stopAt ??= DateTime.now().add(duration);
+    // QA 170 R-32: a full battery (Sạc AI is locked then) asks once more
+    // before a charge of hours.
+    if (widget.hasBatteryReading && state.draft.currentSoc >= 99) {
+      final again = await showLuxeConfirm(
+        context,
+        title: 'Pin đang đầy',
+        message:
+            'Pin xe đang ${state.draft.currentSoc.round()}%. Vẫn bật sạc '
+            '${_duration(duration.inMinutes)}? Ổ Shelly tự tắt muộn nhất lúc '
+            '${_time(stopAt)}.',
+        confirmLabel: 'Vẫn sạc',
+        danger: false,
+      );
+      if (again != true || !mounted) return;
+    }
     final endSoc = _timedEndSoc(state, duration);
     final confirmed = await StartChargeConfirmationSheet.show(
       context,
@@ -1756,7 +1773,8 @@ class _LuxeChargeHeaderState extends State<_LuxeChargeHeader>
                   Text(
                     connection!.metricsLine!,
                     key: const ValueKey('shelly-metrics-line'),
-                    maxLines: 1,
+                    // QA 170 R-08: wraps at large text ("230 V · 0.…").
+                    maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: LuxeColors.muted,

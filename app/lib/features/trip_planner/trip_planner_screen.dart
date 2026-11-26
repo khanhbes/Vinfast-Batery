@@ -747,15 +747,18 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
           slivers: [
             SliverToBoxAdapter(child: _header()),
             SliverToBoxAdapter(child: LuxeReveal(index: 1, child: _places())),
-            SliverToBoxAdapter(
-              child: LuxeReveal(index: 2, child: _map(center)),
-            ),
-            if (_routes.length > 1) SliverToBoxAdapter(child: _routeChoices()),
             SliverToBoxAdapter(child: _manualDistance()),
-            SliverToBoxAdapter(
-              child: LuxeReveal(index: 3, child: _conditionsCard()),
-            ),
+            if (_routes.length > 1) SliverToBoxAdapter(child: _routeChoices()),
+            // QA 170 R-29 (owner's choice): the answer right under the trip,
+            // the conditions under it, so a change stays in view; the map
+            // after them.
             SliverToBoxAdapter(child: _resultOrHint()),
+            SliverToBoxAdapter(
+              child: LuxeReveal(index: 2, child: _conditionsCard()),
+            ),
+            SliverToBoxAdapter(
+              child: LuxeReveal(index: 3, child: _map(center)),
+            ),
             SliverToBoxAdapter(child: _tripRecorder()),
             if (_saved.isNotEmpty) SliverToBoxAdapter(child: _recent()),
             const SliverToBoxAdapter(child: SizedBox(height: 110)),

@@ -84,7 +84,8 @@ class PersonalChargingProfile {
     Map<String, dynamic> json,
   ) => PersonalChargingProfile(
     vehicleId: json['vehicleId']?.toString() ?? '',
-    consentEnabled: json['consentEnabled'] == true,
+    // QA 170 R-47: a missing flag means learning is allowed (server rule).
+    consentEnabled: json['consentEnabled'] != false,
     validSessions: (json['validSessions'] as num?)?.round() ?? 0,
     powerSessions: (json['powerSessions'] as num?)?.round() ?? 0,
     adapterVersion: json['adapterVersion']?.toString() ?? 'personal-v0',

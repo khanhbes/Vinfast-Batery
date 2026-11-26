@@ -705,7 +705,8 @@ final List<AchievementDef> achievementCatalog = [
   _def(
     'co2_5',
     'Hơi thở trong lành',
-    'Giảm 5 kg CO₂ so với xe xăng.',
+    // QA 170 R-67: fixed factors per kWh, so the numbers say "khoảng".
+    'Giảm khoảng 5 kg CO₂ so với xe xăng (ước tính).',
     AchievementCategory.eco,
     _b,
     Icons.air_rounded,
@@ -716,7 +717,7 @@ final List<AchievementDef> achievementCatalog = [
   _def(
     'co2_25',
     'Một góc phố xanh',
-    'Giảm 25 kg CO₂.',
+    'Giảm khoảng 25 kg CO₂ (ước tính).',
     AchievementCategory.eco,
     _s,
     Icons.park_rounded,
@@ -727,7 +728,7 @@ final List<AchievementDef> achievementCatalog = [
   _def(
     'co2_100',
     'Khu rừng nhỏ',
-    'Giảm 100 kg CO₂ — bằng 5 cây xanh hấp thụ trong một năm.',
+    'Giảm khoảng 100 kg CO₂ (ước tính), bằng 5 cây xanh hấp thụ trong một năm.',
     AchievementCategory.eco,
     _g,
     Icons.forest_rounded,
@@ -738,7 +739,7 @@ final List<AchievementDef> achievementCatalog = [
   _def(
     'co2_250',
     'Người giữ bầu trời',
-    'Giảm 250 kg CO₂.',
+    'Giảm khoảng 250 kg CO₂ (ước tính).',
     AchievementCategory.eco,
     _p,
     Icons.cloud_done_rounded,
@@ -749,7 +750,7 @@ final List<AchievementDef> achievementCatalog = [
   _def(
     'km_1000',
     'Nghìn cây số xanh',
-    'Nạp đủ năng lượng cho 1.000 km.',
+    'Nạp đủ năng lượng cho khoảng 1 000 km (ước tính).',
     AchievementCategory.eco,
     _s,
     Icons.route_rounded,
@@ -760,7 +761,7 @@ final List<AchievementDef> achievementCatalog = [
   _def(
     'km_10000',
     'Vòng quanh đất nước',
-    'Nạp đủ năng lượng cho 10.000 km.',
+    'Nạp đủ năng lượng cho khoảng 10 000 km (ước tính).',
     AchievementCategory.eco,
     _p,
     Icons.public_rounded,

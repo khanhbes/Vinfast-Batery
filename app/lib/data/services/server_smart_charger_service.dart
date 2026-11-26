@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 
 import '../../core/constants/app_constants.dart';
+import '../../core/services/app_connection.dart';
 import '../../core/utils/app_error_formatter.dart';
 import '../models/smart_charger_binding.dart';
 import '../models/smart_charger_capabilities.dart';
@@ -166,6 +167,9 @@ class ServerSmartChargerService {
         );
       }
     }
+    // QA 170 R-44: the charge poll (every 5 s while charging) counts as the
+    // server answering, so "cập nhật lúc" matches the readings on screen.
+    AppConnection.instance.sawServer();
     if (_closed ||
         _auth.currentUser?.uid != user.uid ||
         _requestValid?.call() == false) {

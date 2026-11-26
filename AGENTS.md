@@ -178,7 +178,7 @@ Mọi điểm dữ liệu đo đạc tuân thủ cấu trúc:
 ### 3.6.1. Ngôn ngữ thiết kế LUXE (Tasks 117–121)
 - **Dark-only.** `AppTheme.darkTheme` = `LuxeTheme.data()` (`core/theme/luxe_theme.dart`), dựng một lần. `lightTheme`/`amoledTheme` đã deprecated và cũng trả LUXE. `SettingsService.getThemeModeValue()` luôn là `dark`.
 - **Màu:**
-  - Nền `#050506`, chữ `#F2F2F0`, muted `#9A9EA5`, dim `#858990` (≥4,5:1 trên mọi lớp nền).
+  - Nền `#050506`, chữ `#F2F2F0`, muted `#9A9EA5`, dim `#8C9097` (≥4,5:1 trên mọi lớp nền, kể cả phần sáng nhất của thẻ xe; QA 170 R-35).
   - Glass/hairline là trắng alpha; platinum là thang `platinumHi…platinumLow`.
   - Accent duy nhất cho trạng thái đã xác minh là **emerald** `#34D399`. Champagne `#E8C170` cho cảnh báo/cần chú ý (QA 152: không còn dùng cho ước tính), rose `#F59E9E` cho lỗi/nguy hiểm, steel `#9DB8E8` cho thông tin.
   - `CockpitColors` và `AppUiColors` chỉ còn là alias trỏ về LUXE (`AppColors` đã xóa 19/11/2026). Code mới dùng `LuxeColors`.
@@ -401,6 +401,9 @@ Mọi điểm dữ liệu đo đạc tuân thủ cấu trúc:
   - Chuyển trang 300 ms `easeOutCubic`. Free: công tắc bật là rãnh bạch kim đặc + dấu tích; Pro: nút thép xanh, thẻ `raised` viền thép. Vùng chạm ≥ 48 dp gồm nút tròn của Lịch sử (`HistoryGlassButton`), chip Bảo dưỡng.
   - Chờ lâu: `LuxeWaitText` (đổi câu sau 2 s, báo máy chủ chậm sau 6 s). `request_timing.mark()` thêm `steps` vào dòng `[access]` (checkout, onboarding commit, billing/me) để tìm bước chậm.
   - Hồ sơ AI: thiếu `consentEnabled` nghĩa là cho phép học; xóa dữ liệu AI giữ cài đặt Giám sát sạc. Stream Gemini đọc UTF-8 (`response.encoding`).
+  - Tên gọi một nguồn: "Ổ Shelly" (không "Sạc thông minh Shelly"), "Bảo dưỡng", "Theo giờ" (không "Hẹn giờ" cho kiểu sạc); nhãn kết quả phiên chỉ qua `historyStatus`; thời lượng ngắn `formatChargeDurationShort` ("45p", "4g10"). Thẻ đang sạc ghi "XE CHƯA NHẬN ĐIỆN" khi ổ đã đọc < 15 W (`powerMeasured`).
+  - Chữ ≥ ×1,15: nút Pinova Bot nổi luôn nép mép. Số chưa có hiện "—" kèm nút nhập (ODO Bảo dưỡng, thanh pin không có đầu màu). Theo giờ: − / + dừng ở mốc hợp lệ (`endAfter` làm tròn lên), pin ≥ 99% hỏi lại trước khi bật. Tắt "Cho phép AI học" thì Sức khỏe pin và Giám sát sạc nói vì sao số đứng yên (`consentEnabled`, `learningAllowed`; thiếu cờ = bật).
+  - Trung tâm thông báo: máy chủ ghi mọi mục loại "system", icon chọn theo nội dung (`_styleOf`: phiên sạc theo `payload.state`, id có `_anomaly_`). Trợ giúp: mục `optional` (ổ Shelly, camera) không đếm "nên xem". Màn Giám sát pin cũ đã gỡ; Bot `battery_monitor` mở Sức khỏe pin. Mọi kiểu Tổng quan dùng `HeroChargeStatusRow`, không hiện SOH tự nhập. Lịch sử lọc hai hàng (Kiểu sạc, Kết quả). Màn chờ native có logo Pinova (`ic_launcher_foreground`). Màn nào có nút ở đáy cần tránh thẻ mất mạng thì giữ `OfflineDock.stopButtons` (nút Dừng, máy quét).
 
 ### 3.7. BatteryBot (trợ lý AI)
 
