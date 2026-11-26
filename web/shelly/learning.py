@@ -32,6 +32,10 @@ from .habits import charge_habits, is_lead_acid
 # QA 142: the cluster shows up to six ODO digits.
 MAX_ODO_KM = 999999
 
+# ``current_trip_params`` reads the profile itself only when the caller has
+# not: a vehicle without a profile (None) is not read twice (QA 170 R-04).
+_UNREAD = object()
+
 
 class _LazyTripModel:
     """assistant.trip_model is imported on first use: the worker image ships
@@ -100,10 +104,13 @@ class VehicleLearningMixin:
         return trip_model.catalog_km_per_pct(efficiency, soh)
 
     def current_trip_params(self, uid: str, vehicle_id: str, vehicle: dict | None = None,
-                            profile=None) -> trip_model.TripModelParams | None:
-        """Trained model > ODO-learned km/% > catalog."""
+                            profile=_UNREAD, history: list | None = None) -> trip_model.TripModelParams | None:
+        """Trained model > ODO-learned km/% > catalog. ``history`` is the
+        account's recent charges (``repository.history(uid, 60)``) when the
+        caller already read them; the newest 40 are used either way."""
         vehicle = vehicle if vehicle is not None else self._owned_vehicle(uid, vehicle_id)
-        profile = profile or self.repository.get_personal_profile(uid, vehicle_id)
+        if profile is _UNREAD:
+            profile = self.repository.get_personal_profile(uid, vehicle_id)
         trained = trip_model.TripModelParams.from_dict(profile.trip_model if profile else None)
         if trained is not None:
             return trained
@@ -111,7 +118,8 @@ class VehicleLearningMixin:
         readings = [{"endedAt": _iso(item.stopped_at) if item.stopped_at else "",
                      "startSoc": item.start_soc, "actualEndSoc": item.actual_end_soc,
                      "odoKm": item.end_odo_km}
-                    for item in self.repository.history(uid, limit=40)
+                    for item in (history if history is not None
+                                 else self.repository.history(uid, limit=HISTORY_READ))[:40]
                     if item.vehicle_id == vehicle_id]
         learned, _ = trip_model.learned_km_per_pct(readings, catalog)
         if learned:
@@ -427,20 +435,29 @@ class VehicleLearningMixin:
         # from East Asia to Firestore nam5 (p50 4.4 s, p90 8.9 s in the
         # production log of 26-27/11). The independent ones run together;
         # nothing is returned before the vehicle is checked as the owner's.
+        # The account's charges are read once for the gauge trust and km/%
+        # (twice before: two queries each when ChargeLogs is empty).
         entitlements = getattr(self, "entitlements", None)
         with ThreadPoolExecutor(max_workers=5) as pool:
             owned = pool.submit(self._owned_vehicle, uid, vehicle_id) if vehicle is None else None
             profile_job = pool.submit(self.repository.get_personal_profile, uid, vehicle_id)
-            sessions_job = pool.submit(_vehicle_sessions, self.repository, uid, vehicle_id)
+            history_job = pool.submit(_account_history, self.repository, uid)
             rides_job = pool.submit(self.repository.trip_samples, uid, vehicle_id)
             train_job = (pool.submit(entitlements.allows, uid, "learning_train")
                          if entitlements is not None else None)
             if owned is not None:
                 vehicle = owned.result()
+                _mark("vehicle")
             profile = profile_job.result()
-            sessions = sessions_job.result()
+            _mark("profile")
+            history = history_job.result()
+            _mark("history")
             rides = rides_job.result()
+            _mark("rides")
             train_allowed = train_job.result() if train_job is not None else True
+            _mark("plan")
+        sessions = (None if history is None
+                    else [item for item in history if item.vehicle_id == vehicle_id])
         learned = charge_model.LearnedProfile.from_dict(profile.learned if profile else None)
         charge = charge_model.training_status(learned)
         consent = profile.consent_enabled if profile else True
@@ -453,7 +470,8 @@ class VehicleLearningMixin:
                        "pendingSamples": [_charge_row(item) for item in learned.pending]})
         trained_ids = set(profile.trip_trained_ids) if profile else set()
         trip = trip_model.trip_training_status(rides, trained_ids)
-        params = self.current_trip_params(uid, vehicle_id, vehicle, profile)
+        params = self.current_trip_params(uid, vehicle_id, vehicle, profile, history)
+        _mark("model")
         trip.update({"model": params.to_dict() if params else None,
                      "kmPerPct": round(params.km_per_pct, 3) if params else None,
                      "report": (profile.training_reports or {}).get("trip") if profile else None,
@@ -480,9 +498,12 @@ class VehicleLearningMixin:
             profile_job = pool.submit(self.repository.get_personal_profile, uid, vehicle_id)
             cutoff_job = pool.submit(self._cutoff_pct, uid, vehicle_id)
             vehicle = owned.result()
+            _mark("vehicle")
             full = full_job.result() if full_job is not None else True
             profile = profile_job.result()
+            _mark("profile")
             cutoff_pct = cutoff_job.result()
+            _mark("readings")
         learned = charge_model.LearnedProfile.from_dict(profile.learned if profile else None)
         nominal = _float(vehicle.get("nominalCapacityWh"), 1, 1e6)
         # QA 166: measured inputs when there are some. The gauge % at which the
@@ -501,6 +522,7 @@ class VehicleLearningMixin:
             charger_rated_w=self._charger_rated_w(vehicle),
             wall_power_w=learned.power_w,
             drift_log=learned.drift_log)
+        _mark("model")
         result.update({
             "vehicleId": vehicle_id,
             "vehicleSohPct": _float(vehicle.get("stateOfHealth"), 1, 120),
@@ -705,7 +727,29 @@ def _count_sources(rides: list[dict]) -> dict:
         counts[key] = counts.get(key, 0) + 1
     return counts
 
-def _vehicle_sessions(repository, uid: str, vehicle_id: str, limit: int = 60) -> list | None:
+# Charges read for the gauge trust and km/% (QA 170 R-04: one read serves both).
+HISTORY_READ = 60
+
+
+def _mark(step: str) -> None:
+    """Step time in the request's ``[access]`` line (QA 170 R-04). The
+    worker image has no ``request_timing``; there it does nothing."""
+    try:
+        from request_timing import mark
+    except ImportError:
+        return
+    mark(step)
+
+
+def _account_history(repository, uid: str) -> list | None:
+    """The account's recent charges; None when they cannot be read."""
+    try:
+        return repository.history(uid, limit=HISTORY_READ)
+    except Exception:
+        return None
+
+
+def _vehicle_sessions(repository, uid: str, vehicle_id: str, limit: int = HISTORY_READ) -> list | None:
     """This vehicle's recent charges; None when the history cannot be read
     (the gauge's trust then counts the labelled charges only)."""
     try:

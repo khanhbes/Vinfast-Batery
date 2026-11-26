@@ -25,7 +25,10 @@ class _SlowRepository(SmartChargeRepository):
         time.sleep(DELAY)
         return super().get_personal_profile(uid, vehicle_id)
 
+    history_reads = 0
+
     def history(self, uid, limit=20):
+        self.history_reads += 1
         time.sleep(DELAY)
         return super().history(uid, limit=limit)
 
@@ -54,9 +57,10 @@ def test_status_reads_run_together():
     service = _service()
     status, seconds = _timed(lambda: service.learning_status("owner", "car"))
     assert status["vehicleId"] == "car" and "charge" in status and "trip" in status
-    # Vehicle, profile, history and rides together, then the km/% history
-    # (no trained trip model): two round trips, not five.
-    assert seconds < DELAY * 3.5, seconds
+    # Vehicle, profile, charges and rides together; the charges are read
+    # once for the gauge trust and km/% (no trained trip model here).
+    assert service.repository.history_reads == 1
+    assert seconds < DELAY * 2.5, seconds
 
 
 def test_health_reads_run_together():
