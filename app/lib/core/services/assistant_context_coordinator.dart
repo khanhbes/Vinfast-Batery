@@ -176,7 +176,7 @@ class AssistantContextCoordinator extends ChangeNotifier {
           mood: BatteryBotMood.worried,
           chips: const [
             'Làm sao dừng sạc?',
-            'Kết nối Shelly',
+            'Kết nối ổ Shelly',
             'Xem pin ở đâu?',
           ],
         );
@@ -203,7 +203,7 @@ class AssistantContextCoordinator extends ChangeNotifier {
           chips: const [
             'Xem pin ở đâu?',
             'Làm sao dừng sạc?',
-            'Kết nối Shelly',
+            'Kết nối ổ Shelly',
           ],
         );
         return true;

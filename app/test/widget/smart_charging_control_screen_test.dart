@@ -433,7 +433,7 @@ void main() {
       ),
     );
     await tester.pumpWidget(app(controller));
-    expect(find.text('Chưa kết nối Shelly'), findsOneWidget);
+    expect(find.text('Chưa kết nối ổ Shelly'), findsOneWidget);
 
     // Test online relay off state
     controller.seed(
@@ -451,7 +451,7 @@ void main() {
       ),
     );
     await tester.pumpWidget(app(controller));
-    expect(find.text('Chưa kết nối Shelly'), findsOneWidget);
+    expect(find.text('Chưa kết nối ổ Shelly'), findsOneWidget);
     expect(find.textContaining('Shelly trực tuyến'), findsNothing);
     controller.seed(
       controller.state.copyWith(
@@ -459,7 +459,7 @@ void main() {
       ),
     );
     await tester.pumpWidget(app(controller));
-    expect(find.text('Chưa kết nối Shelly'), findsOneWidget);
+    expect(find.text('Chưa kết nối ổ Shelly'), findsOneWidget);
   });
 
   testWidgets(
@@ -489,7 +489,7 @@ void main() {
         }),
       );
       await tester.pumpWidget(app(controller));
-      expect(find.text('Đã kết nối Shelly'), findsOneWidget);
+      expect(find.text('Đã kết nối ổ Shelly'), findsOneWidget);
       coordinator.markControlUnknown(
         uid: 'qa-header',
         vehicleId: 'VF-001',
@@ -500,7 +500,7 @@ void main() {
         find.text('Đã liên kết · Chưa xác minh trạng thái'),
         findsOneWidget,
       );
-      expect(find.text('Đã kết nối Shelly'), findsNothing);
+      expect(find.text('Đã kết nối ổ Shelly'), findsNothing);
       coordinator.activateAccount(null);
     },
   );

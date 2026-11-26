@@ -46,7 +46,7 @@ extension GuideDestinationExtension on GuideDestination {
       GuideDestination.history => english ? 'Open History' : 'Mở Lịch sử',
       GuideDestination.settings => english ? 'Open Settings' : 'Mở Cài đặt',
       GuideDestination.shellySetup =>
-        english ? 'Start Shelly setup' : 'Bắt đầu thiết lập Shelly',
+        english ? 'Start Shelly setup' : 'Bắt đầu thiết lập ổ Shelly',
       GuideDestination.batteryBot =>
         english ? 'Ask Pinova Bot' : 'Hỏi Pinova Bot',
     };

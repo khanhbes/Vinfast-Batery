@@ -97,31 +97,35 @@ class _NotificationCenterScreenState
 
     return LuxeScaffold(
       appBar: LuxeAppBar(
+        // Device check 26/11: an empty inbox showed both buttons with
+        // nothing to act on.
         actions: [
-          LuxeCircleButton(
-            tooltip: 'Đánh dấu tất cả là đã đọc',
-            onPressed: () => _markAllAsRead(),
-            icon: Icons.done_all_rounded,
-            color: context.planAccent,
-          ),
-          _isDeletingAll
-              ? const SizedBox.square(
-                  dimension: 48,
-                  child: Center(
-                    child: SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: LuxeColors.danger,
+          if (hasItems) ...[
+            LuxeCircleButton(
+              tooltip: 'Đánh dấu tất cả là đã đọc',
+              onPressed: () => _markAllAsRead(),
+              icon: Icons.done_all_rounded,
+              color: context.planAccent,
+            ),
+            _isDeletingAll
+                ? const SizedBox.square(
+                    dimension: 48,
+                    child: Center(
+                      child: SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: LuxeColors.danger,
+                        ),
                       ),
                     ),
+                  )
+                : LuxeCircleButton(
+                    tooltip: 'Xóa tất cả thông báo',
+                    onPressed: _confirmDeleteAll,
+                    icon: Icons.delete_sweep_rounded,
                   ),
-                )
-              : LuxeCircleButton(
-                  tooltip: 'Xóa tất cả thông báo',
-                  onPressed: hasItems ? _confirmDeleteAll : null,
-                  icon: Icons.delete_sweep_rounded,
-                ),
+          ],
         ],
       ),
       body: Column(
@@ -458,7 +462,7 @@ class _NotificationCard extends StatelessWidget {
     final unread = notification.isUnread;
     // QA 170: about 80 dp a card instead of 125 (4 to 5 a screen): the time
     // beside the title, the text cut at two lines (all of it opens on tap).
-    final large = MediaQuery.textScalerOf(context).scale(100) >= 130;
+    final large = MediaQuery.textScalerOf(context).scale(14) >= 14 * 1.3;
     final time = Text(
       _formatTime(notification.createdAt),
       key: ValueKey('inbox-time-${notification.id}'),

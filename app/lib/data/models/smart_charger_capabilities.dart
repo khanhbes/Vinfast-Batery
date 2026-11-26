@@ -45,7 +45,7 @@ class SmartChargerCapabilities {
     if (controlBlockedCode == 'safetyVerificationRequired' ||
         controlBlockedCode == 'verificationChanged' ||
         controlBlockedCode == 'safeBootUnverified') {
-      return 'Cấu hình Shelly đã thay đổi so với lần kiểm tra an toàn. Hãy chạy lại kiểm tra an toàn trong thiết lập Shelly.';
+      return 'Cấu hình Shelly đã thay đổi so với lần kiểm tra an toàn. Hãy chạy lại kiểm tra an toàn trong thiết lập ổ Shelly.';
     }
     if (controlBlockedCode == 'deviceOffline' ||
         controlBlockedCode == 'cloudQueueBusy' ||
@@ -65,15 +65,15 @@ class SmartChargerCapabilities {
     }
     if (!safeBootVerified) return 'Cần xác minh cấu hình an toàn của Shelly.';
     if (!noLoadTestVerified) {
-      return 'Cần hoàn tất kiểm tra không tải trong thiết lập Shelly.';
+      return 'Cần hoàn tất kiểm tra không tải trong thiết lập ổ Shelly.';
     }
     if (!supportsDeviceTimer) {
       return 'Chưa xác minh được bộ hẹn giờ an toàn của Shelly.';
     }
     final code = controlBlockedCode;
     return code == null || code.isEmpty
-        ? 'Chưa đủ điều kiện bật sạc. Hãy mở thiết lập Shelly để kiểm tra.'
-        : 'Chưa đủ điều kiện bật sạc (mã: $code). Hãy mở thiết lập Shelly để kiểm tra.';
+        ? 'Chưa đủ điều kiện bật sạc. Hãy mở thiết lập ổ Shelly để kiểm tra.'
+        : 'Chưa đủ điều kiện bật sạc (mã: $code). Hãy mở thiết lập ổ Shelly để kiểm tra.';
   }
 
   bool get limited => readyForControl && !(cloudAvailable && lanAvailable);

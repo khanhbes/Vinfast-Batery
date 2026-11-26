@@ -1014,7 +1014,7 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
           connection.controlBlockedMessage ??
           state.capabilities.controlBlockedMessage ??
           (!_sharedConnectionReady(connection)
-              ? 'Hãy kết nối Shelly qua Thiết lập trước khi bật sạc.'
+              ? 'Hãy kết nối ổ Shelly qua Thiết lập trước khi bật sạc.'
               : null),
       readyForControl: ready,
       onStart: (stopAt, sending) => _startTimedCharge(
@@ -1731,7 +1731,7 @@ class _LuxeChargeHeaderState extends State<_LuxeChargeHeader>
         connection?.state == ShellyConnectionFlowState.connected &&
         connection?.controlUncertain != true;
     final dotColor = connected ? LuxeColors.emerald : LuxeColors.champagne;
-    final statusText = connection?.connectionLabel ?? 'Chưa kết nối Shelly';
+    final statusText = connection?.connectionLabel ?? 'Chưa kết nối ổ Shelly';
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
       decoration: BoxDecoration(

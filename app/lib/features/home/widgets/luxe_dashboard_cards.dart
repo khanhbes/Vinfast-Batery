@@ -810,43 +810,57 @@ class LuxeShellyPrompt extends StatelessWidget {
   final VoidCallback onSetup;
 
   @override
-  Widget build(BuildContext context) => LuxeGlass(
-    key: const ValueKey('next-step-shelly'),
-    selected: true,
-    padding: const EdgeInsets.all(14),
-    child: Row(
+  Widget build(BuildContext context) {
+    const texts = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        LuxeOrb(icon: Icons.power_rounded, color: context.planAccent, size: 40),
-        const SizedBox(width: 12),
-        const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('VIỆC TIẾP THEO', style: LuxeText.eyebrow),
-              SizedBox(height: 6),
-              Text(
-                'Sạc tự ngắt với ổ Shelly',
-                style: TextStyle(
-                  color: LuxeColors.text,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              SizedBox(height: 2),
-              Text(
-                'Ổ cắm thông minh mua riêng, giúp app hẹn giờ và tự ngắt sạc. Chưa có vẫn dùng được app.',
-                style: LuxeText.caption,
-              ),
-            ],
+        Text('VIỆC TIẾP THEO', style: LuxeText.eyebrow),
+        SizedBox(height: 6),
+        Text(
+          'Sạc tự ngắt với ổ Shelly',
+          style: TextStyle(
+            color: LuxeColors.text,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
           ),
         ),
-        const SizedBox(width: 8),
-        TextButton(
-          onPressed: onSetup,
-          style: TextButton.styleFrom(foregroundColor: context.planAccent),
-          child: const Text('Tìm hiểu'),
+        SizedBox(height: 2),
+        Text(
+          'Ổ cắm thông minh mua riêng, giúp app hẹn giờ và tự ngắt sạc. Chưa có vẫn dùng được app.',
+          style: LuxeText.caption,
         ),
       ],
-    ),
-  );
+    );
+    final button = TextButton(
+      onPressed: onSetup,
+      style: TextButton.styleFrom(foregroundColor: context.planAccent),
+      child: const Text('Tìm hiểu'),
+    );
+    // Device check 26/11: at ×2 text the orb and the button left the words
+    // a column three words wide; large text stacks the button under them.
+    final large = MediaQuery.textScalerOf(context).scale(14) >= 14 * 1.3;
+    return LuxeGlass(
+      key: const ValueKey('next-step-shelly'),
+      selected: true,
+      padding: const EdgeInsets.all(14),
+      child: large
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [texts, const SizedBox(height: 8), button],
+            )
+          : Row(
+              children: [
+                LuxeOrb(
+                  icon: Icons.power_rounded,
+                  color: context.planAccent,
+                  size: 40,
+                ),
+                const SizedBox(width: 12),
+                const Expanded(child: texts),
+                const SizedBox(width: 8),
+                button,
+              ],
+            ),
+    );
+  }
 }

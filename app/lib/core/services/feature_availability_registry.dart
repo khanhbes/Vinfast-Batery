@@ -44,7 +44,7 @@ class FeatureAvailabilityRegistry {
     if (!chargerReady) {
       return const FeatureAvailability(
         state: FeatureAvailabilityState.needsSetup,
-        reason: 'Cần kết nối Shelly',
+        reason: 'Cần kết nối ổ Shelly',
       );
     }
     if (ai && !modelLoaded) {

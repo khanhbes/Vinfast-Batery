@@ -184,7 +184,7 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
       'Ngày sinh là tùy chọn. Bạn có thể bỏ qua.',
       'Ước tính quãng đường mỗi ngày nếu bạn muốn.',
       'Đồng hồ xe đang báo bao nhiêu % pin?',
-      'Bạn có thể kết nối Shelly ngay hoặc làm sau trong Cài đặt.',
+      'Bạn có thể kết nối ổ Shelly ngay hoặc làm sau trong Cài đặt.',
       'Bật thông báo để nhận nhắc nhở sạc, hoặc chọn Để sau.',
       'Kiểm tra lại thông tin rồi hoàn tất thiết lập.',
     ];
@@ -228,7 +228,7 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
       'Bạn có thể bỏ qua ngày sinh.',
       'Kéo thanh chọn để ước tính quãng đường.',
       'Kéo tới số % trên đồng hồ xe, hoặc chọn Để sau.',
-      'Bạn có thể thiết lập Shelly sau trong Cài đặt.',
+      'Bạn có thể thiết lập ổ Shelly sau trong Cài đặt.',
       'Chỉ bật thông báo khi bạn muốn nhận nhắc nhở.',
       'Chọn Hoàn tất để vào ứng dụng.',
     ];

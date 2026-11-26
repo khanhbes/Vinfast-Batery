@@ -333,7 +333,7 @@ class _TimedChargingSectionV2State extends State<TimedChargingSectionV2>
     final enabled = widget.readyForControl && !_submitting && _lengthValid;
     final reason =
         widget.disabledReason ??
-        'Chưa sẵn sàng bật sạc. Hãy kiểm tra thiết lập Shelly.';
+        'Chưa sẵn sàng bật sạc. Hãy kiểm tra thiết lập ổ Shelly.';
     final now = widget.clock();
     final stopAt = _stopAt;
     final tomorrow = stopAt.day != now.day;
@@ -599,7 +599,7 @@ class _TimedChargingSectionV2State extends State<TimedChargingSectionV2>
                   Icons.settings_input_component_rounded,
                   size: 16,
                 ),
-                label: const Text('Thiết lập Shelly'),
+                label: const Text('Thiết lập ổ Shelly'),
               ),
             ),
         ],

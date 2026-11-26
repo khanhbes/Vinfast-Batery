@@ -102,7 +102,7 @@ class _FloatingBatteryBotState extends ConsumerState<FloatingBatteryBot>
     // QA 170 R-09 (owner's choice): with large text (×1.15 and up) the
     // full button covered tiles, arrows and "Sạc ngay"; it stays tucked
     // into the edge, still tappable, and opens only to speak a bubble.
-    final largeText = MediaQuery.textScalerOf(context).scale(100) >= 115;
+    final largeText = MediaQuery.textScalerOf(context).scale(14) >= 14 * 1.15;
     final isDocked = coordinator.isDocked || (largeText && !isBubbleVisible);
     // Docked while the user scrolls down: tucked into the edge so it stops
     // covering cards and chips ("Cập nhật % pin & ODO", "100% Đầy pin" —
@@ -173,7 +173,9 @@ class _FloatingBatteryBotState extends ConsumerState<FloatingBatteryBot>
                               vertical: 10,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xF2121315),
+                              // Solid: a see-through bubble let the card
+                              // text behind it show through (device check).
+                              color: LuxeColors.sheet,
                               borderRadius: BorderRadius.circular(
                                 20,
                               ).copyWith(bottomRight: const Radius.circular(6)),

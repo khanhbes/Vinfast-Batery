@@ -412,6 +412,7 @@ class _PersonalAiSettingsState extends ConsumerState<PersonalAiSettingsScreen> {
                     _chargeLearned(status.charge),
                   ),
                   tag: status.chargeLearningTag,
+                  count: status.chargeLearningCount,
                   sources: DevViewScope.pick(
                     context,
                     'Học từ % bạn đọc sau mỗi lần sạc.',
@@ -640,7 +641,11 @@ class _ModelCard extends StatelessWidget {
     this.dataRows = const [],
     this.pendingRows = const [],
     this.tag,
+    this.count,
   });
+
+  /// The first charges still being collected (overrides the ring's count).
+  final ({int done, int need})? count;
 
   final IconData icon;
   final String title;
@@ -665,6 +670,8 @@ class _ModelCard extends StatelessWidget {
     final report = status.report;
     final canTrain = enabled && status.pending > 0;
     final canRetrain = enabled && status.trained + status.pending >= 2;
+    final done = count?.done ?? status.pending;
+    final need = count?.need ?? status.required;
     return LuxeGlass(
       radius: 24,
       padding: const EdgeInsets.all(18),
@@ -677,7 +684,11 @@ class _ModelCard extends StatelessWidget {
               child: LuxeTag(
                 tag!,
                 key: const ValueKey('model-learning-tag'),
-                color: LuxeColors.champagne,
+                // QA 152: champagne asks for attention ("bấm Huấn luyện");
+                // still collecting is information.
+                color: count != null
+                    ? LuxeColors.platinum
+                    : LuxeColors.champagne,
               ),
             ),
             const SizedBox(height: 12),
@@ -685,14 +696,17 @@ class _ModelCard extends StatelessWidget {
           Row(
             children: [
               LuxeRing(
-                value: status.progress,
+                value: count == null
+                    ? status.progress
+                    : (need <= 0 ? 1.0 : (done / need).clamp(0.0, 1.0)),
                 size: 76,
                 stroke: 6,
                 color: status.ready
                     ? LuxeColors.champagne
                     : LuxeColors.platinum,
-                semanticLabel:
-                    '${status.pending} trên ${status.required} $unit mới cần để huấn luyện',
+                semanticLabel: count != null
+                    ? '$done trên $need $unit để app bắt đầu tự học'
+                    : '${status.pending} trên ${status.required} $unit mới cần để huấn luyện',
                 child: ExcludeSemantics(
                   child: Padding(
                     padding: const EdgeInsets.all(14),
@@ -702,7 +716,7 @@ class _ModelCard extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            '${status.pending}',
+                            '$done',
                             style: const TextStyle(
                               color: LuxeColors.text,
                               fontSize: 19,
@@ -711,9 +725,7 @@ class _ModelCard extends StatelessWidget {
                           ),
                           // QA 141: "4 / 3 mới" read as a broken count.
                           Text(
-                            status.pending >= status.required
-                                ? 'đủ'
-                                : 'trên ${status.required}',
+                            done >= need ? 'đủ' : 'trên $need',
                             style: LuxeText.label.copyWith(fontSize: 11.5),
                           ),
                         ],

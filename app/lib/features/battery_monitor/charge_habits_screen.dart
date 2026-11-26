@@ -204,6 +204,17 @@ class _Body extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final body = _content(context);
+    // Device check 26/11: with no plug and no charge the page stacked an
+    // empty score, "cần ít nhất 3 lần sạc" and the plug line; the plug is
+    // what is missing, so that line alone (like Giám sát sạc).
+    if (assessment.sessions == 0) {
+      return ShellyNeeded(what: 'Thói quen sạc', child: body);
+    }
+    return body;
+  }
+
+  Widget _content(BuildContext context) {
     final a = assessment;
     final stats = a.stats;
     return Column(
@@ -218,9 +229,11 @@ class _Body extends StatelessWidget {
                 'giá (hiện có ${a.sessions}). Sau mỗi lần sạc, nhập % trên '
                 'đồng hồ xe để kết quả chính xác hơn.',
           ),
-          const SizedBox(height: 10),
           // QA 170 R-12: the charges come through the Shelly plug.
-          const ShellyNeeded(what: 'Thói quen sạc'),
+          if (a.sessions > 0) ...[
+            const SizedBox(height: 10),
+            const ShellyNeeded(what: 'Thói quen sạc'),
+          ],
         ],
         if (a.comments.isNotEmpty) ...[
           const LuxeSectionLabel('NHẬN XÉT'),
@@ -321,7 +334,9 @@ class _ScoreCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${assessment.sessions} lần sạc trong 60 ngày · ước tính',
+                  assessment.sessions == 0
+                      ? 'Chưa có lần sạc nào trong 60 ngày'
+                      : '${assessment.sessions} lần sạc trong 60 ngày · ước tính',
                   style: LuxeText.caption,
                 ),
               ],

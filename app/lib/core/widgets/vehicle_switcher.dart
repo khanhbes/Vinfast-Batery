@@ -62,7 +62,7 @@ class VehicleSwitcher extends ConsumerWidget {
         final shortName = displayName.startsWith('VinFast ')
             ? displayName.substring(8)
             : displayName;
-        final large = MediaQuery.textScalerOf(context).scale(100) >= 130;
+        final large = MediaQuery.textScalerOf(context).scale(14) >= 14 * 1.3;
         return Semantics(
           button: true,
           label: 'Chọn xe. Đang chọn: $displayName',

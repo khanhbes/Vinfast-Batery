@@ -7,7 +7,7 @@ class BatteryBotFaq {
   static const suggestions = [
     'Xem pin ở đâu?',
     'Làm sao dừng sạc?',
-    'Kết nối Shelly',
+    'Kết nối ổ Shelly',
     'Vì sao nút sạc bị khóa?',
   ];
 
@@ -23,7 +23,7 @@ class BatteryBotFaq {
         'Bấm Dừng sạc trên thẻ đang sạc ở tab Sạc pin hoặc trên thông báo '
         'sạc (cả ở màn khóa), hoặc nhắn mình "dừng sạc". Ổ Shelly cũng tự '
         'ngắt theo giờ đã hẹn.',
-    'Kết nối Shelly':
+    'Kết nối ổ Shelly':
         'Vào Cài đặt → Ổ Shelly. App tìm ổ trong mạng nhà; '
         'không thấy thì kết nối qua Shelly Cloud hoặc nhập mã 6 ký tự do '
         'quản trị viên cấp.',
@@ -85,6 +85,6 @@ class BatteryBotFaq {
     BatteryBotAction.shellySetup =>
       'Mở Cài đặt → Ổ Shelly để kết nối. Trước kiểm tra an toàn, rút mọi tải và chỉ tiếp tục khi bạn đang giám sát thiết bị.',
     null =>
-      'Mình là trợ lý hướng dẫn chạy trên điện thoại. Bạn muốn xem pin, kết nối Shelly, tìm lịch sử hay tìm nút dừng sạc?',
+      'Mình là trợ lý hướng dẫn chạy trên điện thoại. Bạn muốn xem pin, kết nối ổ Shelly, tìm lịch sử hay tìm nút dừng sạc?',
   };
 }

@@ -98,15 +98,15 @@ class ShellyConnectionSnapshot {
       return 'Nút sạc bị khóa vì: $reason';
     }
     if (!isLinked && serverBinding == null) {
-      return 'Xe này chưa liên kết Shelly. Hãy nhập mã kết nối 6 ký tự do quản trị viên cấp trong thiết lập Shelly.';
+      return 'Xe này chưa liên kết ổ Shelly. Hãy nhập mã kết nối 6 ký tự do quản trị viên cấp trong thiết lập ổ Shelly.';
     }
     return switch (state) {
       ShellyConnectionFlowState.offline =>
         'Nút sạc bị khóa vì Shelly đang mất kết nối. Kiểm tra nguồn điện và Wi-Fi của ổ cắm.',
       ShellyConnectionFlowState.verificationRequired =>
-        'Nút sạc bị khóa vì Shelly cần kiểm tra an toàn không tải. Mở thiết lập Shelly và làm theo hướng dẫn.',
+        'Nút sạc bị khóa vì Shelly cần kiểm tra an toàn không tải. Mở thiết lập ổ Shelly và làm theo hướng dẫn.',
       ShellyConnectionFlowState.verifying =>
-        'Đang kiểm tra kết nối Shelly. Mở Sạc pin để làm mới trạng thái.',
+        'Đang kiểm tra kết nối ổ Shelly. Mở Sạc pin để làm mới trạng thái.',
       _ =>
         'Chưa đọc được trạng thái Shelly từ máy chủ. Mở Sạc pin để làm mới; mình không tự bật ổ cắm.',
     };
@@ -131,7 +131,9 @@ class ShellyConnectionSnapshot {
       ? 'Đã liên kết · Chưa xác minh trạng thái'
       : switch (state) {
           ShellyConnectionFlowState.connected =>
-            syncDelayed ? 'Đã kết nối · Đang đồng bộ lại' : 'Đã kết nối Shelly',
+            syncDelayed
+                ? 'Đã kết nối · Đang đồng bộ lại'
+                : 'Đã kết nối ổ Shelly',
           ShellyConnectionFlowState.offline =>
             isLinked ? 'Đã liên kết · Tạm mất kết nối' : 'Tạm mất kết nối',
           ShellyConnectionFlowState.verifying =>
@@ -142,7 +144,7 @@ class ShellyConnectionSnapshot {
             'Cần kiểm tra an toàn',
           ShellyConnectionFlowState.serverConnectionRequired =>
             'Đã liên kết · Cần kết nối qua máy chủ',
-          _ => isLinked ? 'Đã liên kết Shelly' : 'Chưa kết nối Shelly',
+          _ => isLinked ? 'Đã liên kết ổ Shelly' : 'Chưa kết nối ổ Shelly',
         };
 
   factory ShellyConnectionSnapshot.fromServerBinding(
@@ -1104,7 +1106,7 @@ class ShellyConnectionCoordinator {
           state: ShellyConnectionFlowState.connectionFailed,
           devices: [device],
           errorMessage:
-              'Không thể kết nối Shelly. Hãy kiểm tra kết nối và thử lại.',
+              'Không thể kết nối ổ Shelly. Hãy kiểm tra kết nối và thử lại.',
           deviceName: _friendlyName(device),
         ),
       );
@@ -1377,7 +1379,8 @@ class ShellyConnectionCoordinator {
       _emit(previous);
       return const ShellyConnectionSnapshot(
         state: ShellyConnectionFlowState.connectionFailed,
-        errorMessage: 'Chưa thể liên kết Shelly. Kiểm tra kết nối rồi thử lại.',
+        errorMessage:
+            'Chưa thể liên kết ổ Shelly. Kiểm tra kết nối rồi thử lại.',
       );
     } finally {
       if (generation == _accountGeneration) _busy = false;

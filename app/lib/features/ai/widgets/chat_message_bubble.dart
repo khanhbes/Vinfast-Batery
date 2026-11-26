@@ -351,7 +351,7 @@ class ChatMessageBubble extends StatelessWidget {
     } catch (_) {}
 
     final label = switch (action) {
-      BatteryBotAction.shellySetup => 'Mở thiết lập Shelly',
+      BatteryBotAction.shellySetup => 'Mở thiết lập ổ Shelly',
       BatteryBotAction.guideCharging => 'Đến trang Sạc pin',
       BatteryBotAction.guideHistory => 'Xem Lịch sử sạc',
       BatteryBotAction.guideVehicle => 'Xem màn hình Tổng quan',

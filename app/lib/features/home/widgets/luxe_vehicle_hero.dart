@@ -290,7 +290,7 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
             Builder(
               builder: (context) {
                 final stacked =
-                    MediaQuery.textScalerOf(context).scale(100) >= 130;
+                    MediaQuery.textScalerOf(context).scale(14) >= 14 * 1.3;
                 final percentBlock = Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -341,7 +341,9 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
                           ? 'Đang sạc · số trước khi cắm'
                           : updated == null
                           ? 'Pin hiện tại'
-                          : 'Pin · cập nhật $updated',
+                          // Device check 26/11: "trước" fell to a line of
+                          // its own; the age stays together (no-break spaces).
+                          : 'Pin · cập nhật ${updated.replaceAll(' ', '\u00A0')}',
                       style: LuxeText.caption,
                     ),
                   ],
@@ -377,7 +379,8 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
                     Text(
                       band == null
                           ? 'Quãng đường ước tính'
-                          : 'Ước tính · ${band.lowKm.round()}–${band.highKm.round()} km',
+                          // The band never splits at the dash (×2 text).
+                          : 'Ước tính · ${band.lowKm.round()}\u2060–\u2060${band.highKm.round()}\u00A0km',
                       key: const ValueKey('hero-range-band'),
                       textAlign: rangeAlign,
                       maxLines: 2,

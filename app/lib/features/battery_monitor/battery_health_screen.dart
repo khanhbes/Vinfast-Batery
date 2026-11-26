@@ -966,7 +966,12 @@ class _Hero extends StatelessWidget {
             : 'Chưa đủ dữ liệu. Sau mỗi lần sạc qua ổ Shelly (tăng từ 20% trở '
                   'lên), nhập % trên đồng hồ xe để app ước tính.',
       );
-      // QA 170 R-12: and a way to the plug when there is none.
+      // QA 170 R-12: and a way to the plug when there is none. Device check
+      // 26/11: without a plug the "sạc qua ổ Shelly" notice only repeated
+      // the plug line, so the line stands alone (consent-off still says why).
+      if (health.consentEnabled) {
+        return ShellyNeeded(what: 'Sức khỏe pin', child: notice);
+      }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

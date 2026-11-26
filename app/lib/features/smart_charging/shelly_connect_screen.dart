@@ -14,6 +14,7 @@ import '../../core/theme/app_ui_colors.dart';
 import '../../core/theme/luxe_theme.dart';
 import '../../core/widgets/luxe_kit.dart';
 import '../../core/widgets/luxe_settings.dart';
+import '../../core/widgets/luxe_skeleton.dart';
 import '../../data/models/shelly_connection.dart';
 import '../../data/models/shelly_connection_state.dart';
 import '../../data/services/shelly_cloud_auth_service.dart';
@@ -428,7 +429,7 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         backgroundColor: AppUiColors.of(context).surface,
-        title: const Text('Ngắt kết nối Shelly?'),
+        title: const Text('Ngắt kết nối ổ Shelly?'),
         content: const Text(
           'Thiết bị sẽ không còn được dùng để điều khiển sạc thông minh cho xe này. '
           'Bạn có thể kết nối lại bất cứ lúc nào.',
@@ -560,17 +561,12 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
                   ],
                   if (busy &&
                       state != ShellyConnectionFlowState.discovering) ...[
-                    const Center(
-                      child: SizedBox.square(
-                        dimension: 28,
-                        child: CircularProgressIndicator(strokeWidth: 2.2),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    const Text(
-                      'Đang kiểm tra và xác thực thiết bị…',
-                      textAlign: TextAlign.center,
-                      style: LuxeText.caption,
+                    // Device check 26/11 (QA 151): the page's shape while
+                    // the plug is checked, not a spinner and "…".
+                    const LuxeSkeleton(
+                      key: ValueKey('shelly-connect-loading'),
+                      blocks: [72, 230, 56],
+                      label: 'Đang kiểm tra ổ Shelly',
                     ),
                   ] else ...[
                     ..._buildStateContent(ui),
@@ -1114,7 +1110,7 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
           onPressed: _discover,
           icon: const Icon(Icons.search_rounded),
           label: const Text(
-            'Tìm và kết nối Shelly',
+            'Tìm và kết nối ổ Shelly',
             style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
           ),
         ),

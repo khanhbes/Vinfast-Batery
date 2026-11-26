@@ -3,6 +3,7 @@ import '../../core/theme/app_ui_colors.dart';
 import '../../core/theme/cockpit_design_system.dart';
 import '../../core/theme/luxe_theme.dart';
 import '../../core/utils/number_text.dart';
+import '../../core/widgets/luxe_skeleton.dart';
 import '../../core/widgets/luxe_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/app_providers.dart';
@@ -87,7 +88,7 @@ class _SetupState extends ConsumerState<SmartChargerSetupHubScreen>
 
   String _userMessage(Object error) => error is SmartChargerException
       ? error.message
-      : 'Không thể hoàn tất thao tác. Hãy kiểm tra kết nối Shelly và thử lại.';
+      : 'Không thể hoàn tất thao tác. Hãy kiểm tra kết nối ổ Shelly và thử lại.';
 
   @override
   void initState() {
@@ -700,8 +701,16 @@ class _SetupState extends ConsumerState<SmartChargerSetupHubScreen>
   @override
   Widget build(BuildContext context) {
     if (!_developerModeResolved) {
+      // Device check 26/11 (QA 151): the page's shape, not a spinner.
       return const LuxeScaffold(
-        body: Center(child: CircularProgressIndicator()),
+        title: 'Ổ Shelly',
+        body: Padding(
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: LuxeSkeleton(
+            blocks: [72, 230, 56],
+            label: 'Đang kiểm tra ổ Shelly',
+          ),
+        ),
       );
     }
     if (!developerUnlocked) {

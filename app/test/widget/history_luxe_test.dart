@@ -242,13 +242,9 @@ void main() {
     );
     expect(find.byType(HistoryEmptyArt), findsOneWidget);
     expect(find.text('Chưa có phiên sạc hoàn tất'), findsOneWidget);
-    // A vertical drag that starts on the summary card (which listens for
-    // horizontal month swipes) must still scroll the page.
-    final title = find.text('Chưa có phiên sạc hoàn tất');
-    final before = tester.getTopLeft(title).dy;
-    await tester.drag(find.text('Chi phí'), const Offset(0, -240));
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(title).dy, lessThan(before - 100));
+    // Device check 26/11: never charged, so no empty month card or filters.
+    expect(find.text('Chi phí'), findsNothing);
+    expect(find.byKey(const ValueKey('history-filter-kind')), findsNothing);
     // QA 170 R-12: no plug linked here, so the empty history says what is
     // needed and offers the plug, not a charge it cannot start.
     expect(find.text('Bắt đầu phiên sạc đầu tiên'), findsNothing);
@@ -262,7 +258,10 @@ void main() {
     tester,
   ) async {
     await phone(tester, width: 400);
-    final controller = _Controller(const []);
+    // One session this month: with none at all the month card is not shown.
+    final controller = _Controller([
+      _session('today', DateTime(now.year, now.month, now.day)),
+    ]);
     addTearDown(controller.dispose);
     await tester.pumpWidget(
       host(SmartChargeHistoryScreen(controller: controller)),

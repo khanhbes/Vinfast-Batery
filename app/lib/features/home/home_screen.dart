@@ -211,6 +211,15 @@ class HomeScreen extends ConsumerWidget {
                               key: GuideRegistry.keyBatterySummary,
                               child: vehicleAsync.when(
                                 data: (stored) {
+                                  // Device check 26/11: before a vehicle is
+                                  // picked the card flashed "Chưa có dữ liệu
+                                  // xe"; it is still loading, not empty.
+                                  final noVehicles =
+                                      allVehiclesAsync.hasValue &&
+                                      (allVehiclesAsync.value?.isEmpty ?? true);
+                                  if (stored == null && !noVehicles) {
+                                    return const _LuxeSkeleton(height: 330);
+                                  }
                                   // QA 149: while this vehicle charges, the
                                   // charge's live estimate, not the % from
                                   // before it (the phone showed 9% at 28%).

@@ -50,7 +50,7 @@ const _needsFirebase = {
   'Bảo dưỡng',
   'Hồ sơ',
   'Thông báo',
-  'Thiết lập Shelly',
+  'Thiết lập ổ Shelly',
   'AI cá nhân',
 };
 // QA-08 (fixed): Cài đặt, Giao diện, Thành tựu at x2 and the trip map label.
@@ -165,12 +165,12 @@ final List<_Screen> _screens = [
     build: () => const AiModelsScreen(),
   ),
   (
-    name: 'Kết nối Shelly',
+    name: 'Kết nối ổ Shelly',
     tier: PlanTier.free,
     build: () => const ShellyConnectScreen(),
   ),
   (
-    name: 'Thiết lập Shelly',
+    name: 'Thiết lập ổ Shelly',
     tier: PlanTier.free,
     build: () => const SmartChargerSetupHubScreen(),
   ),

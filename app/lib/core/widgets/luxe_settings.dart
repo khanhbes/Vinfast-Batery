@@ -416,26 +416,34 @@ class LuxePageHeader extends StatelessWidget {
         Row(
           children: [
             if (canPop)
-              Tooltip(
-                message: 'Quay lại',
-                child: Material(
-                  type: MaterialType.transparency,
-                  shape: const CircleBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => Navigator.of(context).maybePop(),
-                    child: Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: LuxeColors.glass,
-                        border: Border.all(color: LuxeColors.hairline),
-                      ),
-                      child: const Icon(
-                        Icons.arrow_back_rounded,
-                        size: 20,
-                        color: LuxeColors.text,
+              // Device check 26/11: the button had no label of its own and
+              // TalkBack merged it into the title below.
+              Semantics(
+                button: true,
+                label: 'Quay lại',
+                container: true,
+                child: Tooltip(
+                  message: 'Quay lại',
+                  excludeFromSemantics: true,
+                  child: Material(
+                    type: MaterialType.transparency,
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => Navigator.of(context).maybePop(),
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: LuxeColors.glass,
+                          border: Border.all(color: LuxeColors.hairline),
+                        ),
+                        child: const Icon(
+                          Icons.arrow_back_rounded,
+                          size: 20,
+                          color: LuxeColors.text,
+                        ),
                       ),
                     ),
                   ),

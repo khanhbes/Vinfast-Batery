@@ -46,6 +46,17 @@ class VehicleLearningStatus {
     };
   }
 
+  /// While the first charges are still being collected, how many of how
+  /// many: the ring shows these, so the card has one count, not "0/5" in
+  /// the tag and "0 trên 2" in the ring (device check 26/11).
+  ({int done, int need})? get chargeLearningCount {
+    final raw = charge.raw['learning'];
+    if (raw is! Map || raw['state'] != 'learning') return null;
+    final charges = _int(raw['charges']);
+    final needCharges = _int(raw['needCharges'], fallback: 5);
+    return charges < needCharges ? (done: charges, need: needCharges) : null;
+  }
+
   /// The model the trip planner should use (trained, ODO or catalog prior).
   TripModelParams? get tripParams {
     final raw = trip.raw['model'];

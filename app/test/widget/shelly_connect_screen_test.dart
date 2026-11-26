@@ -140,11 +140,11 @@ void main() {
 
       // QA 170 R-12: the buy-and-plug line sits above the tabs now.
       await tester.scrollUntilVisible(
-        find.text('Tìm và kết nối Shelly'),
+        find.text('Tìm và kết nối ổ Shelly'),
         100,
         scrollable: mainScrollable,
       );
-      expect(find.text('Tìm và kết nối Shelly'), findsOneWidget);
+      expect(find.text('Tìm và kết nối ổ Shelly'), findsOneWidget);
     },
   );
 }

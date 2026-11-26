@@ -48,7 +48,7 @@ void main() {
       status: status(true),
     );
     expect(snapshot.state, ShellyConnectionFlowState.connected);
-    expect(snapshot.connectionLabel, 'Đã kết nối Shelly');
+    expect(snapshot.connectionLabel, 'Đã kết nối ổ Shelly');
   });
   test('uncertain operation retains linking but never advertises control', () {
     const snapshot = ShellyConnectionSnapshot(

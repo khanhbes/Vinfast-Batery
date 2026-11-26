@@ -514,7 +514,8 @@ class _ProfileCard extends StatelessWidget {
                   child: Builder(
                     builder: (context) {
                       final large =
-                          MediaQuery.textScalerOf(context).scale(100) >= 130;
+                          MediaQuery.textScalerOf(context).scale(14) >=
+                          14 * 1.3;
                       final name = Text(
                         vehicle.hasVehicle
                             ? vehicle.displayName

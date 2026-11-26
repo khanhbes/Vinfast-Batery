@@ -620,7 +620,7 @@ class _InteractiveAssistantSheetState
           id: 'msg-welcome',
           role: ChatRole.model,
           content:
-              'Chào bạn, mình hỗ trợ về xe, pin, sạc và Shelly. Bạn muốn xem gì?',
+              'Chào bạn, mình hỗ trợ về xe, pin, sạc và ổ Shelly. Bạn muốn xem gì?',
           timestamp: DateTime.now(),
         ),
       );
@@ -829,14 +829,14 @@ class _InteractiveAssistantSheetState
       if (charging) ('Khi nào sạc xong?', Icons.schedule_rounded),
       if (!charging && battery != null && battery < 30)
         ('Sạc lên 80% mất bao lâu?', Icons.bolt_rounded),
-      if (!shelly.isLinked) ('Kết nối Shelly', Icons.power_rounded),
+      if (!shelly.isLinked) ('Kết nối ổ Shelly', Icons.power_rounded),
       ('Mẹo đi xe tiết kiệm pin', Icons.lightbulb_rounded),
     ];
     for (final (text, icon) in const [
       ('Xem pin ở đâu?', Icons.battery_5_bar_rounded),
       ('Làm sao dừng sạc?', Icons.power_settings_new_rounded),
       ('Vì sao nút sạc bị khóa?', Icons.lock_rounded),
-      ('Kết nối Shelly', Icons.power_rounded),
+      ('Kết nối ổ Shelly', Icons.power_rounded),
     ]) {
       if (list.length >= 4) break;
       if (list.every((item) => item.$1 != text)) list.add((text, icon));
@@ -1247,7 +1247,8 @@ class _InteractiveAssistantSheetState
     final last = index == _messages.length - 1;
     final bubble = ChatMessageBubble(
       message: message,
-      showMeta: showMeta,
+      // Device check 26/11: the fixed greeting had like/dislike buttons.
+      showMeta: showMeta && message.id != 'msg-welcome',
       imageBytes: _photos[message.id],
       liveStatus: index == _liveIndex ? _liveStatus : null,
       onFeedback: (rating) => _onFeedback(index, rating),
@@ -1973,7 +1974,7 @@ class _BotIntro extends StatelessWidget {
     (
       Icons.forum_rounded,
       'Hỏi bằng lời thường',
-      'Pin, sạc, quãng đường, ổ Shelly, bảo dưỡng…',
+      'Pin, sạc, quãng đường, ổ Shelly, bảo dưỡng.',
     ),
     (
       Icons.touch_app_rounded,

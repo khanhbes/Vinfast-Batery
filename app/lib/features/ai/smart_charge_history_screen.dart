@@ -378,6 +378,14 @@ class _HistoryScreenState extends State<SmartChargeHistoryScreen> {
       to: _rangeEnd,
     );
     final active = _activeSession;
+    // Device check 26/11 (R-12): with no session at all, the empty month
+    // card and the filter chips only repeated "nothing here".
+    final neverCharged =
+        _hasSuccessfulLoad &&
+        _items.isEmpty &&
+        !_isFiltered &&
+        _hiddenByPlan == 0 &&
+        active == null;
     return Theme(
       data: LuxeTheme.of(context),
       child: Scaffold(
@@ -456,23 +464,25 @@ class _HistoryScreenState extends State<SmartChargeHistoryScreen> {
                             ),
                           ),
                         ),
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                        sliver: SliverToBoxAdapter(
-                          child: LuxeReveal(
-                            index: 2,
-                            key: GuideRegistry.keyHistorySummary,
-                            child: _summaryCard(summary),
+                      if (!neverCharged) ...[
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                          sliver: SliverToBoxAdapter(
+                            child: LuxeReveal(
+                              index: 2,
+                              key: GuideRegistry.keyHistorySummary,
+                              child: _summaryCard(summary),
+                            ),
                           ),
                         ),
-                      ),
-                      SliverToBoxAdapter(
-                        child: LuxeReveal(
-                          index: 3,
-                          key: GuideRegistry.keyHistoryFilters,
-                          child: _filters(),
+                        SliverToBoxAdapter(
+                          child: LuxeReveal(
+                            index: 3,
+                            key: GuideRegistry.keyHistoryFilters,
+                            child: _filters(),
+                          ),
                         ),
-                      ),
+                      ],
                       if (_hiddenByPlan > 0)
                         SliverPadding(
                           padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),

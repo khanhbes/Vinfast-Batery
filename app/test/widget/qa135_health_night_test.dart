@@ -128,7 +128,10 @@ void main() {
         (ref) async => BatteryHealth.fromMap({'nominalCapacityWh': 2340}),
       ),
     ]);
-    expect(find.byKey(const ValueKey('health-need-data')), findsOneWidget);
+    // Device check 26/11: no plug linked here, so the plug line alone, not
+    // a "sạc qua ổ Shelly" notice on top of it; never a guessed number.
+    expect(find.byKey(const ValueKey('shelly-needed')), findsOneWidget);
+    expect(find.byKey(const ValueKey('health-need-data')), findsNothing);
     expect(find.byKey(const ValueKey('health-soh')), findsNothing);
   });
 

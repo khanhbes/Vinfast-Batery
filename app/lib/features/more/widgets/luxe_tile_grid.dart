@@ -150,7 +150,11 @@ class _TileCard extends StatelessWidget {
     return LuxePressable(
       radius: 22,
       // QA 141: one announcement (TalkBack read the title twice).
-      semanticsLabel: tile.value == null || tile.shelly
+      // Device check 26/11: the Shelly tile's own text (title + live status)
+      // is read, so no label on top ("Ổ Shelly, Ổ Shelly, …").
+      semanticsLabel: tile.shelly
+          ? null
+          : tile.value == null
           ? tile.title
           : '${tile.title}. ${tile.value}',
       onTap: () {
@@ -179,7 +183,7 @@ class _TileCard extends StatelessWidget {
                       return body(
                         // Same label as Sạc pin / BatteryBot (Task 108).
                         [
-                          s?.connectionLabel ?? 'Chưa kết nối Shelly',
+                          s?.connectionLabel ?? 'Chưa kết nối ổ Shelly',
                           // QA 141: relay state only; volts and amps are for Sạc pin.
                           ?s?.metricsLine?.split(' · ').first,
                         ].join('\n'),

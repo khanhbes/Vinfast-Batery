@@ -381,7 +381,7 @@ class ChatApiService {
             soc >= 0 &&
             soc <= 100
         ? 'Theo dữ liệu bạn đang xem, pin $model là $soc%. Chưa có kết nối để cập nhật dữ liệu mới.'
-        : 'Mình đang ngoại tuyến. Bạn có thể xem pin, lịch sử hoặc kết nối Shelly trong app. Điều khiển cần kết nối máy chủ.';
+        : 'Mình đang ngoại tuyến. Bạn có thể xem pin, lịch sử hoặc kết nối ổ Shelly trong app. Điều khiển cần kết nối máy chủ.';
     scheduleMicrotask(() async {
       LocalChatReply? local;
       try {

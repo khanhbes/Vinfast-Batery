@@ -466,7 +466,7 @@ class HistoryKpi extends StatelessWidget {
   // instead of a FittedBox shrinking it back to the default size.
   @override
   Widget build(BuildContext context) {
-    final large = MediaQuery.textScalerOf(context).scale(100) >= 130;
+    final large = MediaQuery.textScalerOf(context).scale(14) >= 14 * 1.3;
     final figure = Text(
       value,
       maxLines: large ? 2 : 1,

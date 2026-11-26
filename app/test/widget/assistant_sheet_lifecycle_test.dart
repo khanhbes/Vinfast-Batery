@@ -214,7 +214,7 @@ void main() {
     await open(tester, _FakeChat());
     expect(
       find.text(
-        'Chào bạn, mình hỗ trợ về xe, pin, sạc và Shelly. Bạn muốn xem gì?',
+        'Chào bạn, mình hỗ trợ về xe, pin, sạc và ổ Shelly. Bạn muốn xem gì?',
       ),
       findsOneWidget,
     );

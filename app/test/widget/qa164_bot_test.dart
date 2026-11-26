@@ -143,7 +143,7 @@ void main() {
       // The greeting once (no second copy as a message under it).
       expect(
         find.text(
-          'Chào bạn, mình hỗ trợ về xe, pin, sạc và Shelly. Bạn muốn xem gì?',
+          'Chào bạn, mình hỗ trợ về xe, pin, sạc và ổ Shelly. Bạn muốn xem gì?',
         ),
         findsOneWidget,
       );
