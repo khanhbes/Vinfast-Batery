@@ -65,20 +65,27 @@ def create_billing_blueprint(*, entitlements, promos, auth_resolver, require_adm
         if audit:
             audit(action, "billing", entity_id, actor(), getattr(request, "_email", "") or "", details)
 
+    def reconcile(uid):
+        try:
+            return bool(payments.reconcile_user(uid))
+        except Exception:
+            return False  # a MoMo hiccup must not hide the plan
+
     def me_payload(uid):
-        if payments is not None:
-            try:
-                payments.reconcile_user(uid)
-            except Exception:
-                pass  # a MoMo hiccup must not hide the plan
-            mark("reconcile")
-        # QA 170 R-04: the pending code is read while the plan is (two
-        # independent round trips to Firestore nam5, one after the other
-        # before).
-        with ThreadPoolExecutor(max_workers=1) as pool:
+        # QA 170 R-04: the pending code and the plan are read while the
+        # orders are checked (independent round trips to Firestore nam5, one
+        # after the other before: reconcile 0.2-1.1 s ahead of the rest in
+        # the log of 26/11). The plan is read again only when an order was
+        # pending, since settling it may have changed the plan.
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            settling = pool.submit(reconcile, uid) if payments is not None else None
             pending = pool.submit(promos.pending, uid)
             summary = entitlements.summary(uid)
             mark("summary")
+            if settling is not None and settling.result():
+                summary = entitlements.summary(uid)
+                pending = pool.submit(promos.pending, uid)
+            mark("reconcile")
             summary["pendingPromo"] = pending.result()
         mark("pendingPromo")
         summary["payments"] = payments.channels() if payments is not None else {"momo": False}

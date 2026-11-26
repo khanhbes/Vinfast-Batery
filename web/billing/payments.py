@@ -374,11 +374,15 @@ class PaymentService:
             out.append(self.public(row))
         return out
 
-    def reconcile_user(self, uid: str) -> None:
-        """Opening the plan settles any order whose IPN was lost."""
+    def reconcile_user(self, uid: str) -> bool:
+        """Opening the plan settles any order whose IPN was lost. True when
+        there was a pending order (the plan may have changed)."""
+        found = False
         for row in self._user_orders(uid, limit=5):
             if row.get("status") == "pending":
+                found = True
                 self._reconcile(self._get(row["orderId"]) or row)
+        return found
 
     # -- admin ------------------------------------------------------------
     def admin_orders(self, status: str | None = None, limit: int = 200) -> dict:

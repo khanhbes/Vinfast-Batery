@@ -22,6 +22,7 @@ import math
 import re
 import sys
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from . import charge_ai, charge_model
@@ -422,20 +423,34 @@ class VehicleLearningMixin:
 
     # -- status & training ---------------------------------------------------
     def learning_status(self, uid: str, vehicle_id: str, *, vehicle: dict | None = None) -> dict:
-        vehicle = vehicle if vehicle is not None else self._owned_vehicle(uid, vehicle_id)
-        profile = self.repository.get_personal_profile(uid, vehicle_id)
+        # QA 170 R-04: the reads ran one after another, each a round trip
+        # from East Asia to Firestore nam5 (p50 4.4 s, p90 8.9 s in the
+        # production log of 26-27/11). The independent ones run together;
+        # nothing is returned before the vehicle is checked as the owner's.
+        entitlements = getattr(self, "entitlements", None)
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            owned = pool.submit(self._owned_vehicle, uid, vehicle_id) if vehicle is None else None
+            profile_job = pool.submit(self.repository.get_personal_profile, uid, vehicle_id)
+            sessions_job = pool.submit(_vehicle_sessions, self.repository, uid, vehicle_id)
+            rides_job = pool.submit(self.repository.trip_samples, uid, vehicle_id)
+            train_job = (pool.submit(entitlements.allows, uid, "learning_train")
+                         if entitlements is not None else None)
+            if owned is not None:
+                vehicle = owned.result()
+            profile = profile_job.result()
+            sessions = sessions_job.result()
+            rides = rides_job.result()
+            train_allowed = train_job.result() if train_job is not None else True
         learned = charge_model.LearnedProfile.from_dict(profile.learned if profile else None)
         charge = charge_model.training_status(learned)
         consent = profile.consent_enabled if profile else True
         charge["learning"]["state"] = _learning_state(charge["learning"], learned, consent)
-        charge["model"] = charge_ai.status(learned, _vehicle_sessions(self.repository, uid, vehicle_id),
-                                            now=self.clock())
+        charge["model"] = charge_ai.status(learned, sessions, now=self.clock())
         charge.update({"whPerPct": learned.wh_per_pct, "powerW": learned.power_w,
                        "report": (profile.training_reports or {}).get("charge") if profile else None,
                        # What the model learned from and what waits (Task 127).
                        "samples": [_charge_row(item) for item in learned.samples],
                        "pendingSamples": [_charge_row(item) for item in learned.pending]})
-        rides = self.repository.trip_samples(uid, vehicle_id)
         trained_ids = set(profile.trip_trained_ids) if profile else set()
         trip = trip_model.trip_training_status(rides, trained_ids)
         params = self.current_trip_params(uid, vehicle_id, vehicle, profile)
@@ -443,13 +458,12 @@ class VehicleLearningMixin:
                      "kmPerPct": round(params.km_per_pct, 3) if params else None,
                      "report": (profile.training_reports or {}).get("trip") if profile else None,
                      "sources": _count_sources(rides)})
-        entitlements = getattr(self, "entitlements", None)
         return {"vehicleId": vehicle_id,
                 "consentEnabled": profile.consent_enabled if profile else True,
                 "autoTrain": profile.auto_train if profile else True,
                 # QA 138 (QA-07): the app nudges "train now" only when the
                 # plan can train; the data stays collected either way.
-                "trainAllowed": entitlements is None or entitlements.allows(uid, "learning_train"),
+                "trainAllowed": train_allowed,
                 "charge": charge, "trip": trip}
 
     def battery_health(self, uid: str, vehicle_id: str) -> dict:
@@ -457,10 +471,18 @@ class VehicleLearningMixin:
         guided test (charge from ≤ 30 % until the battery is full). QA 140:
         every plan sees the estimate; the per-charge trend and the guided
         test stay Pro/Ultra (``full``), as the owner chose."""
-        vehicle = self._owned_vehicle(uid, vehicle_id)
+        # QA 170 R-04: the four reads run together (p50 2.6 s one after another).
         entitlements = getattr(self, "entitlements", None)
-        full = entitlements is None or entitlements.allows(uid, "battery_health")
-        profile = self.repository.get_personal_profile(uid, vehicle_id)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            owned = pool.submit(self._owned_vehicle, uid, vehicle_id)
+            full_job = (pool.submit(entitlements.allows, uid, "battery_health")
+                        if entitlements is not None else None)
+            profile_job = pool.submit(self.repository.get_personal_profile, uid, vehicle_id)
+            cutoff_job = pool.submit(self._cutoff_pct, uid, vehicle_id)
+            vehicle = owned.result()
+            full = full_job.result() if full_job is not None else True
+            profile = profile_job.result()
+            cutoff_pct = cutoff_job.result()
         learned = charge_model.LearnedProfile.from_dict(profile.learned if profile else None)
         nominal = _float(vehicle.get("nominalCapacityWh"), 1, 1e6)
         # QA 166: measured inputs when there are some. The gauge % at which the
@@ -473,7 +495,7 @@ class VehicleLearningMixin:
         result = charge_model.battery_health(
             [*learned.samples, *learned.pending], nominal,
             history=learned.ledger, now=self.clock(), log=learned.health_log,
-            cutoff_pct=self._cutoff_pct(uid, vehicle_id),
+            cutoff_pct=cutoff_pct,
             factor=calibration if isinstance(calibration, dict) else None,
             nominal_source="label" if vehicle.get("nominalCapacitySource") == "label" else None,
             charger_rated_w=self._charger_rated_w(vehicle),

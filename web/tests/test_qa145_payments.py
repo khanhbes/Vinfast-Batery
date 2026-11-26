@@ -325,6 +325,18 @@ def test_http_checkout_ipn_and_status(client, services):
     assert admin["monthRevenue"] == 49000 and admin["items"][0]["transId"] == 4088878653
 
 
+def test_me_shows_the_plan_an_order_settled_while_it_was_read(client, services, http, clock):
+    """QA 170 R-04: /me reads the plan while the orders are checked; a pending
+    order MoMo has since paid must still show its plan on that same call."""
+    entitlements, _promos, payments = services
+    order = payments.checkout("u1", "pro", "month")
+    clock.advance(seconds=30)
+    http.query_result = {"resultCode": 0}
+    me = client.get("/api/billing/me").get_json()["data"]
+    assert me["tier"] == "pro"
+    assert payments.status("u1", order["orderId"])["status"] == "paid"
+    assert entitlements.state("u1", fresh=True)["tier"] == "pro"
+
 def test_return_page_sends_the_user_back_to_the_app(client):
     response = client.get("/thanh-toan/ket-qua?orderId=PNV1&resultCode=0")
     assert response.status_code == 200 and "package=com.bes.vinbatery" in response.get_data(as_text=True)
