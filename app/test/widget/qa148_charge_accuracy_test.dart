@@ -118,7 +118,7 @@ void main() {
           ),
           scale,
         );
-        final scan = find.byKey(const ValueKey('start-soc-scan'));
+        final scan = find.byKey(const ValueKey('reading-camera'));
         await tester.ensureVisible(scan);
         await tester.tap(scan);
         await tester.pumpAndSettle();
@@ -145,7 +145,9 @@ void main() {
         1,
       );
       expect(find.text('Chỉnh mức pin hiện tại'), findsOneWidget);
-      expect(find.byKey(const ValueKey('start-soc-scan')), findsNothing);
+      // QA 170 R-31: the one sheet always offers the scan.
+      expect(find.byKey(const ValueKey('start-soc-saved-note')), findsNothing);
+      expect(find.byKey(const ValueKey('reading-camera')), findsOneWidget);
     });
   });
 

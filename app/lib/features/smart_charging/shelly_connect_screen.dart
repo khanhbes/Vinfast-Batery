@@ -31,6 +31,21 @@ const _linked = LuxeColors.emerald;
 /// raw tokens, device IDs, RPC URLs), provides a guided single-tap connect,
 /// animated radar scan, safety test confirmation, and troubleshooting checklist.
 
+/// QA 170: "Đọc lần cuối lúc 14:05" (with the day when not today), so a
+/// number that stopped moving says how old it is.
+String lastReadText(DateTime at, DateTime now) {
+  String two(int v) => v.toString().padLeft(2, '0');
+  final time = '${two(at.hour)}:${two(at.minute)}';
+  if (now.difference(at) < const Duration(minutes: 1)) {
+    return 'Vừa đọc lúc $time';
+  }
+  final sameDay =
+      at.year == now.year && at.month == now.month && at.day == now.day;
+  return sameDay
+      ? 'Đọc lần cuối lúc $time'
+      : 'Đọc lần cuối lúc $time ${two(at.day)}/${two(at.month)}';
+}
+
 class ShellyConnectScreen extends ConsumerStatefulWidget {
   const ShellyConnectScreen({super.key});
 
@@ -1125,6 +1140,9 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
 
   List<Widget> _buildConnectedView(AppUiColors ui) {
     final status = _snapshot.status;
+    // QA 170: which vehicle the plug charges and how fresh its numbers are.
+    final vehicle = ref.watch(vehicleContextProvider);
+    final readAt = status?.readAt;
     return [
       Container(
         padding: const EdgeInsets.all(18),
@@ -1190,6 +1208,14 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
                 fontWeight: FontWeight.w700,
               ),
             ),
+            if (vehicle.hasVehicle) ...[
+              const SizedBox(height: 2),
+              Text(
+                'Gắn với xe ${vehicle.displayName}',
+                key: const ValueKey('shelly-linked-vehicle'),
+                style: LuxeText.body,
+              ),
+            ],
             const SizedBox(height: 4),
             Text(
               _snapshot.serverBinding != null
@@ -1224,6 +1250,15 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
                   ),
                 ],
               ),
+              if (readAt != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  lastReadText(readAt.toLocal(), DateTime.now()),
+                  key: const ValueKey('shelly-last-read'),
+                  textAlign: TextAlign.center,
+                  style: LuxeText.caption,
+                ),
+              ],
             ],
           ],
         ),

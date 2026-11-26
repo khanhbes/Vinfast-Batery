@@ -36,9 +36,7 @@ void main() {
     final p = proposeVisit(1240, [task(2000)]);
     expect(p.milestones, [1000, VinFastSchedule.intervalKm]);
     expect(p.open, isNull, reason: 'an item milestone is not a visit');
-    final open = proposeVisit(1240, [
-      task(5000, type: ServiceType.inspection),
-    ]);
+    final open = proposeVisit(1240, [task(5000, type: ServiceType.inspection)]);
     expect(open.open!.targetOdo, 5000);
   });
 

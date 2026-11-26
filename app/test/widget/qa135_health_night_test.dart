@@ -195,13 +195,9 @@ void main() {
     tester,
   ) async {
     final api = _FakeNight();
-    await _pump(
-      tester,
-      const NightChargingScreen(vehicleId: 'v1'),
-      1,
-      [nightChargingApiProvider.overrideWithValue(api)],
-      height: 2400,
-    );
+    await _pump(tester, const NightChargingScreen(vehicleId: 'v1'), 1, [
+      nightChargingApiProvider.overrideWithValue(api),
+    ], height: 2400);
     expect(tester.takeException(), isNull);
     expect(find.text('—'), findsOneWidget);
     expect(find.text('40%'), findsNothing);

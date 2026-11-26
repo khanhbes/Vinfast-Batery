@@ -17,7 +17,6 @@ abstract final class ScreenTour {
   static const utilities = 'tour_utilities_v1';
   static const settings = 'tour_settings_v1';
   static const premium = 'tour_premium_v1';
-  static const bot = 'tour_bot_v1';
   static const scan = 'tour_scan_v1';
 
   /// The Overview tour, replayed once per install (QA 135: reinstall).

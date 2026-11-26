@@ -142,7 +142,9 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
       child: LuxeGlass(
         raised: true,
         signature: true,
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+        // QA 170 (owner's choice): about 420 dp instead of 478, the same
+        // layout with a smaller photo and tighter gaps.
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -162,7 +164,7 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
                         overflow: TextOverflow.ellipsis,
                         style: LuxeText.eyebrow,
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 2),
                       Text(
                         name,
                         maxLines: 2,
@@ -175,6 +177,37 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
                           letterSpacing: -0.3,
                         ),
                       ),
+                      // QA 170 R-23: the plate sits under the name; beside
+                      // it, "VinFast Feliz S" lost its "S" to a second line.
+                      if (hasPlate)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Container(
+                            key: const ValueKey('hero-plate'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: LuxeColors.hairlineStrong,
+                              ),
+                              color: LuxeColors.glass,
+                            ),
+                            child: Text(
+                              plate,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: LuxeColors.platinum,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.8,
+                              ),
+                            ),
+                          ),
+                        ),
                       // QA 169: a missing plate is a quiet invitation.
                       if (!hasPlate && widget.onOpenVehicle != null)
                         TextButton.icon(
@@ -191,36 +224,9 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
                     ],
                   ),
                 ),
-                const SizedBox(width: 10),
-                if (hasPlate)
-                  Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: LuxeColors.hairlineStrong),
-                          color: LuxeColors.glass,
-                        ),
-                        child: Text(
-                          plate,
-                          style: const TextStyle(
-                            color: LuxeColors.platinum,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.8,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             // A lit studio box (QA 133): a graphite cyclorama with a top
             // spotlight, a floor and a contact shadow, so black wheels and
             // dark paint keep their silhouette instead of sinking into the
@@ -229,7 +235,8 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
               borderRadius: BorderRadius.circular(22),
               child: SizedBox(
                 // QA 169: the photo yields room to what the owner acts on.
-                height: 150,
+                // QA 170: 120 (was 150).
+                height: 120,
                 child: AnimatedBuilder(
                   animation: Listenable.merge([_float, _enter]),
                   builder: (context, _) {
@@ -251,8 +258,8 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
                         Positioned(
                           left: 6,
                           right: 6,
-                          bottom: 16,
-                          top: 10,
+                          bottom: 14,
+                          top: 8,
                           child: Opacity(
                             opacity: e,
                             child: Transform.translate(
@@ -276,41 +283,45 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
                 ),
               ),
             ),
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.baseline,
-                          textBaseline: TextBaseline.alphabetic,
-                          children: [
-                            TweenAnimationBuilder<double>(
-                              tween: Tween(end: (percent ?? 0).toDouble()),
-                              duration: MediaQuery.disableAnimationsOf(context)
-                                  ? Duration.zero
-                                  : const Duration(milliseconds: 1200),
-                              curve: LuxeMotion.enter,
-                              builder: (context, val, _) => LuxeMetalText(
-                                percent == null ? '—' : '${val.round()}',
-                                style: const TextStyle(
-                                  fontSize: 52,
-                                  height: 1.0,
-                                  fontWeight: FontWeight.w200,
-                                  letterSpacing: -1.5,
-                                  fontFeatures: [
-                                    ui.FontFeature.tabularFigures(),
-                                  ],
-                                ),
+            const SizedBox(height: 10),
+            // QA 170 R-08: the range no longer shrinks back (a FittedBox
+            // undid the owner's text size); at large text it moves under
+            // the %, which keeps its own fit.
+            Builder(
+              builder: (context) {
+                final stacked =
+                    MediaQuery.textScalerOf(context).scale(100) >= 130;
+                final percentBlock = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          TweenAnimationBuilder<double>(
+                            tween: Tween(end: (percent ?? 0).toDouble()),
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 1200),
+                            curve: LuxeMotion.enter,
+                            builder: (context, val, _) => LuxeMetalText(
+                              percent == null ? '—' : '${val.round()}',
+                              style: const TextStyle(
+                                fontSize: 52,
+                                height: 1.0,
+                                fontWeight: FontWeight.w200,
+                                letterSpacing: -1.5,
+                                fontFeatures: [ui.FontFeature.tabularFigures()],
                               ),
                             ),
+                          ),
+                          // QA 170 R-23: "—" alone; the thin dash sat
+                          // high above a low "%" and read as misaligned.
+                          if (percent != null)
                             Text(
                               '%',
                               style: TextStyle(
@@ -319,65 +330,84 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
                                 fontWeight: FontWeight.w300,
                               ),
                             ),
-                          ],
-                        ),
+                        ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        widget.charging
-                            ? 'Đang sạc · ước tính'
-                            : widget.sessionActive
-                            ? 'Đang sạc · số trước khi cắm'
-                            : updated == null
-                            ? 'Pin hiện tại'
-                            : 'Pin · cập nhật $updated',
-                        style: LuxeText.caption,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.bottomRight,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        // QA 151: rolls from the old figure to the new one,
-                        // like the % beside it.
-                        TweenAnimationBuilder<double>(
-                          tween: Tween(end: (range ?? 0).toDouble()),
-                          duration: MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 1200),
-                          curve: LuxeMotion.enter,
-                          builder: (context, val, _) => Text(
-                            range == null ? '— km' : '${val.round()} km',
-                            style: const TextStyle(
-                              color: LuxeColors.text,
-                              fontSize: 19,
-                              fontWeight: FontWeight.w300,
-                              fontFeatures: [ui.FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          band == null
-                              ? 'Quãng đường ước tính'
-                              : 'Ước tính · ${band.lowKm.round()}–${band.highKm.round()} km',
-                          style: LuxeText.caption,
-                        ),
-                      ],
                     ),
-                  ),
-                ),
-              ],
+                    const SizedBox(height: 2),
+                    Text(
+                      widget.charging
+                          ? 'Đang sạc · ước tính'
+                          : widget.sessionActive
+                          ? 'Đang sạc · số trước khi cắm'
+                          : updated == null
+                          ? 'Pin hiện tại'
+                          : 'Pin · cập nhật $updated',
+                      style: LuxeText.caption,
+                    ),
+                  ],
+                );
+                final rangeEnd = stacked
+                    ? CrossAxisAlignment.start
+                    : CrossAxisAlignment.end;
+                final rangeAlign = stacked ? TextAlign.start : TextAlign.end;
+                final rangeBlock = Column(
+                  crossAxisAlignment: rangeEnd,
+                  children: [
+                    // QA 151: rolls from the old figure to the new one,
+                    // like the % beside it.
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(end: (range ?? 0).toDouble()),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 1200),
+                      curve: LuxeMotion.enter,
+                      builder: (context, val, _) => Text(
+                        range == null ? '— km' : '${val.round()} km',
+                        key: const ValueKey('hero-range'),
+                        textAlign: rangeAlign,
+                        style: const TextStyle(
+                          color: LuxeColors.text,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w300,
+                          fontFeatures: [ui.FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      band == null
+                          ? 'Quãng đường ước tính'
+                          : 'Ước tính · ${band.lowKm.round()}–${band.highKm.round()} km',
+                      key: const ValueKey('hero-range-band'),
+                      textAlign: rangeAlign,
+                      maxLines: 2,
+                      style: LuxeText.caption,
+                    ),
+                  ],
+                );
+                if (stacked) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      percentBlock,
+                      const SizedBox(height: 10),
+                      rangeBlock,
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(child: percentBlock),
+                    const SizedBox(width: 12),
+                    Expanded(child: rangeBlock),
+                  ],
+                );
+              },
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             _ChargeBar(level: percent == null ? null : percent / 100),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             HeroChargeStatusRow(
               charging: widget.charging || widget.sessionActive,
               onCharge: widget.onCharge,

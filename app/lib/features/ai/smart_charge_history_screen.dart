@@ -1869,15 +1869,23 @@ class _DetailState extends State<SmartChargeSessionDetailScreen> {
       const SizedBox(height: 14),
       LuxeReveal(index: 4, child: _technicalCard()),
       const SizedBox(height: 22),
-      FilledButton.icon(
-        onPressed: terminal ? _confirmSoc : null,
-        icon: const Icon(Icons.battery_saver_rounded, size: 20),
-        label: Text(
-          _session.actualEndSoc == null
-              ? 'Nhập % trên đồng hồ xe'
-              : 'Sửa % đã nhập (${_session.actualEndSoc!.round()}%)',
+      // QA 170: the main button only while the % after the charge is
+      // missing (it teaches the estimate); fixing an entered % is a quiet
+      // second action.
+      if (_session.actualEndSoc == null)
+        FilledButton.icon(
+          key: const ValueKey('session-enter-soc'),
+          onPressed: terminal ? _confirmSoc : null,
+          icon: const Icon(Icons.battery_saver_rounded, size: 20),
+          label: const Text('Nhập % trên đồng hồ xe'),
+        )
+      else
+        OutlinedButton.icon(
+          key: const ValueKey('session-enter-soc'),
+          onPressed: terminal ? _confirmSoc : null,
+          icon: const Icon(Icons.edit_rounded, size: 20),
+          label: Text('Sửa % đã nhập (${_session.actualEndSoc!.round()}%)'),
         ),
-      ),
       const SizedBox(height: 10),
       OutlinedButton.icon(
         onPressed: terminal ? _hideSession : null,
@@ -1976,8 +1984,9 @@ class _DetailState extends State<SmartChargeSessionDetailScreen> {
           minCardWidth: 140,
           children: [
             for (final item in items)
+              // QA 170: no tile looks selected; the first figure keeps
+              // its accent icon only.
               LuxeGlass(
-                selected: item.highlight,
                 radius: 18,
                 padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                 child: Column(

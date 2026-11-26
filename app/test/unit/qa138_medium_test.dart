@@ -23,7 +23,9 @@ void main() {
     test('an older server without the flag keeps the nudge', () {
       expect(VehicleLearningStatus.fromJson(_status())!.trainAllowed, isTrue);
       expect(
-        VehicleLearningStatus.fromJson(_status(trainAllowed: false))!.trainAllowed,
+        VehicleLearningStatus.fromJson(
+          _status(trainAllowed: false),
+        )!.trainAllowed,
         isFalse,
       );
     });
@@ -102,7 +104,11 @@ void main() {
       await expectLater(
         TripRouteService.routes(const LatLng(1, 1), const LatLng(2, 2)),
         throwsA(
-          isA<TripRouteException>().having((e) => e.code, 'code', 'premiumRequired'),
+          isA<TripRouteException>().having(
+            (e) => e.code,
+            'code',
+            'premiumRequired',
+          ),
         ),
       );
     });

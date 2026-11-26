@@ -39,10 +39,17 @@ void main() {
     target = null;
   });
 
-  // Knob centre at [pct] on the 270° dial (radius = 0.39 × 340).
+  // Knob centre at [pct] on the 270° dial (radius = 0.39 × its side). QA
+  // 170: the side follows the screen's height too, so it is measured.
   Offset knob(WidgetTester tester, double pct) {
-    final c = tester.getCenter(find.byType(LuxeSocDial));
-    const r = 0.39 * 340;
+    final ring = find
+        .descendant(
+          of: find.byType(LuxeSocDial),
+          matching: find.byType(RawGestureDetector),
+        )
+        .first;
+    final c = tester.getCenter(ring);
+    final r = 0.39 * tester.getSize(ring).width;
     final a = math.pi * 0.75 + math.pi * 1.5 * pct / 100;
     return c + Offset(r * math.cos(a), r * math.sin(a));
   }

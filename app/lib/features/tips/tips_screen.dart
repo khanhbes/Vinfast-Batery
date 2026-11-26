@@ -83,11 +83,7 @@ class _TipsScreenState extends ConsumerState<TipsScreen> {
     if (mounted) setState(() {});
   }
 
-  bool? _leadAcid(VehicleModel? vehicle) {
-    final chemistry = vehicle?.batteryType?.trim() ?? '';
-    if (chemistry.isEmpty || chemistry.toLowerCase() == 'unknown') return null;
-    return isLeadAcidChemistry(chemistry);
-  }
+  bool? _leadAcid(VehicleModel? vehicle) => TipLibrary.leadAcidOf(vehicle);
 
   Tip? _today(List<Tip> tips, VehicleModel? vehicle) {
     final id = widget.highlightId;
@@ -367,44 +363,26 @@ class _TodayCard extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        // The bubble: what Pinova Bot says.
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          decoration: BoxDecoration(
-            color: LuxeColors.glass,
-            border: Border.all(color: LuxeColors.hairline),
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(6),
-              topRight: Radius.circular(18),
-              bottomLeft: Radius.circular(18),
-              bottomRight: Radius.circular(18),
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Icon(
-                      tipCategoryIcon(tip.category),
-                      size: 18,
-                      color: context.planAccent,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(tip.title, style: LuxeText.item)),
-                ],
+        const SizedBox(height: 14),
+        // QA 170: the tip sits on the card itself; a bordered bubble inside
+        // the card read as a card within a card.
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(
+                tipCategoryIcon(tip.category),
+                size: 18,
+                color: context.planAccent,
               ),
-              const SizedBox(height: 6),
-              Text(tip.body, style: LuxeText.body),
-            ],
-          ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: Text(tip.title, style: LuxeText.item)),
+          ],
         ),
+        const SizedBox(height: 6),
+        Text(tip.body, style: LuxeText.body),
         const SizedBox(height: 4),
         Wrap(
           alignment: WrapAlignment.spaceBetween,

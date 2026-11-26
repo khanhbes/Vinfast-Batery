@@ -144,8 +144,9 @@ class PremiumLocked extends ConsumerWidget {
   /// The answer when the screen already holds it (no provider read).
   final bool? allowed;
 
-  /// Rows: keep the tag's width free at the end so it never covers the
-  /// row's text (QA 137: "ULTRA" sat on "…ngắt sớm khi ổ nóng").
+  /// Rows: the tag never covers the row's text (QA 137: "ULTRA" sat on
+  /// "…ngắt sớm khi ổ nóng"). QA 170 R-23: it sits on the card's top edge
+  /// instead of taking a column at the end, so the row keeps its width.
   final bool reserveTagSpace;
   final AlignmentGeometry tagAlignment;
   final EdgeInsetsGeometry tagPadding;
@@ -179,9 +180,12 @@ class PremiumLocked extends ConsumerWidget {
     if (open) return child;
     final tier = feature.tier;
     final scaler = MediaQuery.textScalerOf(context);
-    // QA 138 (QA-08): at large text the tag sits above the row; reserving
-    // its scaled width at the end left no room for the row itself.
-    final stacked = reserveTagSpace && scaler.scale(1) > 1.3;
+    // QA 138 (QA-08): at large text the tag sits above the row. QA 170
+    // R-23: below that it straddles the card's top edge; its lower half
+    // stays in the card's top padding, above the row's text.
+    final stacked = reserveTagSpace && scaler.scale(1) > 1.15;
+    final edge = reserveTagSpace && !stacked;
+    final edgeTop = scaler.scale(_edgeLift);
     return Stack(
       key: ValueKey('premium-locked-${feature.id}'),
       fit: StackFit.passthrough,
@@ -202,38 +206,48 @@ class PremiumLocked extends ConsumerWidget {
                 child: !reserveTagSpace
                     ? child
                     : Padding(
-                        padding: stacked
-                            ? EdgeInsets.only(top: scaler.scale(30))
-                            : EdgeInsetsDirectional.only(
-                                end: scaler.scale(
-                                  tier == PlanTier.ultra ? 74 : 50,
-                                ),
-                              ),
+                        padding: EdgeInsets.only(
+                          top: stacked ? scaler.scale(30) : edgeTop,
+                        ),
                         child: child,
                       ),
               ),
             ),
           ),
         ),
-        Positioned.fill(
-          child: Align(
-            alignment: stacked ? AlignmentDirectional.topEnd : tagAlignment,
-            child: Padding(
-              padding: stacked
-                  ? const EdgeInsetsDirectional.only(top: 4, end: 10)
-                  : tagPadding,
-              child: PlanTag(
-                key: ValueKey('premium-locked-tag-${feature.id}'),
-                tier: tier,
-                semanticLabel: 'Xem gói ${tier.label} để mở ${feature.label}',
-                onTap: () => PremiumScreen.open(context, highlight: feature),
+        if (edge)
+          // The tag's 48 dp hit box is centred on the pill; the half above
+          // the Stack is clipped (transparent), the pill itself stays whole.
+          PositionedDirectional(
+            top: edgeTop - 24,
+            end: 18,
+            child: _tag(context, tier),
+          )
+        else
+          Positioned.fill(
+            child: Align(
+              alignment: stacked ? AlignmentDirectional.topEnd : tagAlignment,
+              child: Padding(
+                padding: stacked
+                    ? const EdgeInsetsDirectional.only(top: 4, end: 10)
+                    : tagPadding,
+                child: _tag(context, tier),
               ),
             ),
           ),
-        ),
       ],
     );
   }
+
+  /// Half the small tag's height: the pill's centre lands on the edge.
+  static const double _edgeLift = 10;
+
+  Widget _tag(BuildContext context, PlanTier tier) => PlanTag(
+    key: ValueKey('premium-locked-tag-${feature.id}'),
+    tier: tier,
+    semanticLabel: 'Xem gói ${tier.label} để mở ${feature.label}',
+    onTap: () => PremiumScreen.open(context, highlight: feature),
+  );
 }
 
 /// A feature screen behind the plan (QA 136): however it is reached (a tile,

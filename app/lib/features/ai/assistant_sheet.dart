@@ -42,7 +42,6 @@ import 'widgets/chat_history_sheet.dart';
 import 'widgets/chat_message_bubble.dart';
 import 'widgets/quick_reply_chips.dart';
 import '../../core/services/guide_registry.dart';
-import '../../core/services/screen_tour.dart';
 import '../premium/plan_tag.dart';
 import '../premium/premium_gate.dart';
 import '../../core/widgets/luxe_settings.dart';
@@ -323,12 +322,8 @@ class _InteractiveAssistantSheetState
     // Ghi nhận hành vi truy cập assistant sheet và định danh người dùng
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      // QA 135: the first open explains what to ask and the scan button.
-      ScreenTour.maybeShow(
-        context,
-        ScreenTour.bot,
-        GuideRegistry.botTourSteps(),
-      );
+      // QA 170 (owner's choice): no two-step guide over the chat; the intro
+      // card says what to ask and the input works at once.
       try {
         if (Firebase.apps.isNotEmpty) {
           final user = FirebaseAuth.instance.currentUser;
@@ -918,6 +913,8 @@ class _InteractiveAssistantSheetState
     var text = rawText.trim();
     if (text.isEmpty && photo != null) text = 'Bạn xem giúp mình ảnh này.';
     if (text.isEmpty || _isTyping) return;
+    // QA 170: the first message closes the intro card for good.
+    if (!_introSeen) unawaited(_finishIntro());
     final generation = _generation;
     _inputController.clear();
     AssistantSignals.followUps.value = const [];

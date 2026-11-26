@@ -317,7 +317,14 @@ class _LuxeSocDialState extends State<LuxeSocDial>
     final target = _shownTarget.round();
     return LayoutBuilder(
       builder: (context, constraints) {
-        final size = math.min(constraints.maxWidth, 340.0);
+        // QA 170: the ring also yields to the screen's height (about 30%,
+        // never under 240 dp), so the 80/90/100% presets and the predict
+        // button fit on the first screen; it filled it at 340 dp.
+        final byHeight = math.max(
+          240.0,
+          MediaQuery.sizeOf(context).height * 0.30,
+        );
+        final size = math.min(math.min(constraints.maxWidth, 340.0), byHeight);
         return Center(
           child: SizedBox.square(
             dimension: size,

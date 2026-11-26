@@ -79,8 +79,6 @@ class AppearanceScreen extends ConsumerWidget {
           const LuxeSectionLabel('Gói Ultra'),
           PremiumLocked(
             feature: PremiumFeature.ultraLook,
-            tagAlignment: AlignmentDirectional.centerEnd,
-            tagPadding: const EdgeInsetsDirectional.only(end: 10),
             reserveTagSpace: true,
             child: LuxeSettingsGroup(
               children: [
@@ -248,12 +246,28 @@ class _OptionGrid extends StatelessWidget {
       // Two per row, one when the text is large on a narrow phone.
       final scale = MediaQuery.textScalerOf(context).scale(1);
       final perRow = box.maxWidth / scale >= 300 ? 2 : 1;
-      final width = (box.maxWidth - 12 * (perRow - 1)) / perRow;
-      return Wrap(
-        spacing: 12,
-        runSpacing: 12,
+      // QA 170 R-23: the two tiles of a row are equally tall (179 and
+      // 160 dp before), like every two-column grid (QA 141).
+      return Column(
         children: [
-          for (final child in children) SizedBox(width: width, child: child),
+          for (var i = 0; i < children.length; i += perRow) ...[
+            if (i > 0) const SizedBox(height: 12),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var j = i; j < i + perRow; j++) ...[
+                    if (j > i) const SizedBox(width: 12),
+                    Expanded(
+                      child: j < children.length
+                          ? children[j]
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ],
       );
     },

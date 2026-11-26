@@ -75,20 +75,21 @@ class LuxeTileGrid extends StatelessWidget {
         children: [
           for (var i = 0; i < tiles.length; i += 2) ...[
             if (i > 0) const SizedBox(height: 12),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: cell(tiles[i])),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: i + 1 < tiles.length
-                        ? cell(tiles[i + 1])
-                        : const SizedBox.shrink(),
-                  ),
-                ],
+            // QA 170: an odd last tile takes the whole row instead of
+            // sitting alone beside an empty half.
+            if (i + 1 >= tiles.length)
+              cell(tiles[i])
+            else
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: cell(tiles[i])),
+                    const SizedBox(width: 12),
+                    Expanded(child: cell(tiles[i + 1])),
+                  ],
+                ),
               ),
-            ),
           ],
         ],
       );

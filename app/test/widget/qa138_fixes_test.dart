@@ -132,7 +132,7 @@ void main() {
           await _scrollTo(tester, train);
           expect(tester.widget<ButtonStyleButton>(train).onPressed, isNull);
           await _scrollTo(tester, find.text('Cho phép AI học từ dữ liệu xe'));
-          await _scrollTo(tester, find.text('Xóa model & dữ liệu cá nhân'));
+          await _scrollTo(tester, find.text('Xóa dữ liệu AI cá nhân'));
           expect(tester.takeException(), isNull);
         },
       );

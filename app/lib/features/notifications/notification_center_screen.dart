@@ -456,9 +456,17 @@ class _NotificationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final (icon, accent, _) = _styleOf(notification, context.planAccent);
     final unread = notification.isUnread;
+    // QA 170: about 80 dp a card instead of 125 (4 to 5 a screen): the time
+    // beside the title, the text cut at two lines (all of it opens on tap).
+    final large = MediaQuery.textScalerOf(context).scale(100) >= 130;
+    final time = Text(
+      _formatTime(notification.createdAt),
+      key: ValueKey('inbox-time-${notification.id}'),
+      style: LuxeText.label.copyWith(fontSize: 11.5, color: LuxeColors.dim),
+    );
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Dismissible(
         key: Key(notification.id),
         direction: DismissDirection.endToStart,
@@ -495,41 +503,52 @@ class _NotificationCard extends StatelessWidget {
             child: LuxeGlass(
               selected: unread,
               radius: 20,
-              padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+              padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  LuxeMedallion(icon: icon, accent: accent, size: 42),
-                  const SizedBox(width: 14),
+                  LuxeMedallion(icon: icon, accent: accent, size: 36),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          notification.title,
-                          style: TextStyle(
-                            color: LuxeColors.text,
-                            fontSize: 15.5,
-                            height: 1.3,
-                            fontWeight: unread
-                                ? FontWeight.w600
-                                : FontWeight.w500,
-                          ),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                notification.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: LuxeColors.text,
+                                  fontSize: 15.5,
+                                  height: 1.3,
+                                  fontWeight: unread
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            if (!large) ...[
+                              const SizedBox(width: 8),
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: time,
+                              ),
+                            ],
+                          ],
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 2),
                         Text(
                           inboxBody(notification.title, notification.message),
+                          key: ValueKey('inbox-body-${notification.id}'),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: LuxeText.caption.copyWith(fontSize: 13),
-                          softWrap: true,
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          _formatTime(notification.createdAt),
-                          style: LuxeText.label.copyWith(
-                            fontSize: 11.5,
-                            color: LuxeColors.dim,
-                          ),
-                        ),
+                        if (large) ...[const SizedBox(height: 4), time],
                       ],
                     ),
                   ),

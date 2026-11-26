@@ -178,6 +178,13 @@ class _RecentChargingPanelState extends State<RecentChargingPanel> {
                           grow: grow,
                           selected: _selected,
                           accent: context.planAccent,
+                          // QA 170 R-08: the scale labels follow the text
+                          // size, capped so they stay inside the chart.
+                          textScale:
+                              MediaQuery.textScalerOf(
+                                context,
+                              ).scale(10).clamp(10, 16) /
+                              10,
                         ),
                       ),
                     ),
@@ -305,8 +312,10 @@ class _BarsPainter extends CustomPainter {
     required this.grow,
     required this.selected,
     required this.accent,
+    this.textScale = 1,
   });
   final List<double> values;
+  final double textScale;
   final double grow;
   final int? selected;
 
@@ -318,7 +327,7 @@ class _BarsPainter extends CustomPainter {
       final label = TextPainter(
         text: TextSpan(
           text: '${formatKwh(maxV)} kWh',
-          style: const TextStyle(color: LuxeColors.dim, fontSize: 11.5),
+          style: TextStyle(color: LuxeColors.dim, fontSize: 11.5 * textScale),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -334,7 +343,7 @@ class _BarsPainter extends CustomPainter {
       final mid = TextPainter(
         text: TextSpan(
           text: formatKwh(maxV / 2),
-          style: const TextStyle(color: LuxeColors.dim, fontSize: 11.5),
+          style: TextStyle(color: LuxeColors.dim, fontSize: 11.5 * textScale),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -414,6 +423,7 @@ class _BarsPainter extends CustomPainter {
   bool shouldRepaint(_BarsPainter old) =>
       old.grow != grow ||
       old.selected != selected ||
+      old.textScale != textScale ||
       old.values != values ||
       old.accent != accent;
 }

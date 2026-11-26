@@ -135,10 +135,8 @@ class VehicleShowroomData {
 
   /// The owner's colour when the catalogue still publishes it, else the
   /// default colour.
-  ShowroomColor colorOrDefault(String? colorId) => colors.firstWhere(
-    (c) => c.id == colorId,
-    orElse: () => defaultColor,
-  );
+  ShowroomColor colorOrDefault(String? colorId) =>
+      colors.firstWhere((c) => c.id == colorId, orElse: () => defaultColor);
 
   bool get anyCanSpin => colors.any((c) => c.canSpin);
 

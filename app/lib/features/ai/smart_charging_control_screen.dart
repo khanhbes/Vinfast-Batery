@@ -742,11 +742,11 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
       note = null;
     } else if (timedFromForecast) {
       label =
-          'SẠC HẸN GIỜ ${formatChargeDuration(forecastDuration!).toUpperCase()}';
+          'SẠC THEO GIỜ ${formatChargeDuration(forecastDuration!).toUpperCase()}';
       final dev = DevViewScope.on(context);
       note = targetLocked
           ? dev
-                ? 'Sạc đến % tự ngắt thuộc gói Pro. Gói Free sạc hẹn giờ đúng '
+                ? 'Sạc đến % tự ngắt thuộc gói Pro. Gói Free sạc theo giờ đúng '
                       'thời gian dự đoán, Shelly tự ngắt.'
                 : 'Sạc đến % tự ngắt thuộc gói Pro.'
           : !dev || powerSource == null || powerW == null
@@ -790,30 +790,12 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
                   child: Text('NHẬP MỨC PIN', style: LuxeText.eyebrow),
                 ),
                 const SizedBox(height: 4),
+                // QA 170: which knob is which, drawn like the knobs (the
+                // two on one ring needed the guide to be understood).
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 6),
-                  child: Text(
-                    'Kéo núm tối theo số pin trên xe, núm sáng tới mức muốn sạc.',
-                    style: LuxeText.caption,
-                  ),
+                  child: _DialLegend(key: ValueKey('dial-legend')),
                 ),
-                if (_startNeedsConfirm) ...[
-                  const SizedBox(height: 6),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Text(
-                      StartSocFreshness.staleNote(
-                        widget.startSocSavedAt,
-                        widget.startSocSource,
-                        DateTime.now(),
-                      ),
-                      key: const ValueKey('start-soc-stale'),
-                      style: LuxeText.caption.copyWith(
-                        color: LuxeColors.champagne,
-                      ),
-                    ),
-                  ),
-                ],
                 const SizedBox(height: 6),
                 // QA 131: the owner's Charge layout (Cài đặt → Giao diện).
                 if (ref.watch(effectiveAppearanceProvider).charge ==
@@ -853,6 +835,26 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
                           _editStartSoc(controller, draft.currentSoc),
                     ),
                   ),
+                // QA 170 R-08: the stale-% note sits under the dial it is
+                // about; above it, at large text it pushed the dial off the
+                // first screen.
+                if (_startNeedsConfirm) ...[
+                  const SizedBox(height: 6),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Text(
+                      StartSocFreshness.staleNote(
+                        widget.startSocSavedAt,
+                        widget.startSocSource,
+                        DateTime.now(),
+                      ),
+                      key: const ValueKey('start-soc-stale'),
+                      style: LuxeText.caption.copyWith(
+                        color: LuxeColors.champagne,
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 6),
                 _TargetPresets(
                   target: currentTarget,
@@ -1226,7 +1228,7 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
                 ? 'Đạt $targetSoc% theo kế hoạch · khoảng'
                 : 'Đạt $targetSoc% sau · khoảng')
           : 'Shelly tự ngắt sau · lúc',
-      socCaption: targetMode ? null : 'ước tính · sạc hẹn giờ',
+      socCaption: targetMode ? null : 'ước tính · sạc theo giờ',
       endsOnTimer: !targetMode,
       sessionEnergyWh: session?.energyUsedWh ?? 0,
       powerW: status?.powerW ?? 0,
@@ -1889,6 +1891,44 @@ class _PulseDotPainter extends CustomPainter {
 }
 
 /// Quick targets: 80% (recommended), 90%, 100%.
+/// "Kéo núm: ● pin trên xe ● mức muốn sạc", the swatches in the knobs'
+/// colours (graphite for the battery, the plan's accent for the target).
+class _DialLegend extends StatelessWidget {
+  const _DialLegend({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    // The text may wrap (320 dp at ×2 ran 83 dp past the edge).
+    Widget item(Color fill, Color edge, String text) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: fill,
+            border: Border.all(color: edge),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Flexible(child: Text(text, style: LuxeText.caption)),
+      ],
+    );
+    final accent = context.planAccent;
+    return Wrap(
+      spacing: 14,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        const Text('Kéo núm:', style: LuxeText.caption),
+        item(LuxeColors.platinumLow, LuxeColors.platinumMid, 'pin trên xe'),
+        item(accent, accent, 'mức muốn sạc'),
+      ],
+    );
+  }
+}
+
 class _TargetPresets extends StatelessWidget {
   const _TargetPresets({
     required this.target,

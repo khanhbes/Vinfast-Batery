@@ -119,7 +119,6 @@ void main() {
       GuideRegistry.historyTourSteps(),
       GuideRegistry.settingsTourSteps(),
       GuideRegistry.premiumTourSteps(),
-      GuideRegistry.botTourSteps(),
       GuideRegistry.scanTourSteps(),
     ]) {
       expect(steps, isNotEmpty);

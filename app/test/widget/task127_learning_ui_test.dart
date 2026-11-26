@@ -269,7 +269,10 @@ void main() {
       await _settle(tester);
       final row = find.byKey(const ValueKey('auto-train-row'));
       await _scrollTo(tester, row);
-      final toggle = find.descendant(of: row, matching: find.byType(LuxeSwitch));
+      final toggle = find.descendant(
+        of: row,
+        matching: find.byType(LuxeSwitch),
+      );
       expect(tester.widget<LuxeSwitch>(toggle).value, isTrue);
       await tester.ensureVisible(toggle);
       await tester.pump();

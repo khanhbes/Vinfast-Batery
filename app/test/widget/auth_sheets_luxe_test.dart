@@ -72,7 +72,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('Edit battery sheet steps, presets and saves at x$scale', (
+    // QA 170 R-31: the same sheet as "% pin và ODO" (a typed number).
+    testWidgets('Edit battery sheet takes a typed % and saves at x$scale', (
       tester,
     ) async {
       _phone(tester, height: 760);
@@ -97,14 +98,9 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
       expect(find.text('41'), findsOneWidget);
-      await tester.ensureVisible(find.byTooltip('Tăng 1%'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Tăng 1%'));
-      await tester.pump();
-      expect(find.text('42'), findsOneWidget);
-      await tester.ensureVisible(find.text('50%'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('50%'));
+      // No ODO here: the caller does not keep one.
+      expect(find.byKey(const ValueKey('reading-odo')), findsNothing);
+      await tester.enterText(find.byKey(const ValueKey('reading-soc')), '50');
       await tester.pump();
       final confirm = find.text('Xác nhận mức pin');
       await tester.ensureVisible(confirm);

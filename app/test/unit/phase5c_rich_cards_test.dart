@@ -80,10 +80,10 @@ void main() {
         );
 
         // Pin yếu -> gợi ý sạc ngay
-        expect(find.text('Bật sạc hẹn giờ'), findsOneWidget);
-        await tester.tap(find.text('Bật sạc hẹn giờ'));
+        expect(find.text('Bật sạc theo giờ'), findsOneWidget);
+        await tester.tap(find.text('Bật sạc theo giờ'));
         await tester.pump();
-        expect(selected, equals('Bật sạc hẹn giờ'));
+        expect(selected, equals('Bật sạc theo giờ'));
       },
     );
 

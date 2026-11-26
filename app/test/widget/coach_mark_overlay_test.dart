@@ -422,7 +422,7 @@ void main() {
                 body: ListView(
                   children: [
                     // The target starts above the bar and ends under it.
-                  const SizedBox(height: 610),
+                    const SizedBox(height: 610),
                     SizedBox(
                       key: anchor,
                       height: 56,

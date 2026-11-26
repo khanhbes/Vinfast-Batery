@@ -30,7 +30,12 @@ Map<String, dynamic> _view({
     'warningsLive': global && evaluated >= 10,
     'charging': false,
   },
-  'reference': {'powerW': 447.95, 'standbyW': 3.8, 'riseC': 12.0, 'sessions': 10},
+  'reference': {
+    'powerW': 447.95,
+    'standbyW': 3.8,
+    'riseC': 12.0,
+    'sessions': 10,
+  },
   'events': [
     {
       'kind': 'power_low',
@@ -53,11 +58,26 @@ Map<String, dynamic> _view({
   if (full)
     'scores': {
       'items': [
-        {'sessionId': 's1', 'at': '2026-11-18T10:00:00Z', 'score': 70, 'label': 'Khá'},
-        {'sessionId': 's3', 'at': '2026-11-14T10:00:00Z', 'score': 92, 'label': 'Tốt'},
+        {
+          'sessionId': 's1',
+          'at': '2026-11-18T10:00:00Z',
+          'score': 70,
+          'label': 'Khá',
+        },
+        {
+          'sessionId': 's3',
+          'at': '2026-11-14T10:00:00Z',
+          'score': 92,
+          'label': 'Tốt',
+        },
       ],
       'average': 81,
-      'components': {'normal': 95, 'habits': 75, 'efficiency': 100, 'monitoring': 90},
+      'components': {
+        'normal': 95,
+        'habits': 75,
+        'efficiency': 100,
+        'monitoring': 90,
+      },
     },
 };
 
@@ -134,7 +154,9 @@ void main() {
     await tester.tap(find.text('Nhạy'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(saved.last.sensitivity, 'high');
-    await tester.tap(find.bySemanticsLabel('Điện áp ngoài vùng khuyến nghị').last);
+    await tester.tap(
+      find.bySemanticsLabel('Điện áp ngoài vùng khuyến nghị').last,
+    );
     await tester.pump(const Duration(milliseconds: 400));
     expect(saved.last.kind('voltage'), isFalse);
     expect(saved.last.toMap()['quietHours'], isNull);

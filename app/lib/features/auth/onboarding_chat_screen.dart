@@ -1847,6 +1847,8 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
+        // QA 170 R-23: a long hint was cut at 360 dp.
+        hintMaxLines: 2,
         suffixText: suffixText,
         prefixIcon: Icon(icon),
         errorText: errorText,

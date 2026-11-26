@@ -35,7 +35,8 @@ class ChargeAnomalyEvent {
   bool get cut => action == 'cut';
 
   /// A cut for power or energy can mean a new charger or a second battery.
-  bool get offersRelearn => cut && (kind == 'power_high' || kind == 'energy_excess');
+  bool get offersRelearn =>
+      cut && (kind == 'power_high' || kind == 'energy_excess');
 
   factory ChargeAnomalyEvent.fromJson(Map<String, dynamic> json) {
     final started = (json['startedAt'] as num?)?.toDouble();
@@ -159,16 +160,20 @@ class ChargeReport {
     );
   }
 
-  static Future<ChargeReport> fetch(String sessionId) async => ChargeReport.fromMap(
+  static Future<ChargeReport> fetch(
+    String sessionId,
+  ) async => ChargeReport.fromMap(
     await PinovaApi().get(
       '/api/smart-charging/sessions/${Uri.encodeComponent(sessionId)}/report',
     ),
   );
 
   /// "Tôi đã đổi bộ sạc / thêm pin": the vehicle learns its normal again.
-  static Future<void> relearn(String vehicleId, String reason) => PinovaApi()
-      .post(
-        '/api/learning/${Uri.encodeComponent(vehicleId)}/charge-reference/reset',
-        {'reason': reason},
-      );
+  static Future<void> relearn(
+    String vehicleId,
+    String reason,
+  ) => PinovaApi().post(
+    '/api/learning/${Uri.encodeComponent(vehicleId)}/charge-reference/reset',
+    {'reason': reason},
+  );
 }

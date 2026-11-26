@@ -102,7 +102,7 @@ class _StartChargeConfirmationSheetState
                             ? 'Sạc đến ${widget.targetSoc}% · tự ngắt'
                             : widget.isAiMode
                             ? 'Sạc theo dự đoán'
-                            : 'Sạc hẹn giờ',
+                            : 'Sạc theo giờ',
                         style: LuxeText.caption,
                       ),
                     ],
@@ -326,7 +326,8 @@ class LuxeInfoRow extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(child: labelText),
             const SizedBox(width: 8),
-            Flexible(child: valueText),
+            // QA 170 R-23: values line up at the end, not mid-row.
+            Expanded(child: valueText),
           ],
         );
       },

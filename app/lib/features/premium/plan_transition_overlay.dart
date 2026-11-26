@@ -206,30 +206,37 @@ class _PlanTransitionOverlayState extends State<PlanTransitionOverlay>
             final eyebrow = _seg(t, 0.24, 0.42);
             final name = _seg(t, 0.28, 0.5, LuxeMotion.enter);
             final glint = _seg(t, 0.48, 0.66, Curves.easeInOutCubic);
-            return Opacity(
-              opacity: veil,
-              child: Material(
-                color: Colors.transparent,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // QA 170 R-21: fully opaque; at 94% the price and the
-                    // tab bar showed through under the plan's name.
-                    const ColoredBox(color: LuxeColors.background),
-                    // QA 170 R-46: the stage repaints alone, not with the
-                    // medal and text above it.
-                    RepaintBoundary(
-                      child: CustomPaint(
-                        painter: _StagePainter(
-                          t: t,
-                          colors: colors,
-                          glow: plan.glow,
-                          burst: _upgrade && !_reduced,
-                        ),
+            // QA 170 R-46: no Opacity over the whole screen (an offscreen
+            // layer of the full screen on every frame of the fade); the
+            // backdrop and the stage take the veil in their own colours,
+            // the card fades alone and only on the way out.
+            return Material(
+              color: Colors.transparent,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // QA 170 R-21: fully opaque; at 94% the price and the
+                  // tab bar showed through under the plan's name.
+                  ColoredBox(
+                    color: LuxeColors.background.withValues(alpha: veil),
+                  ),
+                  // QA 170 R-46: the stage repaints alone, not with the
+                  // medal and text above it.
+                  RepaintBoundary(
+                    child: CustomPaint(
+                      painter: _StagePainter(
+                        t: t,
+                        colors: colors,
+                        glow: plan.glow,
+                        burst: _upgrade && !_reduced,
+                        fade: veil,
                       ),
                     ),
-                    SafeArea(
-                      child: Center(
+                  ),
+                  SafeArea(
+                    child: Center(
+                      child: Opacity(
+                        opacity: 1 - out,
                         child: Transform.scale(
                           scale: 1 + 0.08 * out,
                           child: SingleChildScrollView(
@@ -316,8 +323,8 @@ class _PlanTransitionOverlayState extends State<PlanTransitionOverlay>
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             );
           },
@@ -478,11 +485,15 @@ class _StagePainter extends CustomPainter {
     required this.colors,
     required this.glow,
     required this.burst,
+    this.fade = 1,
   });
   final double t;
   final List<Color> colors;
   final Color glow;
   final bool burst;
+
+  /// The overlay's veil, in the colours (no full-screen layer, R-46).
+  final double fade;
 
   static double _seg(
     double t,
@@ -517,37 +528,40 @@ class _StagePainter extends CustomPainter {
       Paint()
         ..shader = RadialGradient(
           colors: [
-            glow.withValues(alpha: 0.26 * pool),
-            colors.last.withValues(alpha: 0.08 * pool),
+            glow.withValues(alpha: 0.26 * pool * fade),
+            colors.last.withValues(alpha: 0.08 * pool * fade),
             glow.withValues(alpha: 0),
           ],
           stops: const [0.0, 0.5, 1.0],
         ).createShader(Rect.fromCircle(center: c, radius: size.width * 0.8)),
     );
 
-    // Diagonal sweep of light, once.
+    // Diagonal sweep of light, once. QA 170 R-46: a 45 degree strip whose
+    // gradient runs across it, soft at both edges by itself; the blur
+    // (sigma 30 over a band the height of the screen) dropped frames.
     final sweep = _seg(t, 0.12, 0.48, Curves.easeInOutCubic);
     if (sweep > 0 && sweep < 1) {
-      final d = size.width + size.height;
-      final x = -size.height + d * sweep;
-      final band = Path()
-        ..moveTo(x, 0)
-        ..lineTo(x + size.width * 0.35, 0)
-        ..lineTo(x + size.width * 0.35 - size.height, size.height)
-        ..lineTo(x - size.height, size.height)
-        ..close();
-      canvas.drawPath(
-        band,
+      final diagonal = math.sqrt(
+        size.width * size.width + size.height * size.height,
+      );
+      final strip = size.width * 0.35 * math.sqrt1_2 + 60;
+      final x = -diagonal / 2 - strip + (diagonal + 2 * strip) * sweep;
+      final rect = Rect.fromLTWH(x, -diagonal / 2, strip, diagonal);
+      canvas.save();
+      canvas.translate(size.width / 2, size.height / 2);
+      canvas.rotate(math.pi / 4);
+      canvas.drawRect(
+        rect,
         Paint()
           ..shader = LinearGradient(
             colors: [
               colors.first.withValues(alpha: 0),
-              ...colors.map((c) => c.withValues(alpha: 0.26)),
+              ...colors.map((c) => c.withValues(alpha: 0.26 * fade)),
               colors.last.withValues(alpha: 0),
             ],
-          ).createShader(band.getBounds())
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 30),
+          ).createShader(rect),
       );
+      canvas.restore();
     }
 
     if (!burst) return;
@@ -556,17 +570,32 @@ class _StagePainter extends CustomPainter {
       final w = _seg(t, start, start + 0.36, Curves.easeOutCubic);
       if (w <= 0 || w >= 1) continue;
       final r = 30 + reach * w;
+      final shader = SweepGradient(
+        colors: [...colors, colors.first],
+      ).createShader(Rect.fromCircle(center: c, radius: r));
+      final width = 2 + 10 * (1 - w);
+      // QA 170 R-46: a wide faint stroke under a bright one reads as the
+      // glow the blur gave, without blurring a circle the size of the
+      // screen twice per frame.
       canvas.drawCircle(
         c,
         r,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2 + 10 * (1 - w)
-          ..shader = SweepGradient(
-            colors: [...colors, colors.first],
-          ).createShader(Rect.fromCircle(center: c, radius: r))
-          ..color = Colors.white.withValues(alpha: alpha * (1 - w))
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 2 + 8 * w),
+          ..strokeWidth = width + 6 + 14 * w
+          ..shader = shader
+          ..color = Colors.white.withValues(
+            alpha: 0.3 * alpha * (1 - w) * fade,
+          ),
+      );
+      canvas.drawCircle(
+        c,
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width
+          ..shader = shader
+          ..color = Colors.white.withValues(alpha: alpha * (1 - w) * fade),
       );
     }
 
@@ -576,7 +605,7 @@ class _StagePainter extends CustomPainter {
       for (final (angle, speed, radius, hue) in _sparks) {
         final dist = 40 + reach * 0.62 * speed * fly;
         final p = c + Offset(math.cos(angle), math.sin(angle)) * dist;
-        final fade = (1 - fly) * math.min(1.0, fly * 6);
+        final glow = (1 - fly) * math.min(1.0, fly * 6) * fade;
         final color = colors[hue % colors.length];
         // QA 170 R-46: a radial gradient, not 44 blurs at once (the frames
         // dropped right when the sparks burst).
@@ -587,7 +616,7 @@ class _StagePainter extends CustomPainter {
           Paint()
             ..shader = RadialGradient(
               colors: [
-                color.withValues(alpha: 0.35 * fade),
+                color.withValues(alpha: 0.35 * glow),
                 color.withValues(alpha: 0),
               ],
             ).createShader(Rect.fromCircle(center: p, radius: halo)),
@@ -595,14 +624,14 @@ class _StagePainter extends CustomPainter {
         canvas.drawCircle(
           p,
           radius * 0.7,
-          Paint()..color = Colors.white.withValues(alpha: 0.9 * fade),
+          Paint()..color = Colors.white.withValues(alpha: 0.9 * glow),
         );
       }
     }
   }
 
   @override
-  bool shouldRepaint(_StagePainter old) => old.t != t;
+  bool shouldRepaint(_StagePainter old) => old.t != t || old.fade != fade;
 }
 
 /// Brushed ring in the plan's gradient, turning to rest, with a flash of

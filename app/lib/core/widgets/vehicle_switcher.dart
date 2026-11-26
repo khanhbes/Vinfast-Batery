@@ -59,6 +59,10 @@ class VehicleSwitcher extends ConsumerWidget {
                         ? current.vehicleName
                         : 'Chọn xe'));
 
+        final shortName = displayName.startsWith('VinFast ')
+            ? displayName.substring(8)
+            : displayName;
+        final large = MediaQuery.textScalerOf(context).scale(100) >= 130;
         return Semantics(
           button: true,
           label: 'Chọn xe. Đang chọn: $displayName',
@@ -91,11 +95,18 @@ class VehicleSwitcher extends ConsumerWidget {
                   size: 16,
                   color: context.planAccent,
                 ),
-                label: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(displayName, maxLines: 1, softWrap: false),
-                ),
+                // QA 170 R-08: the name follows the text size (a FittedBox
+                // shrank it back); "VinFast" is implied in a 96 dp pill.
+                // At large text only the icon stays, the name is in the
+                // label and tooltip.
+                label: large
+                    ? const SizedBox.shrink()
+                    : Text(
+                        shortName,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                      ),
               ),
             ),
           ),

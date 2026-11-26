@@ -508,43 +508,38 @@ class _ProfileCard extends StatelessWidget {
                 constraints: const BoxConstraints(minHeight: 48),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(18, 12, 14, 14),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.two_wheeler_rounded,
-                        size: 18,
-                        color: context.planAccent,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          vehicle.hasVehicle
-                              ? vehicle.displayName
-                              : 'Chọn xe để bắt đầu',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: LuxeColors.text,
-                            fontSize: 14,
-                          ),
+                  // QA 170 R-08: at large text the name had a few letters
+                  // left ("VinFast Fel…"); it now takes its own line and
+                  // the battery and "Đổi xe" go under it.
+                  child: Builder(
+                    builder: (context) {
+                      final large =
+                          MediaQuery.textScalerOf(context).scale(100) >= 130;
+                      final name = Text(
+                        vehicle.hasVehicle
+                            ? vehicle.displayName
+                            : 'Chọn xe để bắt đầu',
+                        key: const ValueKey('settings-vehicle-name'),
+                        maxLines: large ? 2 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: LuxeColors.text,
+                          fontSize: 14,
                         ),
-                      ),
-                      _ShrinkAtLargeText(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (chargingPercent != null) ...[
-                              const Icon(
-                                Icons.bolt_rounded,
-                                size: 16,
-                                color: LuxeColors.emerald,
-                                semanticLabel: 'Đang sạc',
-                              ),
-                              const SizedBox(width: 2),
-                            ],
-                            if (v != null &&
-                                (v.hasBatteryData ||
-                                    chargingPercent != null)) ...[
+                      );
+                      final status = <Widget>[
+                        if (chargingPercent != null)
+                          const Icon(
+                            Icons.bolt_rounded,
+                            size: 16,
+                            color: LuxeColors.emerald,
+                            semanticLabel: 'Đang sạc',
+                          ),
+                        if (v != null &&
+                            (v.hasBatteryData || chargingPercent != null))
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
                               _MiniBattery(
                                 percent: (chargingPercent ?? v.currentBattery)
                                     .toDouble(),
@@ -558,13 +553,60 @@ class _ProfileCard extends StatelessWidget {
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
-                              const SizedBox(width: 6),
                             ],
-                            const LuxeTag('Đổi xe'),
+                          ),
+                        const LuxeTag('Đổi xe'),
+                      ];
+                      final icon = Icon(
+                        Icons.two_wheeler_rounded,
+                        size: 18,
+                        color: context.planAccent,
+                      );
+                      if (large) {
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: icon,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  name,
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: status,
+                                  ),
+                                ],
+                              ),
+                            ),
                           ],
-                        ),
-                      ),
-                    ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          icon,
+                          const SizedBox(width: 10),
+                          Expanded(child: name),
+                          for (final (index, part) in status.indexed) ...[
+                            if (index > 0)
+                              SizedBox(
+                                width: index == 1 && chargingPercent != null
+                                    ? 2
+                                    : 6,
+                              ),
+                            part,
+                          ],
+                        ],
+                      );
+                    },
                   ),
                 ),
               ),
@@ -747,27 +789,6 @@ class _BrandFooter extends StatelessWidget {
       ),
     ],
   );
-}
-
-/// QA 138 (QA-08): at large text the battery, % and "Đổi xe" shrink with the
-/// vehicle name instead of pushing past the card; at normal size they keep
-/// their size (and the row its 48 dp).
-class _ShrinkAtLargeText extends StatelessWidget {
-  const _ShrinkAtLargeText({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) =>
-      MediaQuery.textScalerOf(context).scale(1) > 1.3
-      ? Flexible(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerEnd,
-            child: child,
-          ),
-        )
-      : child;
 }
 
 /// QA 141: the profile card is on screen often (and in screenshots), so the

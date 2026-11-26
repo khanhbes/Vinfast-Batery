@@ -19,6 +19,8 @@ import '../../data/repositories/vehicle_spec_repository.dart';
 import '../home/widgets/luxe_vehicle_hero.dart' show LuxeScooterArt;
 import 'vehicle_spec_detail_screen.dart';
 import '../../core/widgets/vehicle_photo.dart';
+import '../battery_monitor/battery_health_screen.dart'
+    show BatteryHealth, HealthVerdict, batteryHealthProvider;
 import '../premium/premium_gate.dart';
 import '../../core/theme/plan_style.dart';
 import '../../data/services/vehicle_model_link_service.dart';
@@ -261,6 +263,9 @@ class _VehicleGarageScreenState extends ConsumerState<VehicleGarageScreen> {
     );
   }
 
+  static double? _healthPct(BatteryHealth? health) =>
+      health == null ? null : HealthVerdict.of(health)?.pct;
+
   Widget _buildVehicleCard(Map<String, dynamic> v) {
     final archived = _isArchived(v);
     final id = (v['id'] ?? v['vehicleId'] ?? '').toString();
@@ -273,8 +278,11 @@ class _VehicleGarageScreenState extends ConsumerState<VehicleGarageScreen> {
       photoUrl: VehicleImages.forVehicleMap(v),
       year: v['year'] is num ? (v['year'] as num).toInt() : null,
       battery: num2(VehicleModel.capacityWhFrom(v)),
-      // QA 143: a SoH nobody entered is not "100".
-      soh: v['hasSohData'] == false ? null : num2(v['stateOfHealth']),
+      // QA 170 (R-61, QA 164): the measured "Sức khỏe pin" through
+      // HealthVerdict, as everywhere else, not the SoH typed by hand.
+      soh: archived || id.isEmpty
+          ? null
+          : _healthPct(ref.watch(batteryHealthProvider(id)).valueOrNull),
       // QA 170 R-07: an ODO or % nobody entered is unknown, not 0.
       odo: v['hasOdoData'] == false ? null : num2(v['currentOdo']),
       level: v['hasBatteryData'] == false ? null : num2(v['currentBattery']),
@@ -422,6 +430,9 @@ class _VehicleCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
+                  // QA 170: each figure has its own label ("Sức khỏe pin ·
+                  // ODO" named two numbers at once) and each button its
+                  // name, not only an icon.
                   Row(
                     children: [
                       LuxeRing(
@@ -431,10 +442,10 @@ class _VehicleCard extends StatelessWidget {
                         color: sohColor,
                         semanticLabel: soh == null
                             ? 'Chưa có sức khỏe pin'
-                            : 'Sức khỏe pin ${soh!.toInt()} phần trăm',
+                            : 'Sức khỏe pin ${soh!.round()} phần trăm',
                         child: ExcludeSemantics(
                           child: Text(
-                            soh == null ? '—' : '${soh!.toInt()}',
+                            soh == null ? '—' : '${soh!.round()}',
                             style: const TextStyle(
                               color: LuxeColors.text,
                               fontSize: 12.5,
@@ -445,51 +456,62 @@ class _VehicleCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Sức khỏe pin · ODO',
-                              style: LuxeText.label.copyWith(fontSize: 11.5),
-                            ),
-                            Text(
-                              odo == null
-                                  ? '— km'
-                                  : '${groupThousands(odo!.round())} km',
-                              style: const TextStyle(
-                                color: LuxeColors.text,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                          ],
+                        child: _Figure(
+                          label: 'Sức khỏe pin',
+                          value: soh == null ? '—' : '${soh!.round()}%',
                         ),
                       ),
-                      LuxeCircleButton(
-                        icon: Icons.info_outline_rounded,
-                        tooltip: 'Thông số chi tiết',
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _Figure(
+                          label: 'ODO',
+                          value: odo == null
+                              ? '— km'
+                              : '${groupThousands(odo!.round())} km',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 4,
+                    runSpacing: 0,
+                    children: [
+                      TextButton.icon(
+                        key: ValueKey('garage-spec-$heroTag'),
                         onPressed: onViewSpec,
-                      ),
-                      const SizedBox(width: 6),
-                      if (onRelink != null) ...[
-                        LuxeCircleButton(
-                          key: ValueKey('garage-relink-$heroTag'),
-                          icon: Icons.swap_horiz_rounded,
-                          tooltip: 'Đổi dòng xe',
-                          onPressed: onRelink,
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
                         ),
-                        const SizedBox(width: 6),
-                      ],
-                      LuxeCircleButton(
-                        icon: isArchived
-                            ? Icons.unarchive_rounded
-                            : Icons.archive_rounded,
-                        tooltip: isArchived ? 'Khôi phục xe' : 'Lưu trữ xe',
-                        color: isArchived
-                            ? context.planAccent
-                            : LuxeColors.danger,
+                        icon: const Icon(Icons.info_outline_rounded, size: 18),
+                        label: const Text('Thông số'),
+                      ),
+                      if (onRelink != null)
+                        TextButton.icon(
+                          key: ValueKey('garage-relink-$heroTag'),
+                          onPressed: onRelink,
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                          ),
+                          icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                          label: const Text('Đổi dòng xe'),
+                        ),
+                      TextButton.icon(
+                        key: ValueKey('garage-archive-$heroTag'),
                         onPressed: onDelete,
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          foregroundColor: isArchived
+                              ? context.planAccent
+                              : LuxeColors.danger,
+                        ),
+                        icon: Icon(
+                          isArchived
+                              ? Icons.unarchive_rounded
+                              : Icons.archive_rounded,
+                          size: 18,
+                        ),
+                        label: Text(isArchived ? 'Khôi phục' : 'Lưu trữ'),
                       ),
                     ],
                   ),
@@ -501,6 +523,31 @@ class _VehicleCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// One labelled figure on the vehicle card (QA 170).
+class _Figure extends StatelessWidget {
+  const _Figure({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: LuxeText.label.copyWith(fontSize: 11.5)),
+      Text(
+        value,
+        style: const TextStyle(
+          color: LuxeColors.text,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          fontFeatures: [FontFeature.tabularFigures()],
+        ),
+      ),
+    ],
+  );
 }
 
 // ============================================================================

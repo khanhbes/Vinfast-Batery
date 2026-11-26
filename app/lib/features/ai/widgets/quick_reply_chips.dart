@@ -35,7 +35,7 @@ class QuickReplyChips extends StatelessWidget {
 
     if (currentSoc != null && currentSoc! < 20.0) {
       return const [
-        'Bật sạc hẹn giờ',
+        'Bật sạc theo giờ',
         'Còn đi được bao xa?',
         'Mẹo giữ pin bền',
         'Kết nối ổ Shelly',
@@ -44,7 +44,7 @@ class QuickReplyChips extends StatelessWidget {
 
     return const [
       'Pin xe còn bao nhiêu?',
-      'Bật sạc hẹn giờ',
+      'Bật sạc theo giờ',
       'Lần sạc gần nhất',
       'Mẹo giữ pin bền',
       'Lịch bảo dưỡng',

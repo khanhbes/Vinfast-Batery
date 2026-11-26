@@ -36,7 +36,7 @@ String historyCost(double? vnd) => vnd == null ? '—' : formatVnd(vnd);
 
 String historyStrategy(SmartChargingSession session) =>
     session.strategy == ChargingStrategy.manualTimed
-    ? 'Sạc hẹn giờ'
+    ? 'Sạc theo giờ'
     : session.isTargetMode
     ? 'Sạc đến ${session.targetSoc.round()}%'
     : 'Sạc theo dự đoán';
@@ -230,13 +230,18 @@ class _HistoryEnergyBarsState extends State<HistoryEnergyBars> {
           LayoutBuilder(
             builder: (context, constraints) {
               final width = constraints.maxWidth;
+              // QA 170 R-08: axis labels follow the text size (capped so
+              // a day's label still fits its slot); the chart grows with
+              // its label band.
+              final textScale =
+                  MediaQuery.textScalerOf(context).scale(10).clamp(10, 16) / 10;
               return GestureDetector(
                 key: const ValueKey('history-energy-bars'),
                 behavior: HitTestBehavior.opaque,
                 onTapDown: (d) => _pick(d.localPosition, width),
                 onHorizontalDragUpdate: (d) => _pick(d.localPosition, width),
                 child: SizedBox(
-                  height: 132,
+                  height: 132 + _BarsPainter.labelBand * (textScale - 1),
                   width: width,
                   child: TweenAnimationBuilder<double>(
                     tween: Tween(begin: 0, end: 1),
@@ -251,6 +256,7 @@ class _HistoryEnergyBarsState extends State<HistoryEnergyBars> {
                         reveal: t,
                         colors: plan.accentColors,
                         accent: plan.accent,
+                        textScale: textScale,
                       ),
                     ),
                   ),
@@ -273,6 +279,7 @@ class _BarsPainter extends CustomPainter {
     required this.reveal,
     required this.colors,
     required this.accent,
+    this.textScale = 1,
   });
 
   final List<double> buckets;
@@ -282,14 +289,15 @@ class _BarsPainter extends CustomPainter {
   final double reveal;
   final List<Color> colors;
   final Color accent;
+  final double textScale;
 
-  static const _labelBand = 18.0;
+  static const labelBand = 18.0;
 
   @override
   void paint(Canvas canvas, Size size) {
     final n = buckets.length;
     if (n == 0) return;
-    final chartH = size.height - _labelBand;
+    final chartH = size.height - labelBand * textScale;
     final slot = size.width / n;
     final barW = (slot * 0.62).clamp(2.0, 18.0);
     final peak = buckets.fold<double>(0, math.max);
@@ -423,7 +431,7 @@ class _BarsPainter extends CustomPainter {
         text: text,
         style: TextStyle(
           color: color,
-          fontSize: 11.5,
+          fontSize: 11.5 * textScale,
           fontFeatures: const [ui.FontFeature.tabularFigures()],
         ),
       ),
@@ -437,6 +445,7 @@ class _BarsPainter extends CustomPainter {
   @override
   bool shouldRepaint(_BarsPainter old) =>
       old.reveal != reveal ||
+      old.textScale != textScale ||
       old.selected != selected ||
       old.today != today ||
       old.accent != accent ||
@@ -453,24 +462,32 @@ class HistoryKpi extends StatelessWidget {
 
   // QA 141: room beside the dividers ("21 giờ 52 phút" touched them) and a
   // second line for long labels ("Chưa đặt giá điện" was cut).
+  // QA 170 R-08: at large text the figure wraps ("25 giờ / 17 phút")
+  // instead of a FittedBox shrinking it back to the default size.
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) {
+    final large = MediaQuery.textScalerOf(context).scale(100) >= 130;
+    final figure = Text(
+      value,
+      maxLines: large ? 2 : 1,
+      textAlign: TextAlign.center,
+      style: const TextStyle(
+        color: LuxeColors.text,
+        fontSize: 17,
+        fontWeight: FontWeight.w500,
+        fontFeatures: [ui.FontFeature.tabularFigures()],
+      ),
+    );
+    return _layout(
+      large ? figure : FittedBox(fit: BoxFit.scaleDown, child: figure),
+    );
+  }
+
+  Widget _layout(Widget figure) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 6),
     child: Column(
       children: [
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            value,
-            maxLines: 1,
-            style: const TextStyle(
-              color: LuxeColors.text,
-              fontSize: 17,
-              fontWeight: FontWeight.w500,
-              fontFeatures: [ui.FontFeature.tabularFigures()],
-            ),
-          ),
-        ),
+        figure,
         const SizedBox(height: 3),
         Text(
           label,

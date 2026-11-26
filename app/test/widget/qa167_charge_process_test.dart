@@ -37,10 +37,20 @@ Map<String, dynamic> _report({bool full = true}) => {
   if (full) ...{
     'phases': [
       {'phase': 'startup', 'start': 1800000000, 'minutes': 0.5},
-      {'phase': 'steady', 'start': 1800000030, 'minutes': 180, 'energyWh': 1344},
+      {
+        'phase': 'steady',
+        'start': 1800000030,
+        'minutes': 180,
+        'energyWh': 1344,
+      },
       {'phase': 'taper', 'start': 1800010830, 'minutes': 6.5, 'energyWh': 22},
     ],
-    'components': {'normal': 92, 'habits': 85, 'efficiency': null, 'monitoring': 97},
+    'components': {
+      'normal': 92,
+      'habits': 85,
+      'efficiency': null,
+      'monitoring': 97,
+    },
     'score': {'score': 70, 'label': 'Khá', 'cap': 70},
   },
 };
@@ -106,11 +116,19 @@ void main() {
       'start_soc': 20,
       'target_soc': 80,
       'anomaly_events': [
-        {'kind': 'power_high', 'level': 'alarm', 'message': 'x', 'action': 'cut'},
+        {
+          'kind': 'power_high',
+          'level': 'alarm',
+          'message': 'x',
+          'action': 'cut',
+        },
       ],
     });
     expect(session.anomalyEvents.single.offersRelearn, isTrue);
-    expect(ChargingStopReason.anomalyCutoff.label, 'Ngắt vì bất thường khi sạc');
+    expect(
+      ChargingStopReason.anomalyCutoff.label,
+      'Ngắt vì bất thường khi sạc',
+    );
     expect(PremiumFeature.chargeReport.id, 'charge_report');
     expect(PremiumFeature.chargeReport.tier, PlanTier.pro);
   });
@@ -143,7 +161,8 @@ void main() {
               'kind': 'temperature_rise',
               'level': 'alarm',
               'action': 'cut',
-              'message': 'Ổ cắm nóng lên 24 °C so với lúc bắt đầu, nhiều hơn mức thường (12 °C).',
+              'message':
+                  'Ổ cắm nóng lên 24 °C so với lúc bắt đầu, nhiều hơn mức thường (12 °C).',
             },
           ]).single,
         ),
@@ -169,7 +188,9 @@ void main() {
     expect(find.text('Chạy ngầm, chưa gửi cho bạn'), findsOneWidget);
   });
 
-  testWidgets('free plans see the anomalies, the score is locked', (tester) async {
+  testWidgets('free plans see the anomalies, the score is locked', (
+    tester,
+  ) async {
     await _pump(
       tester,
       ChargeProcessSection(

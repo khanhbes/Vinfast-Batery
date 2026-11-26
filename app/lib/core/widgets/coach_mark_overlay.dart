@@ -362,28 +362,39 @@ class _CoachMarkOverlayState extends State<CoachMarkOverlay>
                                   ],
                                 ),
                                 const SizedBox(height: 8),
-                                Semantics(
-                                  header: true,
-                                  child: Text(
-                                    step.title(language),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleLarge
-                                        ?.copyWith(color: LuxeColors.text),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  _target == null
-                                      ? (isEn
-                                            ? 'Waiting for this item to appear. You can skip the guide and open it again in Settings.'
-                                            : 'Đang đợi mục này hiển thị. Bạn có thể bỏ qua và mở lại hướng dẫn trong Cài đặt.')
-                                      : step.description(language),
-                                  style: Theme.of(context).textTheme.bodyMedium
-                                      ?.copyWith(
-                                        color: LuxeColors.muted,
-                                        height: 1.4,
-                                      ),
+                                // QA 170 R-23: the card keeps the height of
+                                // its longest step; it used to jump at every
+                                // "Tiếp". The other steps lay out unseen.
+                                Stack(
+                                  children: [
+                                    for (
+                                      var i = 0;
+                                      i < widget.steps.length;
+                                      i++
+                                    )
+                                      if (i != _index)
+                                        Visibility(
+                                          visible: false,
+                                          maintainSize: true,
+                                          maintainAnimation: true,
+                                          maintainState: true,
+                                          child: _stepText(
+                                            context,
+                                            widget.steps[i],
+                                            language,
+                                          ),
+                                        ),
+                                    _stepText(
+                                      context,
+                                      step,
+                                      language,
+                                      waiting: _target == null
+                                          ? (isEn
+                                                ? 'Waiting for this item to appear. You can skip the guide and open it again in Settings.'
+                                                : 'Đang đợi mục này hiển thị. Bạn có thể bỏ qua và mở lại hướng dẫn trong Cài đặt.')
+                                          : null,
+                                    ),
+                                  ],
                                 ),
                                 if (widget.showDontShowAgain) ...[
                                   const SizedBox(height: 8),
@@ -468,6 +479,35 @@ class _CoachMarkOverlayState extends State<CoachMarkOverlay>
       ),
     );
   }
+
+  /// A step's title and text (QA 170 R-23: also laid out unseen, to size
+  /// the card to the longest step).
+  Widget _stepText(
+    BuildContext context,
+    CoachMarkStep step,
+    String language, {
+    String? waiting,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Semantics(
+        header: true,
+        child: Text(
+          step.title(language),
+          style: Theme.of(
+            context,
+          ).textTheme.titleLarge?.copyWith(color: LuxeColors.text),
+        ),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        waiting ?? step.description(language),
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: LuxeColors.muted, height: 1.4),
+      ),
+    ],
+  );
 }
 
 class _TooltipLayout extends SingleChildLayoutDelegate {

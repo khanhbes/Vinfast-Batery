@@ -398,7 +398,7 @@ class _Faq extends StatelessWidget {
     ),
     (
       'Gói Free, Pro và Ultra khác nhau thế nào?',
-      'Free: theo dõi pin, sạc hẹn giờ, quét đồng hồ, 1 xe. Pro thêm sạc đến '
+      'Free: theo dõi pin, sạc theo giờ, quét đồng hồ, 1 xe. Pro thêm sạc đến '
           '% tự ngắt, lộ trình, xuất lịch sử, 2 xe. Ultra thêm sạc đêm an '
           'toàn, huấn luyện AI cá nhân, tối đa 10 xe. Bảng đầy đủ ở Cài đặt → '
           'Pinova Premium.',

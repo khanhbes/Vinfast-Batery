@@ -521,11 +521,20 @@ class _PersonalAiSettingsState extends ConsumerState<PersonalAiSettingsScreen> {
                     'giờ an toàn trên ổ và tự ngắt khi pin đầy.',
               ),
             ],
-            const SizedBox(height: 24),
-            LuxeDangerButton(
-              label: 'Xóa model & dữ liệu cá nhân',
-              icon: Icons.delete_outline_rounded,
-              onPressed: _busy || _training != null ? null : _delete,
+            const SizedBox(height: 16),
+            // QA 170: a quiet text button, not as big as Huấn luyện, and in
+            // the owner's words (no "model"); it still asks first.
+            Center(
+              child: TextButton.icon(
+                key: const ValueKey('personal-ai-delete'),
+                onPressed: _busy || _training != null ? null : _delete,
+                style: TextButton.styleFrom(
+                  foregroundColor: LuxeColors.danger,
+                  minimumSize: const Size(48, 48),
+                ),
+                icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                label: const Text('Xóa dữ liệu AI cá nhân'),
+              ),
             ),
           ],
         ),

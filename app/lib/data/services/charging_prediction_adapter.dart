@@ -67,7 +67,7 @@ class ChargingPredictionAdapter {
       if (allowPhysicsFallback) return physicsFallback(draft, now: reference);
       throw SmartChargePredictionException(
         message:
-            'Chưa có model dự đoán trên điện thoại. Bạn có thể dùng Sạc hẹn giờ.',
+            'Chưa có model dự đoán trên điện thoại. Bạn có thể dùng Sạc theo giờ.',
         debugCode: 'LOCAL_MODEL_UNAVAILABLE',
       );
     }
@@ -87,7 +87,7 @@ class ChargingPredictionAdapter {
         }
 
         const errorMsg =
-            'Chưa dự đoán được thời gian sạc. Hãy thử lại hoặc dùng Sạc hẹn giờ.';
+            'Chưa dự đoán được thời gian sạc. Hãy thử lại hoặc dùng Sạc theo giờ.';
         final debugCode = response['debugCode']?.toString();
         final debugDetail = response['debugDetail']?.toString();
         final statusCode = response['statusCode'] as int?;
@@ -213,7 +213,7 @@ class ChargingPredictionAdapter {
       }
       throw SmartChargePredictionException(
         message:
-            'Chưa dự đoán được thời gian sạc. Hãy thử lại hoặc dùng Sạc hẹn giờ.',
+            'Chưa dự đoán được thời gian sạc. Hãy thử lại hoặc dùng Sạc theo giờ.',
         debugCode: 'PREDICTION_EXCEPTION',
       );
     }
@@ -255,7 +255,7 @@ class ChargingPredictionAdapter {
         modelVersion: _tfliteRunner.getLocalVersion(),
         runtimeHealth: 'loaded',
         warnings: const [
-          'Dự đoán trên điện thoại chỉ để tham khảo; dùng Sạc hẹn giờ để đặt thời gian điều khiển.',
+          'Dự đoán trên điện thoại chỉ để tham khảo; dùng Sạc theo giờ để đặt thời gian điều khiển.',
         ],
         fallbackReason: null,
         analyzedAt: now,

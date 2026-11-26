@@ -203,21 +203,28 @@ class ChargeMonitorScreen extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 128),
           children: [
-            async.when(
-              loading: () =>
-                  const LuxeSkeleton.list(label: 'Đang tải giám sát sạc'),
-              error: (error, _) => LuxeNotice(
-                icon: Icons.cloud_off_rounded,
-                color: LuxeColors.champagne,
-                message: error is PinovaApiException && error.notDeployed
-                    ? 'Máy chủ chưa cập nhật tính năng này.'
-                    : 'Chưa tải được giám sát sạc. Kéo xuống để thử lại.',
-              ),
-              // QA 170 R-12: nothing to watch without a plug; one line
-              // instead of seven switches.
-              data: (view) => ShellyNeeded(
-                what: 'Giám sát sạc',
-                child: MonitorBody(view: view, vehicleId: vehicleId),
+            // QA 170 R-03: one list item held the whole page, so
+            // TalkBack read it as one block; each line and button
+            // is its own stop now.
+            Semantics(
+              container: true,
+              explicitChildNodes: true,
+              child: async.when(
+                loading: () =>
+                    const LuxeSkeleton.list(label: 'Đang tải giám sát sạc'),
+                error: (error, _) => LuxeNotice(
+                  icon: Icons.cloud_off_rounded,
+                  color: LuxeColors.champagne,
+                  message: error is PinovaApiException && error.notDeployed
+                      ? 'Máy chủ chưa cập nhật tính năng này.'
+                      : 'Chưa tải được giám sát sạc. Kéo xuống để thử lại.',
+                ),
+                // QA 170 R-12: nothing to watch without a plug; one line
+                // instead of seven switches.
+                data: (view) => ShellyNeeded(
+                  what: 'Giám sát sạc',
+                  child: MonitorBody(view: view, vehicleId: vehicleId),
+                ),
               ),
             ),
           ],
@@ -459,7 +466,8 @@ class _Line extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        Flexible(
+        // QA 170 R-23: a short value sat mid-row, a long one at the end.
+        Expanded(
           child: Text(value, textAlign: TextAlign.end, style: LuxeText.body),
         ),
       ],

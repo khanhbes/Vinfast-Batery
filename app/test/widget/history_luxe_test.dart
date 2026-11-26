@@ -160,7 +160,7 @@ void main() {
       // Newest first: the timed session (b, +5 min) sits above a; reach in
       // display order since scrollUntilVisible only scrolls one way.
       await reach(find.text('HÔM NAY'));
-      await reach(find.text('Sạc hẹn giờ'));
+      await reach(find.text('Sạc theo giờ'));
       await reach(find.text('Đã dừng'));
       await reach(find.byKey(const ValueKey('history-session-a')));
       if (sameMonth) {

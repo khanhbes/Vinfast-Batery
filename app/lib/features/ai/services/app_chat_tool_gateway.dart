@@ -201,7 +201,7 @@ class AppChatToolGateway implements ChatToolGateway {
         _guard(owner, vehicle.vehicleId, generation);
         if (seconds == null || seconds <= 0) {
           return const LocalChatReply(
-            'Chưa có dự đoán thời gian sạc đã được kiểm chứng. Bạn có thể chọn thời lượng ở Sạc hẹn giờ; điện năng và chi phí còn thiếu dữ liệu.',
+            'Chưa có dự đoán thời gian sạc đã được kiểm chứng. Bạn có thể chọn thời lượng ở Sạc theo giờ; điện năng và chi phí còn thiếu dữ liệu.',
           );
         }
         return LocalChatReply(

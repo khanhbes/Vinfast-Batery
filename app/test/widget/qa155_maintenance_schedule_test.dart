@@ -55,9 +55,9 @@ void main() {
       );
       // The seat lock is greased, not inspected.
       expect(second.where((w) => w.check).length, 18);
-      bool neck(int km) => VinFastSchedule.workAt(km)
-          .firstWhere((w) => w.preset.type == ServiceType.steeringBearing)
-          .grease;
+      bool neck(int km) => VinFastSchedule.workAt(
+        km,
+      ).firstWhere((w) => w.preset.type == ServiceType.steeringBearing).grease;
       expect(neck(15000), isFalse);
       expect(neck(20000), isTrue);
       expect(neck(40000), isTrue);

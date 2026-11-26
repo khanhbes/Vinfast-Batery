@@ -1435,7 +1435,7 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
     final capacityError =
         draft.strategy != ChargingStrategy.manualTimed &&
             draft.estimatedCapacityWh <= 0
-        ? 'Xe chưa có dung lượng pin đã được xác minh. Hãy chọn lại mẫu xe trong danh mục hoặc dùng Sạc hẹn giờ.'
+        ? 'Xe chưa có dung lượng pin đã được xác minh. Hãy chọn lại mẫu xe trong danh mục hoặc dùng Sạc theo giờ.'
         : null;
     if (error != null || capacityError != null) {
       state = state.copyWith(
@@ -1668,7 +1668,7 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
     if (preview.isDisplayOnly) {
       state = state.copyWith(
         actionError:
-            'Dự đoán chỉ để tham khảo. Hãy dùng Sạc hẹn giờ để xác nhận thời gian.',
+            'Dự đoán chỉ để tham khảo. Hãy dùng Sạc theo giờ để xác nhận thời gian.',
       );
       return false;
     }

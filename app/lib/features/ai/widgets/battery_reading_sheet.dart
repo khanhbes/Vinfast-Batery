@@ -28,6 +28,10 @@ typedef DashboardReadFn =
 /// "% pin và ODO trên đồng hồ" (Task 127). The scooter has no BMS/Bluetooth,
 /// so the dashboard is the only ground truth: take a photo (read on the
 /// phone), pick one, or type. Nothing is saved until the owner checks it.
+///
+/// QA 170 R-31 (owner's choice): the one sheet for a battery %. The Charge
+/// tab, Sạc đêm and Lộ trình open it through [EditCurrentBatterySheet]
+/// with [note], [onConfirmed] and without the ODO or shut-off rows.
 class BatteryReadingSheet extends StatefulWidget {
   const BatteryReadingSheet({
     super.key,
@@ -38,7 +42,28 @@ class BatteryReadingSheet extends StatefulWidget {
     this.requireSoc = false,
     this.reader,
     this.onSave,
+    this.note,
+    this.showOdo = true,
+    this.showCutoff = true,
+    this.confirmLabel,
+    this.saveKey = const ValueKey('reading-save'),
+    this.onConfirmed,
   });
+
+  /// QA 148: why the % is asked again (an old or estimated number).
+  final String? note;
+  final bool showOdo;
+
+  /// The "xe vừa tự ngắt" row at a low % (a reading, not a charge start).
+  final bool showCutoff;
+
+  /// The button's label for the % typed so far (null: "Lưu").
+  final String Function(double? soc)? confirmLabel;
+  final Key saveKey;
+
+  /// Without [onSave]: called with the checked numbers, then the sheet
+  /// closes at once (no server round trip to wait for).
+  final ValueChanged<BatteryReadingInput>? onConfirmed;
 
   /// Saves on the server while the sheet shows progress (QA 135); returns
   /// the reason when it failed (the sheet stays open with the numbers).
@@ -209,6 +234,12 @@ class _BatteryReadingSheetState extends State<BatteryReadingSheet> {
       cutoff: _cutoff && soc != null && soc <= cutoffMaxPct,
     );
     final save = widget.onSave;
+    if (widget.onConfirmed case final confirmed?) {
+      HapticFeedback.lightImpact();
+      confirmed(input);
+      Navigator.of(context).pop();
+      return true;
+    }
     if (save == null) {
       HapticFeedback.lightImpact();
       Navigator.of(context).pop(input);
@@ -245,15 +276,24 @@ class _BatteryReadingSheetState extends State<BatteryReadingSheet> {
           LuxeSheetHeader(
             eyebrow: widget.eyebrow,
             title: widget.title,
-            caption:
-                'Quét đồng hồ: đưa camera vào, app tự nhận % pin và ODO. '
-                'Bạn kiểm tra lại trước khi lưu.',
+            caption: widget.showOdo
+                ? 'Quét đồng hồ: đưa camera vào, app tự nhận % pin và ODO. '
+                      'Bạn kiểm tra lại trước khi lưu.'
+                : 'Nhập đúng số % trên đồng hồ xe, hoặc quét đồng hồ.',
             trailing: LuxeCircleButton(
               icon: Icons.close_rounded,
               tooltip: 'Đóng',
               onPressed: () => Navigator.of(context).pop(),
             ),
           ),
+          if (widget.note case final note?) ...[
+            const SizedBox(height: 12),
+            Text(
+              note,
+              key: const ValueKey('start-soc-saved-note'),
+              style: LuxeText.caption.copyWith(color: LuxeColors.champagne),
+            ),
+          ],
           const SizedBox(height: 18),
           Wrap(
             spacing: 10,
@@ -362,7 +402,7 @@ class _BatteryReadingSheetState extends State<BatteryReadingSheet> {
               errorMaxLines: 3,
             ),
           ),
-          if (_low) ...[
+          if (_low && widget.showCutoff) ...[
             const SizedBox(height: 8),
             LuxeSettingsGroup(
               children: [
@@ -386,28 +426,34 @@ class _BatteryReadingSheetState extends State<BatteryReadingSheet> {
               ],
             ),
           ],
-          const SizedBox(height: 12),
-          TextField(
-            key: const ValueKey('reading-odo'),
-            controller: _odo,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [LengthLimitingTextInputFormatter(8)],
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _save(),
-            onChanged: (_) {
-              if (_odoError != null) setState(() => _odoError = null);
-            },
-            decoration: InputDecoration(
-              labelText: 'Số ODO (không bắt buộc)',
-              hintText: widget.currentOdoKm == null || widget.currentOdoKm == 0
-                  ? 'Ví dụ: 1250'
-                  : 'Lần trước: ${groupThousands(widget.currentOdoKm!.round())} km',
-              suffixText: 'km',
-              errorText: _odoError,
-              // QA 143: the hint where to fix a wrong ODO is two lines.
-              errorMaxLines: 3,
+          if (widget.showOdo) ...[
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('reading-odo'),
+              controller: _odo,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: [LengthLimitingTextInputFormatter(8)],
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _save(),
+              onChanged: (_) {
+                if (_odoError != null) setState(() => _odoError = null);
+              },
+              decoration: InputDecoration(
+                labelText: 'Số ODO (không bắt buộc)',
+                hintText:
+                    widget.currentOdoKm == null || widget.currentOdoKm == 0
+                    ? 'Ví dụ: 1250'
+                    : 'Lần trước: ${groupThousands(widget.currentOdoKm!.round())} km',
+                suffixText: 'km',
+                hintMaxLines: 2,
+                errorText: _odoError,
+                // QA 143: the hint where to fix a wrong ODO is two lines.
+                errorMaxLines: 3,
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 14),
           LuxeNotice(
             icon: Icons.lock_outline_rounded,
@@ -433,13 +479,25 @@ class _BatteryReadingSheetState extends State<BatteryReadingSheet> {
             ),
             const SizedBox(height: 12),
           ],
-          LuxeSubmitButton(
-            key: const ValueKey('reading-save'),
-            label: 'Lưu',
-            busyLabel: 'Đang lưu…',
-            doneLabel: 'Đã lưu',
-            onPressed: _reading ? null : _save,
-          ),
+          if (widget.onConfirmed != null)
+            FilledButton(
+              key: widget.saveKey,
+              onPressed: _reading ? null : _save,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(54),
+              ),
+              child: Text(
+                widget.confirmLabel?.call(_number(_soc.text)) ?? 'Lưu',
+              ),
+            )
+          else
+            LuxeSubmitButton(
+              key: widget.saveKey,
+              label: widget.confirmLabel?.call(_number(_soc.text)) ?? 'Lưu',
+              busyLabel: 'Đang lưu…',
+              doneLabel: 'Đã lưu',
+              onPressed: _reading ? null : _save,
+            ),
         ],
       ),
     );

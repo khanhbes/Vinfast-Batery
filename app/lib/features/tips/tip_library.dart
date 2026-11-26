@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/services/pinova_api.dart';
+import '../../data/models/vehicle_model.dart';
 import 'tip.dart';
 
 /// QA 163: the "Mẹo nhỏ" list and what this phone remembers about it (seen,
@@ -126,6 +127,14 @@ class TipLibrary extends ChangeNotifier {
   }
 
   static String dayKey(DateTime now) => '${now.year}-${now.month}-${now.day}';
+
+  /// Lead-acid or not, null when the vehicle's battery type is unknown (the
+  /// tips that apply to both then fit).
+  static bool? leadAcidOf(VehicleModel? vehicle) {
+    final chemistry = vehicle?.batteryType?.trim() ?? '';
+    if (chemistry.isEmpty || chemistry.toLowerCase() == 'unknown') return null;
+    return isLeadAcidChemistry(chemistry);
+  }
 
   /// QA 164: the one tip of the day. Chosen once (for this moment and this
   /// battery, unseen first) and kept for the day, so reading tips or another

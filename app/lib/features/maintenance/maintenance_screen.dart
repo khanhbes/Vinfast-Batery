@@ -44,6 +44,10 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
   bool _odoKnown = false;
   String _vehicleId = '';
   bool _handbook = false;
+
+  /// QA 170: no milestone yet (or not loaded): the empty card has the add
+  /// buttons, so the floating "Thêm mốc" stays away.
+  bool _noTasks = true;
   _UrgencyFilter _filter = _UrgencyFilter.all;
   Future<List<AccountReminder>>? _reminders;
   String? _remindersFor;
@@ -92,7 +96,7 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
             ? const LuxeAppBar(title: 'Bảo dưỡng')
             : null,
         extendBodyBehindAppBar: false,
-        floatingActionButton: vehicleId.isEmpty
+        floatingActionButton: vehicleId.isEmpty || _noTasks
             ? null
             : FloatingActionButton.extended(
                 onPressed: () => _showAddEditDialog(context),
@@ -161,6 +165,13 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
 
         final tasks = snapshot.data ?? const <MaintenanceTaskModel>[];
         _latestTasks = tasks;
+        if (tasks.isEmpty != _noTasks) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _noTasks != _latestTasks.isEmpty) {
+              setState(() => _noTasks = _latestTasks.isEmpty);
+            }
+          });
+        }
         final counts = _Counts.from(tasks, _currentOdo);
         final filtered = _filterTasks(tasks, _filter);
 
@@ -323,26 +334,30 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
         urgencyColor(MaintenanceUrgency.completed),
       ),
     ];
-    return SizedBox(
-      height: 64,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
+    // QA 170: the fourth chip was cut at the screen's edge. Empty filters
+    // step aside (the one in use stays) and the rest wrap to a second line
+    // rather than run off the screen.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+      child: Wrap(
+        spacing: 0,
+        runSpacing: 8,
         children: [
           for (final e in entries)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: _LuxeFilterChip(
-                label: e.$1,
-                count: e.$3,
-                dot: e.$4,
-                selected: _filter == e.$2,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  setState(() => _filter = e.$2);
-                },
+            if (e.$3 > 0 || e.$2 == _UrgencyFilter.all || _filter == e.$2)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: _LuxeFilterChip(
+                  label: e.$1,
+                  count: e.$3,
+                  dot: e.$4,
+                  selected: _filter == e.$2,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _filter = e.$2);
+                  },
+                ),
               ),
-            ),
         ],
       ),
     );

@@ -85,7 +85,7 @@ void main() {
         child: app(harness()),
       ),
     );
-    await tester.tap(find.text('Sạc hẹn giờ'));
+    await tester.tap(find.text('Sạc theo giờ'));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
     expect(tester.takeException(), isNull);
@@ -101,7 +101,7 @@ void main() {
     publishControlConnection(controller);
     await tester.pumpWidget(app(controller));
 
-    await tester.tap(find.text('Sạc hẹn giờ'));
+    await tester.tap(find.text('Sạc theo giờ'));
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('NGẮT LÚC'), findsOneWidget);
@@ -124,7 +124,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
 
     expect(find.text('Xác nhận bắt đầu sạc'), findsOneWidget);
-    expect(find.text('Sạc hẹn giờ'), findsWidgets);
+    expect(find.text('Sạc theo giờ'), findsWidgets);
     expect(find.textContaining(shown), findsWidgets);
     expect(startSlider(tester).enabled, isFalse);
 
@@ -510,7 +510,7 @@ void main() {
     (tester) async {
       final controller = harness();
       await tester.pumpWidget(app(controller));
-      await tester.tap(find.text('Sạc hẹn giờ'));
+      await tester.tap(find.text('Sạc theo giờ'));
       await tester.pump(const Duration(milliseconds: 300));
       TimedChargingSectionV2 section() =>
           tester.widget(find.byType(TimedChargingSectionV2));

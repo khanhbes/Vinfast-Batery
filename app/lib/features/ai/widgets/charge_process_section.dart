@@ -229,7 +229,10 @@ class _Details extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             'Cảnh báo đang chạy ngầm cho xe này.',
-            style: LuxeText.body.copyWith(color: LuxeColors.dim, fontSize: 12.5),
+            style: LuxeText.body.copyWith(
+              color: LuxeColors.dim,
+              fontSize: 12.5,
+            ),
           ),
         ],
       ],
@@ -256,11 +259,7 @@ class _Row extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
-            style: LuxeText.body,
-          ),
+          child: Text(value, textAlign: TextAlign.end, style: LuxeText.body),
         ),
       ],
     ),

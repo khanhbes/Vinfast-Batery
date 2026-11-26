@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../core/services/dev_view.dart';
 import '../../core/theme/luxe_theme.dart';
 import '../../core/widgets/luxe_submit_button.dart';
 import '../../core/widgets/luxe_settings.dart';
@@ -44,6 +45,13 @@ String? profileInputProblem(String name, String phone) {
   }
   return null;
 }
+
+/// QA 170: a long e-mail broke in the middle of a word; it may now break
+/// before the "@" and after each ".", nowhere else (zero-width spaces, not
+/// read aloud).
+String breakableEmail(String email) => email
+    .replaceAll('@', '\u200B@')
+    .replaceAllMapped(RegExp(r'\.(?=.)'), (_) => '.\u200B');
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -491,7 +499,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
         const SizedBox(height: 4),
-        Text(_email, textAlign: TextAlign.center, style: LuxeText.caption),
+        Text(
+          breakableEmail(_email),
+          textAlign: TextAlign.center,
+          style: LuxeText.caption,
+        ),
         const SizedBox(height: 4),
         const CurrentPlanTag(key: ValueKey('profile-plan-tag'), large: true),
       ],
@@ -510,7 +522,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _buildInfoRow(
         icon: Icons.alternate_email_rounded,
         label: 'Email',
-        value: _email,
+        value: breakableEmail(_email),
         isEditing: false, // Email not editable
       ),
       _buildInfoRow(
@@ -663,10 +675,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
         'Nguồn',
         _source == 'flutter_app' ? 'Ứng dụng mobile' : _source,
       ),
-      _buildMetaRow(
-        'Mã tài khoản',
-        FirebaseAuth.instance.currentUser?.uid ?? '',
-      ),
+      // QA 170 (QA 150: no UID on screen): only in "Chế độ develop".
+      if (DevViewScope.on(context))
+        _buildMetaRow(
+          'Mã tài khoản',
+          FirebaseAuth.instance.currentUser?.uid ?? '',
+        ),
     ],
   );
 

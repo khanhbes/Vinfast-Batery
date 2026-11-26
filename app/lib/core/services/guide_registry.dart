@@ -292,24 +292,6 @@ class GuideRegistry {
     ),
   ];
 
-  static List<CoachMarkStep> botTourSteps() => [
-    _step(
-      'bot_input',
-      'Hỏi Pinova Bot',
-      'Hỏi bằng tiếng Việt: "sạc đến 80% mất bao lâu", "đi Hà Nam đủ pin '
-          'không", "đổi mục tiêu lên 90%". Bot đề xuất, bạn xác nhận.',
-      keyBotInput,
-      align: Alignment.topCenter,
-    ),
-    _step(
-      'bot_scan',
-      'Quét đồng hồ',
-      'Đưa camera vào đồng hồ xe để điền % pin và ODO tự động.',
-      keyBotScan,
-      align: Alignment.topCenter,
-    ),
-  ];
-
   static List<CoachMarkStep> scanTourSteps() => [
     _step(
       'scan_window',

@@ -185,7 +185,7 @@ class DirectSmartChargerRepository implements SmartChargerRepository {
   ) async {
     if (preview.isDisplayOnly) {
       throw const SmartChargerException(
-        'Dự đoán chỉ để tham khảo. Hãy dùng Sạc hẹn giờ để xác nhận thời gian.',
+        'Dự đoán chỉ để tham khảo. Hãy dùng Sạc theo giờ để xác nhận thời gian.',
         code: 'forecastDisplayOnly',
       );
     }

@@ -47,7 +47,9 @@ class ChargeAssessment {
   final int? score;
   final String? grade;
   final Map<String, dynamic> stats;
-  final List<({String level, String text})> comments;
+
+  /// [stat] names the figure a comment is about (QA 170), when it is one.
+  final List<({String level, String text, String? stat})> comments;
   final List<String> suggestions;
   final List<List<int>>? weekdayHour;
   final List<int> startPct;
@@ -79,6 +81,7 @@ class ChargeAssessment {
             (
               level: c['level']?.toString() ?? 'info',
               text: c['text']?.toString() ?? '',
+              stat: c['stat']?.toString(),
             ),
       ],
       suggestions: [
@@ -166,19 +169,26 @@ class ChargeHabitsScreen extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
           children: [
-            async.when(
-              loading: () =>
-                  const LuxeSkeleton.list(label: 'Đang tải thói quen sạc'),
-              error: (error, _) => LuxeNotice(
-                icon: Icons.cloud_off_rounded,
-                color: LuxeColors.champagne,
-                message: error is PinovaApiException && error.notDeployed
-                    ? 'Máy chủ chưa cập nhật tính năng này.'
-                    : error is PinovaApiException && error.message != null
-                    ? error.message!
-                    : 'Chưa tải được đánh giá. Kéo xuống để thử lại.',
+            // QA 170 R-03: one list item held the whole page, so
+            // TalkBack read it as one block; each line and button
+            // is its own stop now.
+            Semantics(
+              container: true,
+              explicitChildNodes: true,
+              child: async.when(
+                loading: () =>
+                    const LuxeSkeleton.list(label: 'Đang tải thói quen sạc'),
+                error: (error, _) => LuxeNotice(
+                  icon: Icons.cloud_off_rounded,
+                  color: LuxeColors.champagne,
+                  message: error is PinovaApiException && error.notDeployed
+                      ? 'Máy chủ chưa cập nhật tính năng này.'
+                      : error is PinovaApiException && error.message != null
+                      ? error.message!
+                      : 'Chưa tải được đánh giá. Kéo xuống để thử lại.',
+                ),
+                data: (a) => _Body(assessment: a, vehicleId: vehicleId),
               ),
-              data: (a) => _Body(assessment: a, vehicleId: vehicleId),
             ),
           ],
         ),
@@ -222,7 +232,15 @@ class _Body extends StatelessWidget {
         ],
         if (stats.isNotEmpty) ...[
           const LuxeSectionLabel('60 NGÀY QUA'),
-          _StatsGrid(stats: stats),
+          _StatsGrid(
+            stats: stats,
+            // QA 170: the figures the server warns about stand out; the
+            // rest step back (8 tiles of one weight hid the worrying one).
+            flagged: {
+              for (final c in a.comments)
+                if (c.level == 'warn' && c.stat != null) c.stat!,
+            },
+          ),
         ],
         if (!a.full && a.enough) ...[
           const SizedBox(height: 16),
@@ -352,28 +370,51 @@ class _Comment extends StatelessWidget {
 }
 
 class _StatsGrid extends StatelessWidget {
-  const _StatsGrid({required this.stats});
+  const _StatsGrid({required this.stats, this.flagged = const {}});
   final Map<String, dynamic> stats;
+
+  /// Keys of [stats] a warning is about.
+  final Set<String> flagged;
 
   String _pct(Object? share) =>
       share is num ? '${(share * 100).round()}%' : '—';
 
   @override
   Widget build(BuildContext context) {
-    final tiles = <(String, String)>[
-      ('Lần mỗi tuần (từ lần sạc đầu)', '${stats['perWeek'] ?? '—'}'),
-      ('% lúc cắm (trung bình)', '${stats['avgStartPct'] ?? '—'}%'),
-      ('% lúc rút (trung bình)', '${stats['avgEndPct'] ?? '—'}%'),
-      ('Sạc gần đầy', _pct(stats['fullShare'])),
-      ('Cắm khi dưới 15%', _pct(stats['lowStartShare'])),
-      ('Chu kỳ tương đương', '${stats['equivalentCycles'] ?? '—'}'),
+    final all = <(String, String, String)>[
       (
+        'perWeek',
+        'Lần mỗi tuần (từ lần sạc đầu)',
+        '${stats['perWeek'] ?? '—'}',
+      ),
+      (
+        'avgStartPct',
+        '% lúc cắm (trung bình)',
+        '${stats['avgStartPct'] ?? '—'}%',
+      ),
+      ('avgEndPct', '% lúc rút (trung bình)', '${stats['avgEndPct'] ?? '—'}%'),
+      ('fullShare', 'Sạc gần đầy', _pct(stats['fullShare'])),
+      ('lowStartShare', 'Cắm khi dưới 15%', _pct(stats['lowStartShare'])),
+      (
+        'equivalentCycles',
+        'Chu kỳ tương đương',
+        '${stats['equivalentCycles'] ?? '—'}',
+      ),
+      (
+        'kWh',
         'Điện đã nạp',
         stats['kWh'] is num
             ? '${formatKwh((stats['kWh'] as num).toDouble())} kWh'
             : '—',
       ),
-      ('Sạc ban đêm', _pct(stats['nightShare'])),
+      ('nightShare', 'Sạc ban đêm', _pct(stats['nightShare'])),
+    ];
+    // The flagged ones first, in their order.
+    final tiles = [
+      for (final t in all)
+        if (flagged.contains(t.$1)) t,
+      for (final t in all)
+        if (!flagged.contains(t.$1)) t,
     ];
     return LayoutBuilder(
       builder: (context, box) {
@@ -384,10 +425,12 @@ class _StatsGrid extends StatelessWidget {
           spacing: 10,
           runSpacing: 10,
           children: [
-            for (final (label, value) in tiles)
+            for (final (key, label, value) in tiles)
               SizedBox(
+                key: ValueKey('habits-stat-$key'),
                 width: w,
                 child: LuxeGlass(
+                  quiet: !flagged.contains(key),
                   radius: 16,
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                   child: Column(
@@ -403,12 +446,21 @@ class _StatsGrid extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         value,
-                        style: const TextStyle(
-                          color: LuxeColors.text,
+                        style: TextStyle(
+                          color: flagged.contains(key)
+                              ? LuxeColors.champagne
+                              : LuxeColors.text,
                           fontSize: 19,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
+                      if (flagged.contains(key))
+                        Text(
+                          'Cần chú ý',
+                          style: LuxeText.caption.copyWith(
+                            color: LuxeColors.champagne,
+                          ),
+                        ),
                     ],
                   ),
                 ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../smart_charging/shelly_needed.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +16,8 @@ import '../../core/widgets/luxe_skeleton.dart';
 import '../../core/widgets/luxe_settings.dart';
 import '../../data/models/entitlement.dart';
 import '../premium/premium_gate.dart';
+import '../tips/tip_library.dart';
+import '../tips/tips_screen.dart';
 import 'charge_habits_screen.dart';
 import 'widgets/health_trend_chart.dart';
 import '../../core/theme/plan_style.dart';
@@ -697,23 +701,129 @@ class BatteryHealthScreen extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
           children: [
-            async.when(
-              loading: () =>
-                  const LuxeSkeleton.cards(label: 'Đang tải sức khỏe pin'),
-              error: (error, _) => LuxeNotice(
-                icon: Icons.cloud_off_rounded,
-                color: LuxeColors.champagne,
-                message: error is PinovaApiException && error.notDeployed
-                    ? 'Máy chủ chưa cập nhật tính năng này.'
-                    : error is PinovaApiException && error.message != null
-                    ? error.message!
-                    : 'Chưa tải được dữ liệu pin. Kéo xuống để thử lại.',
+            // QA 170 R-03: one list item held the whole page, so
+            // TalkBack read it as one block; each line and button
+            // is its own stop now.
+            Semantics(
+              container: true,
+              explicitChildNodes: true,
+              child: async.when(
+                loading: () =>
+                    const LuxeSkeleton.cards(label: 'Đang tải sức khỏe pin'),
+                error: (error, _) => LuxeNotice(
+                  icon: Icons.cloud_off_rounded,
+                  color: LuxeColors.champagne,
+                  message: error is PinovaApiException && error.notDeployed
+                      ? 'Máy chủ chưa cập nhật tính năng này.'
+                      : error is PinovaApiException && error.message != null
+                      ? error.message!
+                      : 'Chưa tải được dữ liệu pin. Kéo xuống để thử lại.',
+                ),
+                data: (health) => _Body(health: health, vehicleId: vehicleId),
               ),
-              data: (health) => _Body(health: health, vehicleId: vehicleId),
             ),
+            // QA 170: the lower half of the page was empty; two tips from
+            // Mẹo nhỏ for this battery fill it with something to do.
+            if (async.hasValue) _CareTips(vehicleId: vehicleId),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// "Giữ pin bền": up to two tips of that group that fit this battery
+/// (lead-acid or lithium), and a way to the rest.
+class _CareTips extends ConsumerStatefulWidget {
+  const _CareTips({required this.vehicleId});
+  final String vehicleId;
+
+  @override
+  ConsumerState<_CareTips> createState() => _CareTipsState();
+}
+
+class _CareTipsState extends ConsumerState<_CareTips> {
+  final _library = TipLibrary.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    _library.addListener(_changed);
+    unawaited(_library.load());
+  }
+
+  @override
+  void dispose() {
+    _library.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Watched first, so the battery type is known by the time the tips are.
+    final vehicle = ref.watch(vehicleProvider(widget.vehicleId)).valueOrNull;
+    if (!_library.loaded) return const SizedBox.shrink();
+    final leadAcid = TipLibrary.leadAcidOf(vehicle);
+    final tips = [
+      for (final tip in _library.tips)
+        if (tip.category == 'battery' && tip.fits(leadAcid: leadAcid)) tip,
+    ].take(2).toList();
+    if (tips.isEmpty) return const SizedBox.shrink();
+    return Column(
+      key: const ValueKey('health-care-tips'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const LuxeSectionLabel('GIỮ PIN BỀN'),
+        for (final tip in tips)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: LuxeGlass(
+              quiet: true,
+              radius: 18,
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Icon(
+                      Icons.lightbulb_rounded,
+                      size: 18,
+                      color: context.planAccent,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(tip.title, style: LuxeText.item),
+                        const SizedBox(height: 2),
+                        Text(tip.body, style: LuxeText.caption),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const ValueKey('health-more-tips'),
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute<void>(builder: (_) => const TipsScreen())),
+            icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+            label: const Text('Xem thêm mẹo'),
+          ),
+        ),
+      ],
     );
   }
 }

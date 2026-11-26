@@ -56,20 +56,23 @@ void main() {
     }
   });
 
-  test('a one-digit % waits while a two-digit one containing it is in view', () {
-    DashboardLayoutReading soc(int value) =>
-        DashboardLayoutReading(soc: value, socConfident: true);
-    final vote = DashboardScanVote();
-    for (final value in [7, 7, 37, 7, 7, 7]) {
-      vote.add(soc(value));
-    }
-    expect(vote.socLocked, isNull);
-    final clean = DashboardScanVote();
-    for (var i = 0; i < 5; i++) {
-      clean.add(soc(7));
-    }
-    expect(clean.socLocked, 7);
-  });
+  test(
+    'a one-digit % waits while a two-digit one containing it is in view',
+    () {
+      DashboardLayoutReading soc(int value) =>
+          DashboardLayoutReading(soc: value, socConfident: true);
+      final vote = DashboardScanVote();
+      for (final value in [7, 7, 37, 7, 7, 7]) {
+        vote.add(soc(value));
+      }
+      expect(vote.socLocked, isNull);
+      final clean = DashboardScanVote();
+      for (var i = 0; i < 5; i++) {
+        clean.add(soc(7));
+      }
+      expect(clean.socLocked, 7);
+    },
+  );
 
   test('the hint asks to come closer once the zoom is used up', () {
     expect(

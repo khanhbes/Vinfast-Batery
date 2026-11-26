@@ -411,7 +411,7 @@ final List<AchievementDef> achievementCatalog = [
   _def(
     'timed_1',
     'Đặt hẹn giờ',
-    'Hoàn tất một phiên Sạc hẹn giờ.',
+    'Hoàn tất một phiên Sạc theo giờ.',
     AchievementCategory.sessions,
     _b,
     Icons.timer_rounded,
@@ -422,7 +422,7 @@ final List<AchievementDef> achievementCatalog = [
   _def(
     'timed_10',
     'Đúng giờ đúng hẹn',
-    'Hoàn tất 10 phiên Sạc hẹn giờ.',
+    'Hoàn tất 10 phiên Sạc theo giờ.',
     AchievementCategory.sessions,
     _s,
     Icons.alarm_on_rounded,
@@ -433,7 +433,7 @@ final List<AchievementDef> achievementCatalog = [
   _def(
     'timed_30',
     'Người giữ nhịp',
-    'Hoàn tất 30 phiên Sạc hẹn giờ.',
+    'Hoàn tất 30 phiên Sạc theo giờ.',
     AchievementCategory.sessions,
     _g,
     Icons.av_timer_rounded,

@@ -126,18 +126,18 @@ void main() {
         scale,
       );
       expect(tester.takeException(), isNull);
-      expect(find.byKey(const ValueKey('start-odo')), findsOneWidget);
+      expect(find.byKey(const ValueKey('reading-odo')), findsOneWidget);
       // Below the saved ODO: refused, nothing saved.
-      await tester.enterText(find.byKey(const ValueKey('start-odo')), '5000');
+      await tester.enterText(find.byKey(const ValueKey('reading-odo')), '5000');
       final confirm = find.byKey(const ValueKey('start-soc-confirm'));
       await tester.ensureVisible(confirm);
       await tester.pump();
       await tester.tap(confirm);
       await tester.pump();
       expect(odo, -1);
-      expect(find.textContaining('Nhỏ hơn ODO đã lưu'), findsOneWidget);
+      expect(find.textContaining('không thể nhỏ hơn'), findsOneWidget);
       // The scan fills it.
-      final scan = find.byKey(const ValueKey('start-soc-scan'));
+      final scan = find.byKey(const ValueKey('reading-camera'));
       await tester.ensureVisible(scan);
       await tester.pump();
       await tester.tap(scan);
@@ -167,7 +167,7 @@ void main() {
     expect(saved, [null]);
     await _pump(tester, SizedBox(height: 1100, child: sheet()), 1);
     await tester.pump();
-    await tester.enterText(find.byKey(const ValueKey('start-odo')), '5 430');
+    await tester.enterText(find.byKey(const ValueKey('reading-odo')), '5 430');
     await tester.ensureVisible(confirm);
     await tester.tap(confirm);
     await tester.pump();

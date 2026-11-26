@@ -185,6 +185,37 @@ class _NightChargingScreenState extends ConsumerState<NightChargingScreen> {
 
   NightChargingApi get _api => ref.read(nightChargingApiProvider);
 
+  /// Where the swipe that books the plan sits (QA 170, "Hẹn lại").
+  final _confirmAnchor = GlobalKey();
+
+  /// QA 170 (owner's choice): the last plan's target and wake time again in
+  /// one tap, then the % check (QA 148: tonight's number, read on the
+  /// gauge). Booking stays the swipe below, like every charge start.
+  Future<void> _repeatLast(NightPlan plan) async {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    setState(() {
+      _target = plan.targetSoc.clamp(80, 90);
+      final parts = plan.wakeAt.split(':');
+      if (parts.length == 2) {
+        _wake = TimeOfDay(
+          hour: int.tryParse(parts[0]) ?? _wake.hour,
+          minute: int.tryParse(parts[1]) ?? _wake.minute,
+        );
+      }
+    });
+    if (!_currentConfirmed && !await _confirmCurrent()) return;
+    if (!mounted) return;
+    await WidgetsBinding.instance.endOfFrame;
+    final anchor = _confirmAnchor.currentContext;
+    if (anchor == null || !anchor.mounted) return;
+    await Scrollable.ensureVisible(
+      anchor,
+      alignment: 0.8,
+      duration: reduced ? Duration.zero : const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
   /// QA 141: when the plan should start and finish, from the learned Wh per
   /// 1 % and charging power (the server picks the real start). Null when
   /// nothing is learned yet.
@@ -444,6 +475,19 @@ class _NightChargingScreenState extends ConsumerState<NightChargingScreen> {
                       _ => 'Lần hẹn trước chưa chạy được. Hãy hẹn lại.',
                     },
                   ),
+                if (plan != null) ...[
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    key: const ValueKey('night-repeat-last'),
+                    onPressed: _busy ? null : () => _repeatLast(plan),
+                    icon: const Icon(Icons.replay_rounded, size: 20),
+                    label: Text(
+                      'Hẹn lại như lần trước: ${plan.targetSoc}%, '
+                      'dậy ${plan.wakeAt}',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
                 const LuxeSectionLabel('Pin hiện tại'),
                 // QA 170 R-31 (owner's choice): the same % sheet as the
                 // Charge tab (with the gauge scan), not a slider of its own.
@@ -620,10 +664,13 @@ class _NightChargingScreenState extends ConsumerState<NightChargingScreen> {
                     )
                   else
                     // QA 141: short enough to fit (the % was cut off).
-                    ChargeConfirmControl(
-                      key: const ValueKey('night-confirm'),
-                      label: 'Vuốt để hẹn sạc $_target%',
-                      onConfirmed: _arm,
+                    KeyedSubtree(
+                      key: _confirmAnchor,
+                      child: ChargeConfirmControl(
+                        key: const ValueKey('night-confirm'),
+                        label: 'Vuốt để hẹn sạc $_target%',
+                        onConfirmed: _arm,
+                      ),
                     ),
                 ],
               ],

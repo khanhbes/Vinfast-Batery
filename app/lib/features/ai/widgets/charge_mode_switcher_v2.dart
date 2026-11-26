@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/theme/luxe_theme.dart';
 
-/// Two-mode switch (Sạc AI / Sạc hẹn giờ): a glass track with a brushed
+/// Two-mode switch (Sạc AI / Sạc theo giờ): a glass track with a brushed
 /// platinum puck that glides between the options.
 class ChargeModeSwitcherV2 extends StatelessWidget {
   const ChargeModeSwitcherV2({
@@ -21,7 +21,7 @@ class ChargeModeSwitcherV2 extends StatelessWidget {
         ? Duration.zero
         : const Duration(milliseconds: 420);
     return Semantics(
-      label: isAiMode ? 'Đang chọn sạc theo AI' : 'Đang chọn sạc hẹn giờ',
+      label: isAiMode ? 'Đang chọn sạc theo AI' : 'Đang chọn sạc theo giờ',
       child: Container(
         height: 56,
         padding: const EdgeInsets.all(4),
@@ -80,7 +80,7 @@ class ChargeModeSwitcherV2 extends StatelessWidget {
                 Expanded(
                   child: _ModeTab(
                     icon: Icons.schedule_rounded,
-                    label: 'Sạc hẹn giờ',
+                    label: 'Sạc theo giờ',
                     selected: !isAiMode,
                     duration: duration,
                     onTap: () => _select(false),
