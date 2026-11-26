@@ -61,11 +61,21 @@ if (-not $match.Success) {
 }
 $decode = @'
 import base64, sys, zlib, json
-data = json.loads(zlib.decompress(base64.b64decode(sys.argv[1])))
+data = json.loads(zlib.decompress(base64.b64decode(open(sys.argv[1], encoding="ascii").read())))
 json.dump(data, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 learned = data.get("learned") or {}
 print("found:", data.get("found"), "| samples:", len(learned.get("samples") or []),
       "| ledger:", len(learned.get("ledger") or []))
 '@
-$decode | python -I - $match.Groups[1].Value $OutFile
+# Through a temporary file, not an argument: a long ledger passes the
+# 32 767-character limit of a Windows command line (seen 26/11/2026 in
+# read_charge_sessions.ps1).
+$blob = Join-Path ([IO.Path]::GetTempPath()) "qa157_$([guid]::NewGuid().ToString('N')).b64"
+try {
+    [IO.File]::WriteAllText($blob, $match.Groups[1].Value)
+    $decode | python -I - $blob $OutFile
+    if ($LASTEXITCODE -ne 0) { throw 'Could not decode the ledger (see the output above).' }
+} finally {
+    Remove-Item -LiteralPath $blob -Force -ErrorAction SilentlyContinue
+}
 Write-Host "Saved to $((Resolve-Path $OutFile).Path)"

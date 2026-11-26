@@ -64,10 +64,20 @@ if (-not $match.Success) {
 }
 $decode = @'
 import base64, sys, zlib, json
-data = json.loads(zlib.decompress(base64.b64decode(sys.argv[1])))
+data = json.loads(zlib.decompress(base64.b64decode(open(sys.argv[1], encoding="ascii").read())))
 json.dump(data, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 sessions = data.get("sessions") or []
 print("sessions:", len(sessions), "| with a curve:", sum(1 for s in sessions if s.get("curve")))
 '@
-$decode | python -I - $match.Groups[1].Value $OutFile
+# The result goes through a temporary file: as an argument it passed the
+# 32 767-character limit of a Windows command line once the sessions grew
+# ("The filename or extension is too long", 26/11/2026).
+$blob = Join-Path ([IO.Path]::GetTempPath()) "qa166_$([guid]::NewGuid().ToString('N')).b64"
+try {
+    [IO.File]::WriteAllText($blob, $match.Groups[1].Value)
+    $decode | python -I - $blob $OutFile
+    if ($LASTEXITCODE -ne 0) { throw 'Could not decode the sessions (see the output above).' }
+} finally {
+    Remove-Item -LiteralPath $blob -Force -ErrorAction SilentlyContinue
+}
 Write-Host "Saved to $((Resolve-Path $OutFile).Path)"
