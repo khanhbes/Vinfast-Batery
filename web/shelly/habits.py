@@ -132,40 +132,40 @@ def charge_habits(sessions, *, now: datetime, wh_per_pct: float | None = None,
         # QA 150: the opposite rule. A lead-acid battery left partly charged
         # sulphates; it wants a full charge after use.
         if stats["fullShare"] >= 0.5:
-            comments.append({"level": "good", "text": "Thường sạc đầy, đúng với ắc quy chì."})
+            comments.append({"level": "good", "stat": "fullShare", "text": "Thường sạc đầy, đúng với ắc quy chì."})
         else:
             score -= 20 if stats["fullShare"] < 0.25 else 8
-            comments.append({"level": "warn" if stats["fullShare"] < 0.25 else "info", "text":
+            comments.append({"level": "warn" if stats["fullShare"] < 0.25 else "info", "stat": "fullShare", "text":
                 f"Chỉ {round(stats['fullShare'] * 100)}% số lần sạc lên gần đầy. Ắc quy chì để lưng chừng lâu ngày sẽ mau yếu."})
             suggestions.append("Ắc quy chì nên sạc đầy sau mỗi lần dùng.")
     elif stats["extraFullShare"] > 0.5:
         score -= 25
-        comments.append({"level": "warn", "text":
+        comments.append({"level": "warn", "stat": "fullShare", "text":
             f"{round(stats['extraFullShare'] * 100)}% số lần sạc lên gần 100%. Giữ pin đầy lâu làm pin chai nhanh hơn."})
         suggestions.append("Hằng ngày dừng ở 80–90%; sạc đầy khi sắp đi xa hoặc khi Pinova nhắc.")
     elif stats["extraFullShare"] > 0.25:
         score -= 8
-        comments.append({"level": "info", "text":
+        comments.append({"level": "info", "stat": "fullShare", "text":
             f"{round(stats['extraFullShare'] * 100)}% số lần sạc lên gần 100%: được, nhưng nên ít hơn."})
     else:
-        comments.append({"level": "good", "text": "Ít khi sạc tới 100%, tốt cho tuổi thọ pin."})
+        comments.append({"level": "good", "stat": "fullShare", "text": "Ít khi sạc tới 100%, tốt cho tuổi thọ pin."})
     if not lead_acid and calibration:
         comments.append({"level": "good", "text":
             f"{calibration} lần sạc đầy để đồng hồ xe chính xác lại, không tính là sạc đầy quá nhiều."})
     if stats["lowStartShare"] > 0.3:
         score -= 25
-        comments.append({"level": "warn", "text":
+        comments.append({"level": "warn", "stat": "lowStartShare", "text":
             f"{round(stats['lowStartShare'] * 100)}% số lần bắt đầu sạc khi pin dưới {LOW_PCT}%. Xả sâu thường xuyên hại pin."})
         suggestions.append(f"Cắm sạc khi pin còn khoảng 20–30%, tránh để dưới {LOW_PCT}%.")
     elif stats["lowStartShare"] > 0.1:
         score -= 8
-        comments.append({"level": "info", "text":
+        comments.append({"level": "info", "stat": "lowStartShare", "text":
             f"Thỉnh thoảng ({round(stats['lowStartShare'] * 100)}%) để pin xuống dưới {LOW_PCT}% mới sạc."})
     else:
-        comments.append({"level": "good", "text": f"Hầu như không để pin xuống dưới {LOW_PCT}%."})
+        comments.append({"level": "good", "stat": "lowStartShare", "text": f"Hầu như không để pin xuống dưới {LOW_PCT}%."})
     if stats["perWeek"] > 7:
         score -= 5
-        comments.append({"level": "info", "text":
+        comments.append({"level": "info", "stat": "perWeek", "text":
             f"Sạc khoảng {stats['perWeek']} lần mỗi tuần: nhiều lần ngắn vẫn ổn, không cần cắm sau mỗi chuyến."})
     if stats["maxOutletTempC"] is not None and stats["maxOutletTempC"] >= 60:
         score -= 15
