@@ -1,0 +1,34 @@
+{
+  "lastProbe": "health=200 ready=200 fb=ready",
+  "peers": [
+    {
+      "shapeHash": "c79c44b6782b65cb0846dc9b7c095ccd24502194def1b5e42a954ef6f762e8cb",
+      "name": "vinfast-ai",
+      "revision": "vinfast-ai--c701x0v",
+      "image": "vinfastbatteryf1c11a09.azurecr.io/vinfast-ai:b7a04fdbca-qa-20261006-task78"
+    },
+    {
+      "shapeHash": "aecf8473e95c4bb193b9acd09d71194a3ef253929e2a82600dc19b199b6fb46c",
+      "name": "vinfast-worker-control",
+      "revision": "vinfast-worker-control--0000036",
+      "image": "vinfastbatteryf1c11a09.azurecr.io/vinfast-worker@sha256:89e74cd33dbc9950713fbd537b8bcb4a52a44b5b945824f8eb1b1bf2840f95d9"
+    }
+  ],
+  "proposedImage": "vinfastbatteryf1c11a09.azurecr.io/vinfast-api@sha256:eea7074700104c77ff03093531a377379efd2477fbb2a2ac292a845d3c30265c",
+  "execute": true,
+  "afterShapeHash": "3f583ee6c4e170376ef2d1852817d3e9be01069590d255577f40e34424bb7e48",
+  "healthStatus": 200,
+  "beforeRevision": "vinfast-api--api106-1119101427",
+  "firebaseReady": true,
+  "hardwareDisabled": false,
+  "beforeShapeHash": "3f583ee6c4e170376ef2d1852817d3e9be01069590d255577f40e34424bb7e48",
+  "noRelayCalls": true,
+  "rolledBack": false,
+  "beforeImage": "vinfastbatteryf1c11a09.azurecr.io/vinfast-api@sha256:059175fb64b1d12f8bfaa4dfcbb03fce2e743290b965252ee69936160a302261",
+  "afterRevision": "vinfast-api--api106-1125171515",
+  "sourceSha": "220f7753196c6d5ab1b4dc967f1efcfa4bb262e5",
+  "requestIdsPresent": true,
+  "succeeded": true,
+  "stage": "verified",
+  "readinessStatus": 200
+}
