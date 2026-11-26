@@ -17,6 +17,9 @@ what the plug measures with what this vehicle normally does:
 Thresholds marked "prior" are starting values until the owner's extended
 export is replayed (web/scripts/qa167_anomaly_replay.py); the warning budget
 is about 1 false warning in 20 sessions, alarms none on any real session.
+The plug temperature was measured on that export (26/11/2026): like apower,
+the Cloud changes it only in steps of about 5 °C while charging steadily, so
+the temperature rules work in steps, not tenths of a degree.
 """
 from __future__ import annotations
 
@@ -45,10 +48,19 @@ CUSUM_SHIFT = 0.05            # sustained shift worth a warning: 5 % of steady p
 CUSUM_H_SIGMAS = 4.0          # prior decision interval (replay: 0 warnings on 14 real sessions)
 POWER_SIGMA_FLOOR = 0.01      # 1 % of steady power
 TEMP_WARN_C = 65.0            # SmartChargeSafetyPolicy.warning_temperature_c (defined, unused before)
-TEMP_WARN_Z = 4.0             # prior
-TEMP_ALARM_Z = 8.0            # prior
-TEMP_ALARM_FLOOR_C = 10.0     # prior: never cut for less than 10 °C above the expected warm-up
-TEMP_SIGMA_FLOOR_C = 1.5
+TEMP_WARN_Z = 4.0             # 600 simulated 5 °C-step sessions: 1.3-1.8 % false warnings
+# Measured 26/11/2026 on the owner's 14 sessions: during steady charging the
+# Cloud reports the plug temperature only when it moved about 5 °C (steps
+# 4.2-5.8 °C); the reported warm-up is one or two steps (4.2-11.3 °C).
+TEMP_STEP_C = 5.0
+# The start and the peak each lag the true value by up to one step: the SD of
+# that difference is step/sqrt(6). Below it a one-step difference looked like
+# heating (1.5 °C gave a false warning on a real session, 8-14 % simulated).
+TEMP_SIGMA_FLOOR_C = TEMP_STEP_C / math.sqrt(6)
+# Real sessions reach z 3.1 at most (x1.5 = 4.7). 6 keeps the cut about
+# 12 °C above the usual warm-up, as before; 8 missed 16 % of +25 °C faults.
+TEMP_ALARM_Z = 6.0
+TEMP_ALARM_FLOOR_C = 10.0     # never cut for less than 10 °C above the expected warm-up (two steps)
 VOLT_MIN, VOLT_MAX = 200.0, 250.0   # SmartChargeSafetyPolicy warning band
 ENERGY_WARN_SIGMAS = 2.0
 ENERGY_ALARM_SIGMAS = 3.0

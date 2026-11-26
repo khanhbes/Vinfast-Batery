@@ -5,6 +5,7 @@ Synthetic sessions use what was measured on the owner's 17 curves: steady
 about once a minute with jitter, the counter updated at minute boundaries.
 Faults are injected on top and must be caught; normal sessions must not.
 """
+import math
 import random
 
 from shelly import charge_anomaly as ca
@@ -14,11 +15,14 @@ WH_PCT = 26.5
 
 
 def _session(minutes=150, *, seed=0, power=lambda m: P, apower=lambda m, p: 444.4, temp=None,
-             start_soc=20.0, extra=None):
-    """Reads (dicts) and the stored samples of one session."""
+             start_soc=20.0, extra=None, temp_step=None):
+    """Reads (dicts) and the stored samples of one session. With ``temp_step``
+    the plug temperature is reported as the Cloud does: only once it moved a
+    step, and the value at the start may be stale by up to a step either way."""
     rng = random.Random(seed)
     t0, t, energy, reads, samples = 1_800_000_000.0, 0.0, 0.0, [], []
     last_minute_energy = 0.0
+    reported_temp = None
     while t < minutes * 60:
         dt = 60 + rng.uniform(-8, 8)
         m = t / 60.0
@@ -28,8 +32,15 @@ def _session(minutes=150, *, seed=0, power=lambda m: P, apower=lambda m, p: 444.
         # the Cloud's counter is the value at the last minute boundary
         reported = energy - p * ((t0 + t) % 60) / 3600.0
         last_minute_energy = max(last_minute_energy, reported)
+        value = temp(m) if temp else None
+        if value is not None and temp_step:
+            if reported_temp is None:
+                reported_temp = temp(0) + rng.uniform(-0.95, 0.95) * temp_step
+            if abs(value - reported_temp) >= temp_step:
+                reported_temp = round(value, 2)
+            value = reported_temp
         read = {"relay": True, "powerW": apower(m, p), "energyWh": last_minute_energy,
-                "voltageV": 228.0, "tempC": temp(m) if temp else None}
+                "voltageV": 228.0, "tempC": value}
         if extra:
             read.update(extra(m) or {})
         reads.append((t0 + t, read))
@@ -132,6 +143,57 @@ def test_plug_heating_beyond_its_usual_warm_up_cuts():
     hot = lambda m: warm(m) + (max(0, m - 60) * 0.6)        # noqa: E731
     _, events = _run(_session(temp=hot), ref)
     assert "temperature_rise" in _kinds(events, "alarm")
+
+
+def _warm_up(seed):
+    """A true warm-up like the owner's plug at 450 W: reported 4.2-11.3 °C.
+    Its own random stream: sharing the session's seed tied the rise to the
+    stale start value."""
+    rng = random.Random(f"warm-up-{seed}")
+    start, rise, tau = rng.uniform(33, 45), rng.uniform(5.5, 11.5), rng.uniform(12, 45)
+    return lambda m: start + rise * (1 - math.exp(-m / tau))
+
+
+def _stepped_reference(group):
+    ref = ca.empty_reference()
+    for i in range(10):
+        seed = 1000 * group + i
+        _, _, samples, _ = _session(minutes=STEPPED_MINUTES[i % 5], seed=seed, temp=_warm_up(seed),
+                                    temp_step=ca.TEMP_STEP_C)
+        ref = ca.update_reference(ref, ca.session_features(samples), normal=True, at=f"2026-11-{i + 1:02d}")
+    ref["evaluated"] = ca.SHADOW_SESSIONS
+    return ref
+
+
+STEPPED_MINUTES = (80, 120, 150, 200, 250)
+
+
+def test_plug_temperature_in_cloud_steps_is_not_heating():
+    """Measured 26/11/2026: the Cloud reports the plug temperature in steps of
+    about 5 °C, so one session warms up one step and the next two. The old
+    values (1.5 °C floor, cut at z 8) gave 8 false warnings in 120 and caught
+    17 of 24 faults of +25 °C; the warning budget is 1 in 20."""
+    warned = sessions = caught = faults = 0
+    for group in range(1, 7):
+        ref = _stepped_reference(group)
+        assert ca.reference_values(ref)["riseSigmaC"] >= ca.TEMP_STEP_C / math.sqrt(6)
+        for i in range(20):
+            seed = 1000 * group + 100 + i
+            session = _session(minutes=STEPPED_MINUTES[i % 5], seed=seed, temp=_warm_up(seed),
+                               temp_step=ca.TEMP_STEP_C)
+            _, events = _run(session, ref)
+            assert not _kinds(events, "alarm"), (seed, events)
+            warned += "temperature_rise" in _kinds(events, "warning")
+            sessions += 1
+        for i in range(4):
+            seed = 1000 * group + 500 + i
+            warm = _warm_up(seed)
+            hot = _session(seed=seed, temp=lambda m, w=warm: w(m) + (25.0 if m > 60 else 0.0),
+                           temp_step=ca.TEMP_STEP_C)
+            caught += "temperature_rise" in _kinds(_run(hot, ref)[1], "alarm")
+            faults += 1
+    assert warned <= sessions / 20, warned
+    assert caught >= faults - 1, (caught, faults)
 
 
 def test_the_plugs_own_flags():
