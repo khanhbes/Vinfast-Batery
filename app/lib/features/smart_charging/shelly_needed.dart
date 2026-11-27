@@ -15,12 +15,17 @@ class ShellyNeeded extends StatelessWidget {
     required this.what,
     this.child,
     this.coordinator,
+    this.quiet = false,
   });
 
   /// What needs the plug, e.g. "Lịch sử sạc".
   final String what;
   final Widget? child;
   final ShellyConnectionCoordinator? coordinator;
+
+  /// Shows nothing (not the line) while no plug is linked: for blocks that
+  /// only work with the plug, when the screen already shows the line.
+  final bool quiet;
 
   static bool linked(ShellyConnectionSnapshot? s) =>
       s?.isLinked == true || s?.state == ShellyConnectionFlowState.connected;
@@ -33,6 +38,7 @@ class ShellyNeeded extends StatelessWidget {
       initialData: source.current,
       builder: (context, snapshot) {
         if (linked(snapshot.data)) return child ?? const SizedBox.shrink();
+        if (quiet) return const SizedBox.shrink();
         return ShellyNeededLine(what: what);
       },
     );

@@ -133,6 +133,11 @@ void main() {
     expect(find.byKey(const ValueKey('shelly-needed')), findsOneWidget);
     expect(find.byKey(const ValueKey('health-need-data')), findsNothing);
     expect(find.byKey(const ValueKey('health-soh')), findsNothing);
+    // Device check 27/11: the test and the assessment need the plug too;
+    // they only led back to the same line.
+    expect(find.byKey(const ValueKey('shelly-needed')), findsOneWidget);
+    expect(find.byKey(const ValueKey('health-assessment')), findsNothing);
+    expect(find.text('BÀI KIỂM TRA PIN'), findsNothing);
   });
 
   for (final scale in [1.0, 2.0]) {

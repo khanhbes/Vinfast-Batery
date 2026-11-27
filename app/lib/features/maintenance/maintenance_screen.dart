@@ -204,9 +204,12 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
                     ),
                   ),
                 ),
-              SliverToBoxAdapter(
-                child: LuxeReveal(index: 2, child: _buildFilterChips(counts)),
-              ),
+              // A lone "Tất cả 0" filters nothing: no chips until there is a
+              // milestone (QA 170 device check).
+              if (counts.total > 0)
+                SliverToBoxAdapter(
+                  child: LuxeReveal(index: 2, child: _buildFilterChips(counts)),
+                ),
               if (filtered.isEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
@@ -297,8 +300,12 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
                 ),
               ),
           ],
-          const SizedBox(height: 16),
-          OdoTrack(currentOdo: _currentOdo, tasks: tasks),
+          // Without an ODO the rail would place the bike at "0 km" and count
+          // "còn … km" from it: a made-up number (QA 170 device check).
+          if (_odoKnown) ...[
+            const SizedBox(height: 16),
+            OdoTrack(currentOdo: _currentOdo, tasks: tasks),
+          ],
         ],
       ),
     );

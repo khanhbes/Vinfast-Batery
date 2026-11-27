@@ -839,6 +839,33 @@ class _Body extends ConsumerWidget {
     // adds how the figure was made.
     final dev = ref.watch(devViewProvider).on;
     final monthly = (health.tracking?.monthly.length ?? 0) >= 2;
+    final plugBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const LuxeSectionLabel('Bài kiểm tra pin'),
+        if (health.full)
+          _TestCard(health: health, vehicleId: vehicleId, dev: dev)
+        else
+          PremiumLocked(
+            feature: PremiumFeature.batteryHealth,
+            // QA 143: the PRO tag sat on top of the text.
+            reserveTagSpace: true,
+            child: const LuxeNotice(
+              icon: Icons.science_rounded,
+              message: 'Đo dung lượng thật trong một lần sạc.',
+            ),
+          ),
+        const SizedBox(height: 12),
+        // QA 140: the overall assessment of the owner's charging habits.
+        FilledButton.icon(
+          key: const ValueKey('health-assessment'),
+          onPressed: () => ChargeHabitsScreen.open(context, vehicleId),
+          icon: const Icon(Icons.insights_rounded, size: 18),
+          label: const Text('Đánh giá tổng quát cách sạc'),
+        ),
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -878,27 +905,13 @@ class _Body extends ConsumerWidget {
           const LuxeSectionLabel('Từng lần sạc'),
           _ChargeList(charges: health.charges),
         ],
-        const LuxeSectionLabel('Bài kiểm tra pin'),
-        if (health.full)
-          _TestCard(health: health, vehicleId: vehicleId, dev: dev)
+        // Device check 27/11: the test and the assessment both need charges
+        // through the plug. With no plug and no figures yet they only led to
+        // the same "cần ổ Shelly" line, so they wait for the plug.
+        if (HealthVerdict.of(health) != null)
+          plugBlock
         else
-          PremiumLocked(
-            feature: PremiumFeature.batteryHealth,
-            // QA 143: the PRO tag sat on top of the text.
-            reserveTagSpace: true,
-            child: const LuxeNotice(
-              icon: Icons.science_rounded,
-              message: 'Đo dung lượng thật trong một lần sạc.',
-            ),
-          ),
-        const SizedBox(height: 12),
-        // QA 140: the overall assessment of the owner's charging habits.
-        FilledButton.icon(
-          key: const ValueKey('health-assessment'),
-          onPressed: () => ChargeHabitsScreen.open(context, vehicleId),
-          icon: const Icon(Icons.insights_rounded, size: 18),
-          label: const Text('Đánh giá tổng quát cách sạc'),
-        ),
+          ShellyNeeded(what: 'Sức khỏe pin', quiet: true, child: plugBlock),
         const SizedBox(height: 16),
         if (dev)
           const LuxeNotice(
