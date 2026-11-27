@@ -19,6 +19,7 @@ class _Probe extends DiagnosticsProbe {
     this.ready = 200,
     this.notifications = PermissionStatus.granted,
     this.camera = PermissionStatus.granted,
+    this.backgroundStatus = PermissionStatus.granted,
     this.shellySnapshot = const ShellyConnectionSnapshot(
       state: ShellyConnectionFlowState.connected,
       isLinked: true,
@@ -28,7 +29,11 @@ class _Probe extends DiagnosticsProbe {
   final int? ready;
   final PermissionStatus notifications;
   final PermissionStatus camera;
+  final PermissionStatus backgroundStatus;
   final ShellyConnectionSnapshot shellySnapshot;
+
+  @override
+  Future<PermissionStatus?> background() async => backgroundStatus;
 
   @override
   Future<String> appVersion() async => '1.3.0+197';
@@ -285,4 +290,19 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
   }
+
+  testWidgets('battery not unrestricted: the fix opens settings, it is '
+      'not a dead "Cho phép"', (tester) async {
+    // Device check 27/11: "Cho phép" asked for a permission the app does
+    // not declare, so nothing happened however often it was tapped.
+    await _pump(
+      tester,
+      const HelpCenterScreen(),
+      1,
+      probe: const _Probe(backgroundStatus: PermissionStatus.denied),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Mở cài đặt'), findsOneWidget);
+    expect(find.text('Cho phép'), findsNothing);
+  });
 }

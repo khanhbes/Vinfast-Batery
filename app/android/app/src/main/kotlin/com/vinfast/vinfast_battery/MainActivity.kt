@@ -1,5 +1,7 @@
 package com.vinfast.vinfast_battery
 
+import android.os.PowerManager
+import android.content.Context
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
@@ -102,6 +104,13 @@ class MainActivity : FlutterActivity() {
         // network settings; the owner changes them, the app never does.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.vinfast.battery/settings")
             .setMethodCallHandler { call, result ->
+                if (call.method == "batteryUnrestricted") {
+                    // Read only: whether the owner set Pinova's battery use
+                    // to unrestricted (no permission needed to read it).
+                    val power = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                    result.success(power?.isIgnoringBatteryOptimizations(packageName))
+                    return@setMethodCallHandler
+                }
                 if (call.method != "network") {
                     result.notImplemented()
                     return@setMethodCallHandler

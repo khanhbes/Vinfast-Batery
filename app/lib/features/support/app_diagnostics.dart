@@ -7,6 +7,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../core/services/system_settings.dart';
+
 import '../../core/constants/app_constants.dart';
 import '../../core/services/installed_version.dart';
 import '../../data/models/entitlement.dart';
@@ -102,6 +104,15 @@ class DiagnosticsProbe {
     }
   }
 
+  /// Android "battery: unrestricted" for Pinova, read from PowerManager
+  /// (permission_handler always says denied for it: the app does not
+  /// declare the request permission, see the help-center fix).
+  Future<PermissionStatus?> background() async {
+    final allowed = await SystemSettings.batteryUnrestricted();
+    if (allowed == null) return null;
+    return allowed ? PermissionStatus.granted : PermissionStatus.denied;
+  }
+
   Future<PermissionStatus?> permission(Permission permission) async {
     try {
       return await permission.status;
@@ -144,7 +155,7 @@ class AppDiagnostics {
       probe.permission(Permission.notification),
       probe.permission(Permission.camera),
       android
-          ? probe.permission(Permission.ignoreBatteryOptimizations)
+          ? probe.background()
           : Future<PermissionStatus?>.value(),
     ]);
     final version = results[0]! as String;
@@ -255,6 +266,7 @@ class AppDiagnostics {
           badText:
               'Android có thể dừng app khi tắt màn hình; theo dõi sạc và thông báo có thể trễ.',
           fix: CheckFix.allowBackground,
+          fixLabel: 'Mở cài đặt',
           warnOnly: true,
         ),
       );
@@ -359,6 +371,7 @@ class AppDiagnostics {
     required String badText,
     required CheckFix fix,
     bool warnOnly = false,
+    String fixLabel = 'Cho phép',
   }) {
     if (status == null) {
       return DiagnosticCheck(
@@ -383,7 +396,7 @@ class AppDiagnostics {
       status: warnOnly ? CheckStatus.warn : CheckStatus.fail,
       detail: badText,
       fix: blocked ? CheckFix.openAppSettings : fix,
-      fixLabel: blocked ? 'Mở cài đặt' : 'Cho phép',
+      fixLabel: blocked ? 'Mở cài đặt' : fixLabel,
       optional: warnOnly && id == 'camera',
     );
   }

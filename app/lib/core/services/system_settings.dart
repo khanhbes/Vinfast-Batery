@@ -21,4 +21,15 @@ abstract final class SystemSettings {
       return false;
     }
   }
+
+  /// Android: Pinova is not battery-optimised ("Không hạn chế"); null when
+  /// it cannot be read (iOS, an old phone, no channel in tests).
+  static Future<bool?> batteryUnrestricted() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      return await _channel.invokeMethod<bool>('batteryUnrestricted');
+    } on Object {
+      return null;
+    }
+  }
 }

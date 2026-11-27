@@ -138,8 +138,14 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen>
         await Permission.camera.request();
         await _check();
       case CheckFix.allowBackground:
-        await Permission.ignoreBatteryOptimizations.request();
-        await _check();
+        // Device check 27/11: asking for the "ignore battery optimisation"
+        // permission did nothing (the app does not declare it, and Google
+        // Play limits it), so the button looked dead. The owner turns it off
+        // in Pinova's own settings page; the check runs again on return.
+        AppPopup.showInfo(
+          'Chọn Pin (hoặc Tiết kiệm pin) rồi chọn Không hạn chế.',
+        );
+        await openAppSettings();
       case CheckFix.openAppSettings:
         await openAppSettings();
     }
