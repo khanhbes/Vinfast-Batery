@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+
+import '../../core/services/dashboard_model_sync.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/app_providers.dart';
@@ -528,6 +530,8 @@ class _AuthenticatedRootState extends ConsumerState<_AuthenticatedRoot>
       // Authenticated bootstrap (di chuyển từ main.dart — chạy SAU khi auth sẵn sàng)
       await _runAuthenticatedBootstrap();
       await AuthService().checkForegroundAccount(force: true);
+      // The owner's dashboard detector: once a day, on Wi-Fi, never waited on.
+      unawaited(DashboardModelSync.instance.ensure().then((_) {}, onError: (_) {}));
     });
   }
 

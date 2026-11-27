@@ -1,7 +1,7 @@
 {
   "task": "dashboard_detector",
   "architecture": "YOLO26-s (Ultralytics), object detection",
-  "status": "awaiting_upload",
+  "status": "uploaded",
   "upload": "Put the trained weights here as dashboard_yolo26s.pt (git-ignored). Class order is read from the .pt (model.names), not from this list.",
   "runtime": "Not wired into the app or server yet; the scan path stays SevenSegmentReader until this model beats it on test/unit/qa156_scan_bench_test.dart (AGENTS QA 156/159).",
   "classes": {
@@ -26,5 +26,43 @@
     "ind_park": "green P icon, scooter stopped (ODO mode)"
   },
   "active": null,
-  "versions": []
+  "versions": [
+    {
+      "version": "yolo26s-20261127",
+      "file": "dashboard_yolo26s.pt",
+      "bytes": 20372357,
+      "trainedAt": "2026-11-27T09:15:40",
+      "ultralytics": "8.4.55",
+      "imgsz": 640,
+      "epochs": 300,
+      "val": {
+        "precision": 0.9599,
+        "recall": 0.9645,
+        "mAP50": 0.9887,
+        "mAP50_95": 0.8185
+      },
+      "fixtureCheck": "8/8 app/test/fixtures/dashboard photos read right (%, ODO, °C) at conf 0.25, digits grouped by field box; fixtures may overlap the training set"
+    }
+  ],
+  "classOrder": [
+    "battery_icon",
+    "d0",
+    "d1",
+    "d2",
+    "d3",
+    "d4",
+    "d5",
+    "d6",
+    "d7",
+    "d8",
+    "d9",
+    "f_km",
+    "f_pct",
+    "f_temp",
+    "ind_park",
+    "ind_ready",
+    "lbl_odo",
+    "lbl_trip",
+    "screen"
+  ]
 }

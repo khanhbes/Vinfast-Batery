@@ -14,6 +14,7 @@ import {
   Crown,
   LifeBuoy,
   Lightbulb,
+  ScanLine,
 } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { cn } from '@/lib/utils';
@@ -66,6 +67,7 @@ export function Sidebar({ onSignOut }: { onSignOut: () => void }) {
         items: [
           { icon: Bot, label: 'Pinova', path: '/assistant' },
           { icon: Lightbulb, label: 'Mẹo nhỏ', path: '/assistant/tips' },
+          { icon: ScanLine, label: 'Mô hình quét đồng hồ', path: '/scan-models' },
           { icon: BrainCircuit, label: 'Mô hình AI', path: '/ai' },
           { icon: Crown, label: 'Gói & Khuyến mại', path: '/premium' },
           { icon: LifeBuoy, label: 'Hỗ trợ', path: '/support', badgeCount: pendingTickets > 0 ? pendingTickets : undefined },

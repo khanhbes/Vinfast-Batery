@@ -18,3 +18,5 @@ Pillow>=11.0.0
 # Vehicle catalog media (Azure Blob, managed identity)
 azure-storage-blob>=12.20.0
 azure-identity>=1.17.0
+# Dashboard detector (owner's YOLO26-s, ONNX)
+onnxruntime>=1.17.0

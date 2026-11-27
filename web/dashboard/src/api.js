@@ -262,3 +262,29 @@ export const adminSaveTip = (id, data) =>
   apiFetch('/api/admin/tips/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify(data) })
 export const adminHideTip = (id) =>
   apiFetch('/api/admin/tips/' + encodeURIComponent(id), { method: 'DELETE' })
+
+// ── Dashboard detector versions (owner's YOLO26-s; phones TFLite, server ONNX) ──
+export const scanModelsList = () => apiFetch('/api/admin/scan-models', { silent: true })
+export async function scanModelUpload(manifestText, onnxFile, tfliteFile) {
+  const token = await getToken()
+  const form = new FormData()
+  form.append('manifest', manifestText)
+  form.append('onnx', onnxFile)
+  form.append('tflite', tfliteFile)
+  return requestPortal(`${BASE}/api/admin/scan-models`, {
+    method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form, timeoutMs: 300_000,
+  })
+}
+export const scanModelActivate = (version) =>
+  apiFetch(`/api/admin/scan-models/${encodeURIComponent(version)}/activate`, { method: 'POST', body: '{}' })
+export const scanModelRollback = () =>
+  apiFetch('/api/admin/scan-models/rollback', { method: 'POST', body: '{}' })
+export async function scanModelPredict(version, imageFile, lastOdoKm) {
+  const token = await getToken()
+  const form = new FormData()
+  form.append('image', imageFile)
+  if (lastOdoKm !== undefined && lastOdoKm !== null && lastOdoKm !== '') form.append('lastOdoKm', String(lastOdoKm))
+  return requestPortal(`${BASE}/api/admin/scan-models/${encodeURIComponent(version)}/predict`, {
+    method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form, timeoutMs: 120_000,
+  })
+}

@@ -25,6 +25,7 @@ const titles: Record<string, string> = {
   '/shelly': 'Thiết bị Shelly',
   '/assistant': 'Pinova',
   '/assistant/tips': 'Mẹo nhỏ',
+  '/scan-models': 'Mô hình quét đồng hồ',
   '/premium': 'Gói & Khuyến mại',
   '/support': 'Hỗ trợ',
   '/develop': 'Công cụ kỹ thuật',

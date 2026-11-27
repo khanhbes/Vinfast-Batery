@@ -75,6 +75,28 @@ resource dispatchWriter 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   }
 }
 
+// Dashboard detector versions (owner's YOLO26-s): private, no public
+// access; the API reads and writes with its identity and serves phones
+// signed in (web/scan/model_registry.py).
+param scanModelContainerName string = 'scan-models'
+
+resource scanModels 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobs
+  name: scanModelContainerName
+  properties: { publicAccess: 'None' }
+}
+
+resource scanModelWriter 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(scanModels.id, apiIdentity.id, 'BlobDataContributor')
+  scope: scanModels
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'ba92f5b4-2d11-453d-a403-e96b0029c9fe')
+    principalId: apiIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+output scanModelContainerName string = scanModels.name
 output dispatchTableName string = dispatchTable.name
 output mediaStorageName string = media.name
 output containerName string = container.name

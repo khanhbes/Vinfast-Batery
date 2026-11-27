@@ -1,2 +1,2 @@
-# Training weights stay on the machine; exported .onnx/.tflite are versioned once accepted
 *.pt
+dist/

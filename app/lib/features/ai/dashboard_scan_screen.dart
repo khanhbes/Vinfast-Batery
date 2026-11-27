@@ -23,6 +23,8 @@ import '../../data/services/dashboard_layout_parser.dart';
 import '../../data/services/dashboard_reader.dart';
 import '../../data/services/dashboard_templates.dart';
 import '../../data/services/seven_segment_reader.dart';
+import '../../data/services/yolo_dashboard_reader.dart';
+import '../../core/services/dashboard_model_sync.dart';
 import '../../core/services/guide_registry.dart';
 import '../../core/widgets/offline_dock.dart';
 import '../../core/services/screen_tour.dart';
@@ -199,10 +201,36 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
   bool _aiAsked = false;
   bool _aiAssisted = false;
 
+  /// The owner's dashboard detector when the phone has it; without it the
+  /// 7-segment reader reads every frame, as before.
+  YoloDashboardReader? _yolo;
+  Future<void>? _inflight;
+
+  Future<void> _loadYolo() async {
+    try {
+      var local = await DashboardModelSync.instance.current();
+      // No model yet: fetch it now (also on mobile data, the owner is
+      // waiting); this scan uses it as soon as it is ready.
+      local ??= await DashboardModelSync.instance.ensure(userWaiting: true);
+      if (local == null || !mounted) return;
+      final reader = YoloDashboardReader.open(local.file, local.info.version);
+      if (!mounted) {
+        reader?.close();
+        return;
+      }
+      _yolo = reader;
+      _log.line('yolo ${reader == null ? 'unusable' : local.info.version}');
+    } on Object catch (e) {
+      _log.line('yolo failed ${e.runtimeType}');
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // ignore: discarded_futures
+    _loadYolo();
     _log.open().whenComplete(_start);
     // QA 170 R-40: the floating offline pill covered "Chụp ảnh"; like the
     // Stop button, nothing floats over this screen's bottom controls.
@@ -226,6 +254,17 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
     _aiTimer?.cancel();
     _stopCamera();
     _recognizer?.close();
+    final yolo = _yolo;
+    _yolo = null;
+    if (yolo != null) {
+      // A frame isolate may still be running the model.
+      final inflight = _inflight;
+      if (inflight == null) {
+        yolo.close();
+      } else {
+        inflight.whenComplete(yolo.close);
+      }
+    }
     _log.line(
       'closed frames=$_frames soc=${_vote.socLocked} odo=${_vote.odoLocked}',
     );
@@ -384,6 +423,8 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
       roi: guide?.roi,
       window: guide?.window,
       templateId: widget.template?.id,
+      yoloAddress: _yolo?.address,
+      yoloSize: _yolo?.inputSize,
     );
     _lastJob = job;
     final text = _noSegments >= 4 && _noSegments % 2 == 0
@@ -391,7 +432,11 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
         : null;
     _busy = true;
     _lastFrameAt = now;
-    _process(job, text).whenComplete(() => _busy = false);
+    final run = _process(job, text).whenComplete(() => _busy = false);
+    _inflight = run;
+    run.whenComplete(() {
+      if (identical(_inflight, run)) _inflight = null;
+    });
   }
 
   /// The guide window as fractions of the upright frame, with a margin
@@ -554,7 +599,7 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
     _aiTimer ??= Timer(_aiAfter, _askAi);
     _log.line(
       'frame $_frames ${watch.elapsedMilliseconds}ms '
-      '${hasDigits ? 'seg' : (text != null ? 'mlkit' : 'none')} '
+      '${frame.source ?? (hasDigits ? 'seg' : (text != null ? 'mlkit' : 'none'))} '
       'img=${_imageSize?.width.round()}x${_imageSize?.height.round()} '
       'roi=${job.roi} '
       'soc=${reading.soc}${reading.socConfident ? '' : '?'} '
@@ -1751,6 +1796,8 @@ class _FrameJob {
     this.roi,
     this.window,
     this.templateId,
+    this.yoloAddress,
+    this.yoloSize,
   });
 
   final Uint8List bytes;
@@ -1767,6 +1814,11 @@ class _FrameJob {
   /// template (by id: plain data crosses into the isolate).
   final Rect? window;
   final String? templateId;
+
+  /// The detector loaded on the scanner (its interpreter, by address, so
+  /// the frame isolate can run it), or null.
+  final int? yoloAddress;
+  final int? yoloSize;
 
   GrayCrop _crop({int maxSide = SevenSegmentReader.frameSide}) =>
       GrayImage.crop(
@@ -1785,12 +1837,47 @@ class _FrameJob {
   /// QA 159: the glass is cut again from the camera frame when it is small
   /// in the guide window; [glassShare] is its width over the window's.
   static Future<
-    ({DashboardLayoutReading reading, bool hasDigits, double? glassShare})
+    ({
+      DashboardLayoutReading reading,
+      bool hasDigits,
+      double? glassShare,
+      String? source,
+    })
   >
   read(_FrameJob job, double? lastOdoKm) async {
     try {
       return await Isolate.run(() {
         final crop = job._crop();
+        final address = job.yoloAddress, size = job.yoloSize;
+        if (address != null && size != null) {
+          // The owner's detector first; the 7-segment reader when it read
+          // no number in this frame.
+          final y = YoloDashboardReader.readInIsolate(
+            address,
+            size,
+            crop.image,
+            lastOdoKm: lastOdoKm,
+          );
+          if (y.hasNumber) {
+            final g = y.glass;
+            final win = job.window;
+            return (
+              reading: DashboardLayoutReading(
+                soc: y.soc,
+                odoKm: y.odoKm?.toDouble(),
+                socConfident: y.soc != null,
+                odoConfident: y.odoKm != null,
+                tempC: y.tempC,
+                tempConfident: y.tempC != null,
+              ),
+              hasDigits: true,
+              glassShare: g == null || win == null || win.width <= 0
+                  ? null
+                  : g.w / (win.width * crop.image.width),
+              source: 'yolo',
+            );
+          }
+        }
         final template = DashboardTemplate.byId(job.templateId);
         final w = job.window;
         final window = w == null
@@ -1859,6 +1946,7 @@ class _FrameJob {
           glassShare: glass == null || window == null || window.width <= 0
               ? null
               : glass.width / window.width,
+          source: null,
         );
       });
     } on Object {
@@ -1866,6 +1954,7 @@ class _FrameJob {
         reading: const DashboardLayoutReading(),
         hasDigits: false,
         glassShare: null,
+        source: null,
       );
     }
   }
