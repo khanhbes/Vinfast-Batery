@@ -1574,28 +1574,32 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
             ExcludeSemantics(child: _MiniCell(level: (soc ?? 0) / 100)),
           ],
         ),
-        Semantics(
-          label: 'Pin trên đồng hồ xe',
-          value: soc == null ? 'Chưa chọn' : '$soc%',
-          child: Slider(
-            key: const ValueKey('onboarding-soc-now'),
-            value: (soc ?? 50).toDouble(),
-            min: 0,
-            max: 100,
-            divisions: 100,
-            label: soc == null ? 'Chưa chọn' : '$soc%',
-            semanticFormatterCallback: (v) =>
-                soc == null ? 'Chưa chọn' : '${v.round()} phần trăm',
-            onChanged: (value) {
-              final next = value.round();
-              if (next != _socNow) HapticFeedback.selectionClick();
-              setState(() {
-                _socNow = next;
-                _botMood = BatteryBotMood.happy;
-                _botSpeech = 'Pin $next%. Bấm Tiếp tục nhé.';
-              });
-              _resetIdleTimer();
-            },
+        // Device check 27/11: TalkBack found two nodes here, the second
+        // reading "72 phần trăm, 72%" (the slider's bubble label is also its
+        // semantic label). One node: the name, then the value; the large
+        // number above already shows the value, so no bubble.
+        MergeSemantics(
+          child: Semantics(
+            label: 'Pin trên đồng hồ xe',
+            child: Slider(
+              key: const ValueKey('onboarding-soc-now'),
+              value: (soc ?? 50).toDouble(),
+              min: 0,
+              max: 100,
+              divisions: 100,
+              semanticFormatterCallback: (v) =>
+                  soc == null ? 'Chưa chọn' : '${v.round()} phần trăm',
+              onChanged: (value) {
+                final next = value.round();
+                if (next != _socNow) HapticFeedback.selectionClick();
+                setState(() {
+                  _socNow = next;
+                  _botMood = BatteryBotMood.happy;
+                  _botSpeech = 'Pin $next%. Bấm Tiếp tục nhé.';
+                });
+                _resetIdleTimer();
+              },
+            ),
           ),
         ),
         const Text(

@@ -358,11 +358,16 @@ def test_onboarding_transaction_starts_before_reads_and_commits_atomically(
         assert mock_fs.collection('Vehicles')._docs == {}
         assert mock_fs.collection('OnboardingOperationReceipts')._docs == {}
         assert mock_fs.collection('users')._docs == {}
+        # QA 170 R-04: the audit entry is part of the commit, so a failed
+        # commit leaves none.
+        assert mock_fs.collection('AuditLogs')._docs == {}
     else:
         assert response.status_code == 200
         assert len(mock_fs.collection('Vehicles')._docs) == 1
         assert len(mock_fs.collection('OnboardingOperationReceipts')._docs) == 1
         assert mock_fs.collection('users').document(uid).get().to_dict()['onboardingCompletedAt']
+        audits = [doc.to_dict() for doc in mock_fs.collection('AuditLogs')._docs.values()]
+        assert len(audits) == 1 and audits[0]['action'] == 'onboarding_commit'
 
 
 def test_onboarding_commit_requires_idempotency_key(client, mock_fs, monkeypatch):

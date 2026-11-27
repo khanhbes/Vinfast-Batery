@@ -45,6 +45,7 @@ from vehicle_catalog import (
     PERSONAL_VEHICLE_FIELDS,
     create_catalog_blueprint,
     create_user_vehicle,
+    read_many,
 )
 import math
 import random
@@ -715,9 +716,9 @@ def require_admin(f):
 # ═══════════════════════════════════════════════════════════════
 # AUDIT LOG HELPER
 # ═══════════════════════════════════════════════════════════════
-def _audit(action: str, entity: str, entity_id: str, actor_uid: str,
-           actor_email: str = '', details: dict = None):
-    entry = {
+def _audit_entry(action: str, entity: str, entity_id: str, actor_uid: str,
+                 actor_email: str = '', details: dict = None) -> dict:
+    return {
         'id': str(uuid.uuid4()),
         'action': action,
         'entity': entity,
@@ -727,6 +728,11 @@ def _audit(action: str, entity: str, entity_id: str, actor_uid: str,
         'details': details or {},
         'timestamp': datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z'),
     }
+
+
+def _audit(action: str, entity: str, entity_id: str, actor_uid: str,
+           actor_email: str = '', details: dict = None):
+    entry = _audit_entry(action, entity, entity_id, actor_uid, actor_email, details)
     if _firebase_available and _firestore_db:
         _firestore_db.collection('AuditLogs').add(entry)
     else:
@@ -1226,9 +1232,14 @@ def commit_mobile_onboarding():
         f'{request._uid}:key:{idempotency_key}'.encode('utf-8')
     ).hexdigest()
     key_receipt_ref = database.collection('OnboardingOperationReceiptsByKey').document(key_receipt_id)
+    # QA 170 R-04 (commit p50 6.5 s, every read one after the other): the
+    # plan's vehicle limit is read while the receipts are checked, and both
+    # receipts come in one round trip.
+    limit_pool = ThreadPoolExecutor(max_workers=1)
+    limit_job = limit_pool.submit(_plan_limit, request._uid, 'max_vehicles', 2)
+    limit_pool.shutdown(wait=False)
     try:
-        for candidate in (receipt_ref, key_receipt_ref):
-            receipt = candidate.get()
+        for receipt in read_many(database, [receipt_ref, key_receipt_ref]):
             if receipt.exists:
                 saved = receipt.to_dict() or {}
                 return jsonify(saved.get('response') or {
@@ -1288,7 +1299,7 @@ def commit_mobile_onboarding():
         validated_profile_numbers[key] = number
 
     # QA 135: the plan decides (Free 1, Pro 2, Ultra 10).
-    max_vehicles = _plan_limit(request._uid, 'max_vehicles', 2)
+    max_vehicles = limit_job.result()
     deterministic_vehicle_id = str(uuid.uuid5(
         uuid.NAMESPACE_URL,
         f'vinfast-battery:onboarding:{request._uid}:{operation_id}',
@@ -1306,8 +1317,7 @@ def commit_mobile_onboarding():
         # SDK transactional() begins the transaction before any reads and
         # commits all queued writes together. A raw transaction() is inactive.
         # Recheck receipts inside that transaction to protect concurrent retry.
-        for candidate in (receipt_ref, key_receipt_ref):
-            receipt = candidate.get(transaction=transaction) if transaction is not None else candidate.get()
+        for receipt in read_many(database, [receipt_ref, key_receipt_ref], transaction):
             if receipt.exists:
                 saved = receipt.to_dict() or {}
                 if not isinstance(saved.get('response'), dict):
@@ -1414,10 +1424,17 @@ def commit_mobile_onboarding():
         if transaction is not None:
             if draft_ref is not None:
                 transaction.delete(draft_ref)
+            # The audit entry rides in the same commit (it was one more
+            # round trip after it); a receipt replay is not audited again.
+            entry = _audit_entry('onboarding_commit', 'users', request._uid, request._uid,
+                                 request._email, {'operationId': operation_id})
+            transaction.set(database.collection('AuditLogs').document(entry['id']), entry)
+            audited.append(True)
         elif draft_ref is not None and hasattr(draft_ref, 'delete'):
             draft_ref.delete()
         return jsonify(response_payload), 200
     request_timing.mark('validated')
+    audited: list[bool] = []
     try:
         if hasattr(database, 'transaction'):
             from google.cloud import firestore
@@ -1439,7 +1456,7 @@ def commit_mobile_onboarding():
             'requestId': _request_id(),
             'statusCode': 503,
         }), 503
-    if result[1] == 200:
+    if result[1] == 200 and not audited:
         _audit('onboarding_commit', 'users', request._uid, request._uid, request._email, {'operationId': operation_id})
         request_timing.mark('audit')
     return result

@@ -374,6 +374,26 @@ def _display_name(spec: dict[str, Any], locale: str = "vi") -> str:
     return _clean_text(selected.get("displayName") or fallback.get("displayName") or f"{spec.get('brandName', '')} {spec.get('model', '')}")
 
 
+def read_many(db: Any, refs: list[Any], transaction: Any = None) -> list[Any]:
+    """Snapshots of ``refs`` in order, read in one round trip when the store
+    can (QA 170 R-04: onboarding read each document one after the other,
+    about 0.5-1 s each from Azure East Asia). Stores without ``get_all``
+    (tests, fakes) read one by one as before."""
+    refs = list(refs)
+    if not refs:
+        return []
+    source = transaction if transaction is not None else db
+    get_all = getattr(source, "get_all", None)
+    if get_all is not None:
+        try:
+            found = {snap.reference.path: snap for snap in get_all(refs)}
+        except AttributeError:
+            found = None
+        if found is not None and all(ref.path in found for ref in refs):
+            return [found[ref.path] for ref in refs]
+    return [ref.get(transaction=transaction) if transaction is not None else ref.get() for ref in refs]
+
+
 def create_user_vehicle(
     db: Any,
     uid: str,
@@ -394,8 +414,7 @@ def create_user_vehicle(
     vehicle_ref = db.collection("Vehicles").document(vehicle_id)
 
     def operation(transaction: Any):
-        spec_snapshot = spec_ref.get(transaction=transaction) if transaction is not None else spec_ref.get()
-        user_snapshot = user_ref.get(transaction=transaction) if transaction is not None else user_ref.get()
+        spec_snapshot, user_snapshot = read_many(db, [spec_ref, user_ref], transaction)
         if not spec_snapshot.exists:
             return {
                 "success": False,
@@ -413,10 +432,16 @@ def create_user_vehicle(
         # Check for existing active vehicle with same catalogId (idempotent onboarding / retry)
         # and accurately collect only non-deleted, non-archived active vehicles.
         active_vehicles = []
-        for existing_vid in raw_vehicles:
+        try:
+            existing = read_many(
+                db,
+                [db.collection("Vehicles").document(vid) for vid in raw_vehicles],
+                transaction,
+            )
+        except Exception:
+            existing = []
+        for existing_vid, v_snap in zip(raw_vehicles, existing):
             try:
-                v_ref = db.collection("Vehicles").document(existing_vid)
-                v_snap = v_ref.get(transaction=transaction) if transaction is not None else v_ref.get()
                 if v_snap.exists:
                     v_data = v_snap.to_dict() or {}
                     if not v_data.get("isDeleted") and not v_data.get("isArchived"):
