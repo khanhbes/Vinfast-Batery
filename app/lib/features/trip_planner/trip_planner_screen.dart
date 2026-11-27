@@ -1768,15 +1768,17 @@ class _EnergyBarPainter extends CustomPainter {
     final from = size.width * end;
     final to = size.width * (end + (start - end) * t);
     if (to > from) {
+      // The share the trip uses is an estimate: platinum, not champagne
+      // (champagne is for warnings only, QA 152; device check 27/11).
       final band = Rect.fromLTRB(from, y, to, y + h);
       canvas.drawRect(
         band,
-        Paint()..color = LuxeColors.champagne.withValues(alpha: 0.22),
+        Paint()..color = LuxeColors.platinum.withValues(alpha: 0.16),
       );
       canvas.save();
       canvas.clipRect(band);
       final hatch = Paint()
-        ..color = LuxeColors.champagne.withValues(alpha: 0.55)
+        ..color = LuxeColors.platinum.withValues(alpha: 0.45)
         ..strokeWidth = 1;
       for (var x = from - h; x < to + h; x += 5) {
         canvas.drawLine(Offset(x, y + h), Offset(x + h, y), hatch);

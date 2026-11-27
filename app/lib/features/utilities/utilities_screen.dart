@@ -227,7 +227,7 @@ class UtilitiesScreen extends ConsumerWidget {
                       key: GuideRegistry.keyUtilitiesNight,
                       icon: Icons.nights_stay_rounded,
                       title: 'Sạc đêm an toàn',
-                      value: 'Đầy 80–90% đúng giờ thức dậy',
+                      value: 'Tới 80–90% đúng giờ thức dậy',
                       lockedBy: PremiumFeature.nightCharging,
                       onTap: () => NightChargingScreen.open(
                         context,

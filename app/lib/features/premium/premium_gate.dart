@@ -50,16 +50,26 @@ abstract final class PremiumGate {
   static Future<void> showUpgrade(
     BuildContext context,
     PremiumFeature feature,
-  ) => _sheet(
-    context,
-    tier: feature.tier,
-    title: feature.label,
-    message:
-        'Tính năng này có trong gói ${feature.tier.label}'
-        '${feature.tier == PlanTier.pro ? ' và Ultra' : ''}. '
-        'Bạn có thể dùng thử miễn phí 7 ngày, không cần thanh toán.',
-    highlight: feature,
-  );
+  ) {
+    // Device check 27/11: the trial was promised to every account, also one
+    // with a paid plan; the Premium page offers the trial only to an
+    // account without one, and so does this sheet.
+    final plan = ProviderScope.containerOf(context).read(entitlementProvider);
+    return _sheet(
+      context,
+      tier: feature.tier,
+      title: feature.label,
+      message: upgradeMessage(feature, plan),
+      highlight: feature,
+    );
+  }
+
+  @visibleForTesting
+  static String upgradeMessage(PremiumFeature feature, Entitlement plan) =>
+      'Tính năng này có trong gói ${feature.tier.label}'
+      '${feature.tier == PlanTier.pro ? ' và Ultra' : ''}.'
+      '${plan.trialAvailable && !plan.isPremium ? ' Bạn có thể dùng thử Ultra miễn phí '
+                '${plan.trialDays} ngày, không cần thanh toán.' : ''}';
 
   static Future<void> _sheet(
     BuildContext context, {
@@ -190,9 +200,15 @@ class PremiumLocked extends ConsumerWidget {
       key: ValueKey('premium-locked-${feature.id}'),
       fit: StackFit.passthrough,
       children: [
+        // Device check 27/11: its own node (it merged into the parent and
+        // TalkBack framed the whole grid), and a tap that TalkBack can send:
+        // "disabled" with the gesture excluded left no way to the
+        // explanation QA 150 opens on a tap.
         Semantics(
+          container: true,
+          button: true,
           label: '${feature.label}, cần gói ${tier.label}',
-          enabled: false,
+          onTap: () => PremiumGate.showUpgrade(context, feature),
           excludeSemantics: true,
           // QA 150: a tap on the locked entry itself did nothing, which read
           // as a broken app. The feature stays closed; the tap explains why.

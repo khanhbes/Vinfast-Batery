@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/utils/number_text.dart';
 import '../../core/theme/luxe_theme.dart';
 import '../../core/widgets/luxe_kit.dart';
 import 'controllers/achievements_controller.dart';
@@ -406,7 +407,8 @@ class _StatsStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cells = [
-      (stats.kwh.toStringAsFixed(stats.kwh < 10 ? 1 : 0), 'kWh đã nạp'),
+      // QA 141: kWh always with two decimals, as in every list.
+      (formatKwh(stats.kwh), 'kWh đã nạp'),
       ('${stats.sessions}', 'phiên sạc'),
       (
         '${stats.co2Kg.toStringAsFixed(stats.co2Kg < 10 ? 1 : 0)} kg',

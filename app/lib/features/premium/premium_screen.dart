@@ -82,7 +82,7 @@ const _ultraBenefits = [
   _Benefit(
     Icons.nights_stay_rounded,
     'Sạc đêm an toàn',
-    'Đầy đúng giờ bạn thức dậy, tự ngắt sớm nếu ổ nóng.',
+    'Sạc tới 80–90% đúng giờ bạn thức dậy, tự ngắt sớm nếu ổ nóng.',
   ),
   _Benefit(
     Icons.model_training_rounded,
