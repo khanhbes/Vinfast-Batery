@@ -1,0 +1,30 @@
+{
+  "task": "dashboard_detector",
+  "architecture": "YOLO26-s (Ultralytics), object detection",
+  "status": "awaiting_upload",
+  "upload": "Put the trained weights here as dashboard_yolo26s.pt (git-ignored). Class order is read from the .pt (model.names), not from this list.",
+  "runtime": "Not wired into the app or server yet; the scan path stays SevenSegmentReader until this model beats it on test/unit/qa156_scan_bench_test.dart (AGENTS QA 156/159).",
+  "classes": {
+    "d0": "7-segment digit 0 (a,b,c,d,e,f), whole cell incl. ghost segments; % / km / °C only, never speed",
+    "d1": "digit 1 (b,c), whole cell width",
+    "d2": "digit 2 (a,b,g,e,d)",
+    "d3": "digit 3 (a,b,g,c,d)",
+    "d4": "digit 4 (f,g,b,c)",
+    "d5": "digit 5 (a,f,g,c,d)",
+    "d6": "digit 6 (f,g,e,c,d; a by font)",
+    "d7": "digit 7 (a,b,c; f by font)",
+    "d8": "digit 8 (all seven)",
+    "d9": "digit 9 (a,b,c,f,g; d by font; e off)",
+    "f_pct": "battery % digits, top-left above the battery icon, without the % sign",
+    "f_km": "all digits of the km row (ODO 4-6 or TRIP 1-3), without KM and the ODO/TRIP word",
+    "f_temp": "two temperature digits bottom-centre, without °C and underline",
+    "screen": "black LCD glass inside the grey bezel, exactly one per image",
+    "battery_icon": "vertical battery outline with up to 5 bars",
+    "lbl_odo": "word ODO (never with lbl_trip)",
+    "lbl_trip": "word TRIP (never with lbl_odo)",
+    "ind_ready": "green READY, scooter on (TRIP mode)",
+    "ind_park": "green P icon, scooter stopped (ODO mode)"
+  },
+  "active": null,
+  "versions": []
+}

@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,6 +17,7 @@ class SessionService {
 
   // Secure keys
   static const _kSelectedVehicleId = 'session.selected_vehicle_id';
+  static const _kSelectedVehicleOwner = 'session.selected_vehicle_owner';
   static const _kRememberedPassword = 'session.remembered_password';
   static const _kLegacyRememberedEmail = 'session.remembered_email';
 
@@ -57,8 +59,28 @@ class SessionService {
 
   // ── Selected vehicle ───────────────────────────────────────────────
 
+  /// The signed-in account; tests replace it.
+  @visibleForTesting
+  static String? Function() currentUid = _firebaseUid;
+
+  static String? _firebaseUid() {
+    try {
+      return FirebaseAuth.instance.currentUser?.uid;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Device check 27/11/2026: the vehicle saved by the previous account came
+  /// back for the next one (two 403 reads of a vehicle it does not own). The
+  /// saved id is tagged with its account and only that account gets it back;
+  /// a value saved before the tag existed is still returned.
   Future<String?> getSelectedVehicleId() async {
     await _ensureMigrated();
+    final owner = await _safeRead(_kSelectedVehicleOwner);
+    if (owner != null && owner.isNotEmpty && owner != currentUid()) {
+      return null;
+    }
     final secure = await _safeRead(_kSelectedVehicleId);
     if (secure != null && secure.isNotEmpty) return secure;
     // Fallback prefs (transition window)
@@ -73,6 +95,11 @@ class SessionService {
 
   Future<void> setSelectedVehicleId(String? vehicleId) async {
     final value = vehicleId ?? '';
+    final uid = currentUid();
+    // A screen of the account that just signed out can still pick its
+    // vehicle; without an account there is nothing to remember it for.
+    if (value.isNotEmpty && (uid == null || uid.isEmpty)) return;
+    await _safeWrite(_kSelectedVehicleOwner, value.isEmpty ? '' : uid!);
     await _safeWrite(_kSelectedVehicleId, value);
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -189,6 +216,7 @@ class SessionService {
   /// removed so the sign-in form starts blank after logout.
   Future<void> clearSession() async {
     await _safeDelete(_kSelectedVehicleId);
+    await _safeDelete(_kSelectedVehicleOwner);
     await clearLegacyCredentials();
     try {
       final prefs = await SharedPreferences.getInstance();
