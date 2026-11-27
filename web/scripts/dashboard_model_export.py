@@ -2,8 +2,9 @@
 
   dashboard_model_export.py model.pt OUT_DIR [--note TEXT] [--tflite FILE]
 
-Writes OUT_DIR/model.onnx (server), OUT_DIR/model.tflite (phones, exported
-in Docker by tools/publish_dashboard_model.ps1 and passed with --tflite),
+Writes OUT_DIR/model.onnx (server) and OUT_DIR/model.tflite (phones, fp16,
+converted from the ONNX by onnx2tf on this machine: Ultralytics' own TFLite
+export runs on Linux/macOS only; or a file given with --tflite),
 benches both on the real dashboard photos (dashboard_model_bench.py) and
 writes OUT_DIR/manifest.json with the classes, input size, checksums and
 the bench. Upload the folder on the web dashboard (Mô hình quét đồng hồ).
@@ -34,11 +35,37 @@ def sha256(path: str) -> str:
     return h.hexdigest()
 
 
+def to_tflite(onnx_path: str) -> str:
+    """ONNX → fp16 TFLite with onnx2tf (NHWC input, same output as ONNX).
+
+    onnx2tf checks the conversion on 20 sample images it downloads from
+    GitHub; that download fails here, so the samples are the real dashboard
+    photos (resized to 128 px), written where it looks for them."""
+    import subprocess
+
+    import numpy as np
+
+    work = os.path.dirname(os.path.abspath(onnx_path))
+    sample = os.path.join(work, "calibration_image_sample_data_20x128x128x3_float32.npy")
+    images = [np.asarray(bench.load_gray(name).convert("RGB").resize((128, 128)), dtype=np.float32) / 255
+              for name in list(bench.AS_IS) * 3][:20]
+    np.save(sample, np.stack(images))
+    out = os.path.join(work, "tflite_out")
+    tool = os.path.join(os.path.dirname(sys.executable), "onnx2tf")
+    subprocess.run([tool, "-i", os.path.abspath(onnx_path), "-o", out, "-nuo", "-osd", "--non_verbose"],
+                   cwd=work, check=True)
+    stem = os.path.splitext(os.path.basename(onnx_path))[0]
+    path = os.path.join(out, f"{stem}_float16.tflite")
+    if not os.path.isfile(path):
+        sys.exit("onnx2tf produced no fp16 TFLite")
+    return path
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("pt")
     ap.add_argument("out")
-    ap.add_argument("--tflite", required=True)
+    ap.add_argument("--tflite")
     ap.add_argument("--note", default="")
     ap.add_argument("--n", type=int, default=200)
     args = ap.parse_args()
@@ -55,7 +82,8 @@ def main():
     os.makedirs(args.out, exist_ok=True)
     onnx = model.export(format="onnx", imgsz=imgsz)
     shutil.copyfile(onnx, os.path.join(args.out, "model.onnx"))
-    shutil.copyfile(args.tflite, os.path.join(args.out, "model.tflite"))
+    tflite = args.tflite or to_tflite(onnx)
+    shutil.copyfile(tflite, os.path.join(args.out, "model.tflite"))
 
     results = {}
     for kind in ("onnx", "tflite"):

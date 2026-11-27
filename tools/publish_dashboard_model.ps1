@@ -3,12 +3,13 @@ Export the owner's dashboard detector for Pinova (phones + server).
 
   .\tools\publish_dashboard_model.ps1 C:\path\dashboard_yolo26s.pt [-Note "finetune 2"]
 
-1. ONNX on this laptop (venv %LOCALAPPDATA%\pinova-yolo, created on first run).
-2. TFLite in Docker (Ultralytics exports it on Linux only; image built once).
-3. Bench both on the real dashboard photos (wrong <= 1 %, right >= 95 %).
-4. A folder web\models\dashboard_detector\dist\<version>\ with model.onnx,
+1. ONNX (server) and TFLite fp16 (phones, onnx2tf) on this laptop, in the
+   venv %LOCALAPPDATA%\pinova-yolo (created on first run, about 2 GB).
+2. Bench both on the real dashboard photos (wrong <= 1 %, right >= 95 %).
+3. A folder web\models\dashboard_detector\dist\<version>\ with model.onnx,
    model.tflite, manifest.json: upload it on the web dashboard
-   (Mô hình quét đồng hồ), try it, then activate. Phones update by themselves.
+   (Mô hình quét đồng hồ), try a photo, then activate. Phones update by
+   themselves (Wi-Fi, once a day, or when the scanner opens).
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Pt,
@@ -23,29 +24,19 @@ if (-not (Test-Path $py)) {
     python -m venv $venv
     & $py -m pip install -q --upgrade pip
     & $py -m pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
-    & $py -m pip install -q 'ultralytics==8.4.220' onnx onnxruntime
+    & $py -m pip install -q 'ultralytics==8.4.220' onnx onnxruntime 'tensorflow-cpu==2.19.0' 'tf_keras==2.19.0' `
+        'onnx2tf==1.27.10' 'sng4onnx>=1.0.1' 'onnx_graphsurgeon>=0.3.26' onnxsim ai-edge-litert psutil
 }
 $work = Join-Path $env:TEMP ('pinova-yolo-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force $work | Out-Null
 Copy-Item $pt (Join-Path $work 'model.pt')
-
-# TFLite in Docker
-docker image inspect pinova-yolo-export *> $null
-if ($LASTEXITCODE -ne 0) {
-    docker build -t pinova-yolo-export (Join-Path $repo 'tools\yolo_export')
-    if ($LASTEXITCODE -ne 0) { throw 'docker build failed' }
-}
-$export = "from ultralytics import YOLO; print(YOLO('model.pt').export(format='litert', imgsz=640, quantize='w8a32'))"
-docker run --rm -v "${work}:/work" pinova-yolo-export python -c $export
-if ($LASTEXITCODE -ne 0) { throw 'TFLite export failed' }
-$tflite = Get-ChildItem -Path $work -Recurse -Filter '*.tflite' | Select-Object -First 1
-if (-not $tflite) { throw 'no .tflite produced' }
-
 $stage = Join-Path $work 'out'
 $env:PYTHONIOENCODING = 'utf-8'
-& $py (Join-Path $repo 'web\scripts\dashboard_model_export.py') (Join-Path $work 'model.pt') $stage --tflite $tflite.FullName --note $Note
+& $py (Join-Path $repo 'web\scripts\dashboard_model_export.py') (Join-Path $work 'model.pt') $stage --note $Note
 $passed = $LASTEXITCODE -eq 0
-$manifest = Get-Content (Join-Path $stage 'manifest.json') -Raw | ConvertFrom-Json
+$manifestPath = Join-Path $stage 'manifest.json'
+if (-not (Test-Path $manifestPath)) { throw 'Export failed (no manifest).' }
+$manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
 $dist = Join-Path $repo ("web\models\dashboard_detector\dist\" + $manifest.version)
 New-Item -ItemType Directory -Force $dist | Out-Null
 Copy-Item (Join-Path $stage '*') $dist
