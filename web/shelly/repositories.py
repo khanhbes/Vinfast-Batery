@@ -6,6 +6,7 @@ import random
 import re
 import os
 import math
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 import time
 from urllib.parse import urlparse
@@ -65,6 +66,11 @@ class SmartChargeRepository:
         self._device_owners: dict[str, str] = {}
         self._device_members: dict[str, list[str]] = {}
         self._last_history_skipped = 0
+        # QA 170 R-04: accounts whose ChargeLogs came back empty. Their next
+        # history read runs the legacy session query beside it instead of
+        # after it (one Firestore round trip, about 1 s, instead of two);
+        # accounts with ChargeLogs still run one query.
+        self._no_charge_logs: set[str] = set()
         self._profile_vault = ShellyProfileVault()
         self._synced_profiles: dict[tuple[str, str], dict] = {}
         self._profile_vault_records: dict[tuple[str, str], dict] = {}
@@ -1975,25 +1981,37 @@ class SmartChargeRepository:
             # QA 149: always, not only when this process has nothing cached:
             # with one running charge in memory the cache came back alone and
             # the owner's habits read "1 charge in 60 days" with 8 on record.
-            values = self._charge_log_history(uid, limit)
-        if not values and self.db:
-            snapshots = self.db.collection("users").document(uid).collection("smartChargingSessions").order_by("created_at", direction="DESCENDING").limit(limit).stream()
-            values = []
-            skipped = 0
-            for item in snapshots:
-                try:
-                    values.append(_session(item.to_dict() or {}))
-                except (KeyError, TypeError, ValueError):
-                    # A malformed legacy document must not hide valid history.
-                    skipped += 1
             with self._lock:
-                self._last_history_skipped = skipped
+                together = uid in self._no_charge_logs
+            legacy = None
+            if together:
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    logs_job = pool.submit(self._charge_log_history, uid, limit)
+                    legacy_job = pool.submit(self._legacy_history, uid, limit)
+                    values = logs_job.result()
+                    try:
+                        legacy = legacy_job.result()
+                    except Exception:
+                        # Read again below only if it is needed, as before.
+                        legacy = None
+            else:
+                values = self._charge_log_history(uid, limit)
             with self._lock:
-                for session in values:
-                    # Never replace a session this process holds: it may be
-                    # newer than the stored copy (a running charge).
-                    self._sessions.setdefault(uid, {}).setdefault(session.session_id, session)
-                    self._idempotency[(uid, session.idempotency_key)] = session.session_id
+                if values:
+                    self._no_charge_logs.discard(uid)
+                else:
+                    if len(self._no_charge_logs) > 10000:
+                        self._no_charge_logs.clear()
+                    self._no_charge_logs.add(uid)
+            if not values:
+                values, skipped = legacy if legacy is not None else self._legacy_history(uid, limit)
+                with self._lock:
+                    self._last_history_skipped = skipped
+                    for session in values:
+                        # Never replace a session this process holds: it may be
+                        # newer than the stored copy (a running charge).
+                        self._sessions.setdefault(uid, {}).setdefault(session.session_id, session)
+                        self._idempotency[(uid, session.idempotency_key)] = session.session_id
         # The copy in memory wins for a session in both (fresher state).
         merged = {item.session_id: item for item in values}
         merged.update(cached)
@@ -2001,6 +2019,20 @@ class SmartChargeRepository:
         # Legacy rows carry naive timestamps (Task 127: sorting them with
         # aware ones raised TypeError on real data).
         return sorted(values, key=lambda item: _aware(item.created_at), reverse=True)[:limit]
+
+    def _legacy_history(self, uid: str, limit: int) -> tuple[list[ChargingSession], int]:
+        """Runtime session documents, the fallback when ChargeLogs is empty."""
+        snapshots = (self.db.collection("users").document(uid).collection("smartChargingSessions")
+                     .order_by("created_at", direction="DESCENDING").limit(limit).stream())
+        values: list[ChargingSession] = []
+        skipped = 0
+        for item in snapshots:
+            try:
+                values.append(_session(item.to_dict() or {}))
+            except (KeyError, TypeError, ValueError):
+                # A malformed legacy document must not hide valid history.
+                skipped += 1
+        return values, skipped
 
     def _charge_log_history(self, uid: str, limit: int = 100) -> list[ChargingSession]:
         if not self.db:
@@ -2189,12 +2221,12 @@ class SmartChargeRepository:
             cached = self._personal_profiles.get(key)
         if cached or not self.db:
             return cached
-        snapshot = self.db.collection("AiVehicleProfiles").document(_profile_id(uid, vehicle_id)).get()
-        if not snapshot.exists:
-            # Non-destructive migration path for profiles written by V2.
-            snapshot = (self.db.collection("users").document(uid)
-                        .collection("personalChargingProfiles").document(vehicle_id).get())
-        if not snapshot.exists:
+        current = self.db.collection("AiVehicleProfiles").document(_profile_id(uid, vehicle_id))
+        # Non-destructive migration path for profiles written by V2.
+        legacy = (self.db.collection("users").document(uid)
+                  .collection("personalChargingProfiles").document(vehicle_id))
+        snapshot = _first_existing(self.db, current, legacy)
+        if snapshot is None:
             return None
         data = snapshot.to_dict() or {}
         if data.get("ownerUid") != uid:
@@ -2986,6 +3018,30 @@ def _profile(uid: str, vehicle_id: str, data: dict) -> PersonalChargingProfile:
         trip_trained_ids=[str(item) for item in (data.get("tripTrainedIds") or [])],
         training_reports=dict(data.get("trainingReports") or {}),
     )
+
+
+def _first_existing(db, *refs):
+    """The first of ``refs`` that exists, read in one round trip.
+
+    QA 170 R-04: a vehicle without a learning profile read the current path,
+    then the V2 path, one after the other (about 1 s each from Azure East
+    Asia). ``get_all`` asks for both at once; a store without it (tests,
+    fakes) reads them in order as before."""
+    get_all = getattr(db, "get_all", None)
+    if get_all is None:
+        for ref in refs:
+            snapshot = ref.get()
+            if snapshot.exists:
+                return snapshot
+        return None
+    found = {}
+    for snapshot in get_all(list(refs)):
+        if snapshot.exists:
+            found[snapshot.reference.path] = snapshot
+    for ref in refs:
+        if ref.path in found:
+            return found[ref.path]
+    return None
 
 
 def _profile_id(uid: str, vehicle_id: str) -> str:
