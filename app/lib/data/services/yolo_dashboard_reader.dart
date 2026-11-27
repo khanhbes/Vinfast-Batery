@@ -33,6 +33,9 @@ class YoloReading {
     this.mode,
     this.confidence = 0,
     this.glass,
+    this.socBox,
+    this.odoBox,
+    this.tempBox,
   });
 
   final int? soc;
@@ -46,6 +49,9 @@ class YoloReading {
 
   /// The LCD glass found, in image pixels.
   final DetBox? glass;
+
+  /// The field box of each number read (drawn on the scanner).
+  final DetBox? socBox, odoBox, tempBox;
 
   bool get hasNumber => soc != null || odoKm != null || tempC != null;
 }
@@ -214,6 +220,9 @@ abstract final class YoloDashboardRules {
       mode: mode,
       confidence: used.isEmpty ? 0 : used.reduce(math.min),
       glass: glass,
+      socBox: soc == null ? null : pct,
+      odoBox: odo == null ? null : km,
+      tempBox: temp == null ? null : tempBox,
     );
   }
 

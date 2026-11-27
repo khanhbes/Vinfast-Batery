@@ -206,13 +206,39 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
   YoloDashboardReader? _yolo;
   Future<void>? _inflight;
 
+  /// Which reader this scan uses, shown under the title (owner's ask,
+  /// 28/11/2026): the model version and how many frames it read.
+  ScanReaderState _readerState = ScanReaderState.checking;
+  int _yoloFrames = 0;
+
+  void _setReader(ScanReaderState state) {
+    if (!mounted) return;
+    setState(() => _readerState = state);
+  }
+
   Future<void> _loadYolo() async {
     try {
       var local = await DashboardModelSync.instance.current();
-      // No model yet: fetch it now (also on mobile data, the owner is
-      // waiting); this scan uses it as soon as it is ready.
-      local ??= await DashboardModelSync.instance.ensure(userWaiting: true);
-      if (local == null || !mounted) return;
+      if (local == null) {
+        // No model yet: fetch it now (also on mobile data, the owner is
+        // waiting); this scan uses it as soon as it is ready.
+        _setReader(ScanReaderState.downloading);
+        local = await DashboardModelSync.instance.ensure(userWaiting: true);
+      } else {
+        // A newer active version replaces this one for the next scan.
+        unawaited(
+          DashboardModelSync.instance.ensure(userWaiting: true).then(
+            (_) {},
+            onError: (_) {},
+          ),
+        );
+      }
+      if (!mounted) return;
+      if (local == null) {
+        _log.line('yolo none');
+        _setReader(ScanReaderState.none);
+        return;
+      }
       final reader = YoloDashboardReader.open(local.file, local.info.version);
       if (!mounted) {
         reader?.close();
@@ -220,8 +246,12 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
       }
       _yolo = reader;
       _log.line('yolo ${reader == null ? 'unusable' : local.info.version}');
+      _setReader(
+        reader == null ? ScanReaderState.unusable : ScanReaderState.ready,
+      );
     } on Object catch (e) {
       _log.line('yolo failed ${e.runtimeType}');
+      _setReader(ScanReaderState.unusable);
     }
   }
 
@@ -594,6 +624,7 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
     }
     if (!mounted || _done) return;
     _frames++;
+    if (frame.source == 'yolo') _yoloFrames++;
     // The image model gets one turn if the phone has not locked both
     // numbers after a moment (QA 135).
     _aiTimer ??= Timer(_aiAfter, _askAi);
@@ -712,9 +743,16 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
       }
       final shot = await controller.takePicture();
       await _log.keep(shot.path);
+      // The interpreter runs one frame at a time.
+      try {
+        await _inflight;
+      } on Object {
+        // The frame's own error is logged by it.
+      }
       var read = await DashboardReader.readFile(
         shot.path,
         lastOdoKm: widget.lastOdoKm,
+        yolo: _yolo,
       );
       var ai = false;
       if (read.soc == null || read.odoKm == null) {
@@ -746,7 +784,7 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
       }
       unawaited(File(shot.path).delete().then((_) {}, onError: (_) {}));
       _log.line(
-        'still soc=${read.soc} odo=${read.odoKm} ai=$ai | ${read.rawText.replaceAll('\n', ' / ')}',
+        'still ${read.source} soc=${read.soc} odo=${read.odoKm} ai=$ai | ${read.rawText.replaceAll('\n', ' / ')}',
       );
       if (!mounted) return;
       final reading = DashboardReading(
@@ -851,14 +889,34 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
                           tooltip: 'Đóng',
                           onPressed: () => Navigator.of(context).pop(),
                         ),
-                        const Expanded(
-                          child: Text(
-                            'Quét đồng hồ xe',
-                            key: ValueKey('scan-title'),
-                            textAlign: TextAlign.center,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: LuxeText.item,
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text(
+                                'Quét đồng hồ xe',
+                                key: ValueKey('scan-title'),
+                                textAlign: TextAlign.center,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: LuxeText.item,
+                              ),
+                              Text(
+                                scanReaderLabel(
+                                  _readerState,
+                                  version: _yolo?.version,
+                                  yoloFrames: _yoloFrames,
+                                  frames: _frames,
+                                ),
+                                key: const ValueKey('scan-reader'),
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: LuxeText.caption.copyWith(
+                                  color: LuxeColors.muted,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         LuxeCircleButton(
@@ -929,6 +987,32 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
         ),
       ),
     );
+  }
+}
+
+/// Which reader the scanner runs.
+enum ScanReaderState { checking, downloading, ready, none, unusable }
+
+/// The line under the scanner's title: the owner's model and its version
+/// when it reads, otherwise why the 7-segment reader does.
+String scanReaderLabel(
+  ScanReaderState state, {
+  String? version,
+  int yoloFrames = 0,
+  int frames = 0,
+}) {
+  switch (state) {
+    case ScanReaderState.checking:
+      return 'Bộ đọc: đang kiểm tra mô hình';
+    case ScanReaderState.downloading:
+      return 'Bộ đọc: đang tải mô hình mới';
+    case ScanReaderState.ready:
+      final read = frames > 0 ? ' · đọc $yoloFrames/$frames khung' : '';
+      return 'Bộ đọc: YOLO ${version ?? ''}$read';
+    case ScanReaderState.none:
+      return 'Bộ đọc: 7 đoạn (chưa có mô hình)';
+    case ScanReaderState.unusable:
+      return 'Bộ đọc: 7 đoạn (mô hình không chạy được trên máy này)';
   }
 }
 
@@ -1852,22 +1936,34 @@ class _FrameJob {
         if (address != null && size != null) {
           // The owner's detector first; the 7-segment reader when it read
           // no number in this frame.
-          final y = YoloDashboardReader.readInIsolate(
-            address,
-            size,
-            crop.image,
-            lastOdoKm: lastOdoKm,
-          );
-          if (y.hasNumber) {
+          YoloReading? y;
+          try {
+            y = YoloDashboardReader.readInIsolate(
+              address,
+              size,
+              crop.image,
+              lastOdoKm: lastOdoKm,
+            );
+          } on Object {
+            // A detector error must not cost the frame: 7 segments read it.
+            y = null;
+          }
+          if (y != null && y.hasNumber) {
             final g = y.glass;
             final win = job.window;
+            Rect? box(DetBox? b) => b == null
+                ? null
+                : crop.toFrame(Rect.fromLTRB(b.x0, b.y0, b.x1, b.y1));
             return (
               reading: DashboardLayoutReading(
                 soc: y.soc,
                 odoKm: y.odoKm?.toDouble(),
+                socBox: box(y.socBox),
+                odoBox: box(y.odoBox),
                 socConfident: y.soc != null,
                 odoConfident: y.odoKm != null,
                 tempC: y.tempC,
+                tempBox: box(y.tempBox),
                 tempConfident: y.tempC != null,
               ),
               hasDigits: true,

@@ -6,9 +6,11 @@ import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../core/services/dashboard_model_sync.dart';
 import 'dashboard_ai_reader.dart';
 import 'dashboard_layout_parser.dart';
 import 'seven_segment_reader.dart';
+import 'yolo_dashboard_reader.dart';
 
 /// Battery % and ODO read from a photo of the scooter's dashboard (Task 127).
 ///
@@ -26,6 +28,7 @@ class DashboardReading {
     this.frames = 0,
     this.aiAssisted = false,
     this.tempC,
+    this.source = '',
   });
 
   final int? soc;
@@ -47,6 +50,10 @@ class DashboardReading {
   /// Part of it came from the server's image model (QA 135): the sheet
   /// says so; the owner still checks before saving.
   final bool aiAssisted;
+
+  /// Which reader found the numbers of a photo: `yolo VERSION`,
+  /// 'seg', 'text' or '' (logs).
+  final String source;
 
   bool get isEmpty => soc == null && odoKm == null;
 }
@@ -230,16 +237,52 @@ class DashboardReader {
 
   /// Reads an image file; [delete] removes it afterwards (a camera shot is
   /// only needed for this reading).
+  ///
+  /// The owner's detector reads first ([yolo], or the phone's downloaded
+  /// model); what it leaves empty goes to the 7-segment reader, then text.
   static Future<DashboardReading> readFile(
     String path, {
     double? lastOdoKm,
     bool delete = false,
+    YoloDashboardReader? yolo,
   }) async {
     final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    YoloDashboardReader? opened;
     try {
-      // Seven-segment LCD first (QA 131): text recognition cannot read the
+      var detector = yolo;
+      if (detector == null) {
+        try {
+          final local = await DashboardModelSync.instance.current();
+          if (local != null) {
+            detector = opened = YoloDashboardReader.open(
+              local.file,
+              local.info.version,
+            );
+          }
+        } on Object {
+          detector = null;
+        }
+      }
+      final found = detector == null
+          ? null
+          : await readYolo(path, detector, lastOdoKm: lastOdoKm);
+      if (found != null && found.soc != null && found.odoKm != null) {
+        return found;
+      }
+      // Seven-segment LCD next (QA 131): text recognition cannot read the
       // Feliz digits; it stays the fallback for other dashboards.
-      final segments = await readSegments(path, lastOdoKm: lastOdoKm);
+      final seg = await readSegments(path, lastOdoKm: lastOdoKm);
+      final segments = found == null
+          ? seg
+          : DashboardReading(
+              soc: found.soc ?? seg?.soc,
+              odoKm: found.odoKm ?? seg?.odoKm,
+              socCandidates: seg?.socCandidates ?? const [],
+              odoCandidates: seg?.odoCandidates ?? const [],
+              odoFromLabel: found.odoKm != null || (seg?.odoFromLabel ?? false),
+              tempC: found.tempC ?? seg?.tempC,
+              source: seg == null ? found.source : '${found.source}+seg',
+            );
       if (segments != null && segments.soc != null && segments.odoKm != null) {
         return segments;
       }
@@ -262,8 +305,10 @@ class DashboardReader {
         odoFromLabel: segments.odoFromLabel || text.odoFromLabel,
         rawText: text.rawText,
         tempC: segments.tempC ?? text.tempC,
+        source: '${segments.source}+text',
       );
     } finally {
+      opened?.close();
       await recognizer.close();
       if (delete) {
         try {
@@ -272,6 +317,55 @@ class DashboardReader {
           // Temporary file; the OS clears it anyway.
         }
       }
+    }
+  }
+
+  /// The detector on a photo, tried upright and turned (the photo's
+  /// orientation may not be applied); null when it read nothing.
+  static Future<DashboardReading?> readYolo(
+    String path,
+    YoloDashboardReader detector, {
+    double? lastOdoKm,
+  }) async {
+    try {
+      final bytes = await File(path).readAsBytes();
+      final codec = await ui.instantiateImageCodec(bytes, targetHeight: 1280);
+      final frame = await codec.getNextFrame();
+      final image = frame.image;
+      final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      final width = image.width, height = image.height;
+      image.dispose();
+      codec.dispose();
+      if (data == null) return null;
+      final rgba = data.buffer.asUint8List();
+      final address = detector.address, size = detector.inputSize;
+      final y = await Isolate.run(() {
+        final gray = GrayImage.fromRgba(rgba, width, height);
+        YoloReading? best;
+        int score(YoloReading r) =>
+            (r.soc != null ? 1 : 0) + (r.odoKm != null ? 1 : 0);
+        for (final turn in const [0, 90, 270, 180]) {
+          final r = YoloDashboardReader.readInIsolate(
+            address,
+            size,
+            gray.rotated(turn),
+            lastOdoKm: lastOdoKm,
+          );
+          if (best == null || score(r) > score(best)) best = r;
+          if (score(r) == 2) break;
+        }
+        return best;
+      });
+      if (y == null || !y.hasNumber) return null;
+      return DashboardReading(
+        soc: y.soc,
+        odoKm: y.odoKm?.toDouble(),
+        odoFromLabel: y.odoKm != null,
+        tempC: y.tempC,
+        source: 'yolo ${detector.version}',
+      );
+    } on Object {
+      return null;
     }
   }
 
@@ -341,6 +435,7 @@ class DashboardReader {
         odoCandidates: layout.odoCandidates,
         odoFromLabel: layout.odoConfident,
         tempC: layout.tempC,
+        source: 'seg',
       );
     } on Object {
       return null;
