@@ -470,9 +470,17 @@ class YoloDashboardReader {
     this.version,
     this.inputSize, {
     this.color = false,
-  });
+    this.accel = 'cpu',
+    Delegate? delegate,
+  }) : _delegate = delegate;
 
   final Interpreter _interpreter;
+  final Delegate? _delegate;
+
+  /// How the model runs: 'xnnpack' (CPU kernels tuned for phones) or
+  /// 'cpu'. The GPU delegate is not used: it is bound to the thread that
+  /// made it and the scanner runs frames in other isolates.
+  final String accel;
   final String version;
   final int inputSize;
 
@@ -487,9 +495,31 @@ class YoloDashboardReader {
     String version, {
     bool color = false,
   }) {
+    Delegate? delegate;
     try {
-      final options = InterpreterOptions()..threads = 4;
-      final interpreter = Interpreter.fromFile(file, options: options);
+      Interpreter interpreter;
+      var accel = 'xnnpack';
+      try {
+        delegate = XNNPackDelegate(
+          options: XNNPackDelegateOptions(numThreads: 4),
+        );
+        interpreter = Interpreter.fromFile(
+          file,
+          options: InterpreterOptions()..addDelegate(delegate),
+        );
+      } on Object {
+        try {
+          delegate?.delete();
+        } on Object {
+          // Not made.
+        }
+        delegate = null;
+        accel = 'cpu';
+        interpreter = Interpreter.fromFile(
+          file,
+          options: InterpreterOptions()..threads = 4,
+        );
+      }
       final input = interpreter.getInputTensor(0).shape;
       final output = interpreter.getOutputTensor(0).shape;
       final size = input.length == 4 ? input[1] : 0;
@@ -504,10 +534,23 @@ class YoloDashboardReader {
               output[1] == 4 + YoloDashboardRules.classes.length);
       if (!okInput || !okOutput || size < 160) {
         interpreter.close();
+        delegate?.delete();
         return null;
       }
-      return YoloDashboardReader._(interpreter, version, size, color: color);
+      return YoloDashboardReader._(
+        interpreter,
+        version,
+        size,
+        color: color,
+        accel: accel,
+        delegate: delegate,
+      );
     } on Object {
+      try {
+        delegate?.delete();
+      } on Object {
+        // Not made.
+      }
       return null;
     }
   }
@@ -517,6 +560,11 @@ class YoloDashboardReader {
       _interpreter.close();
     } on Object {
       // Already closed.
+    }
+    try {
+      _delegate?.delete();
+    } on Object {
+      // Already deleted.
     }
   }
 

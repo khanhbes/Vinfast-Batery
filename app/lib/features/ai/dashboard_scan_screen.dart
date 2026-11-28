@@ -256,6 +256,7 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
 
   /// The version loaded for this scan (kept after the reader closes).
   String? _yoloVersion;
+  String? _yoloAccel;
 
   /// Keeps the frame the scan ended on, when the owner turned samples on.
   String? _keepSample(String reason) {
@@ -322,8 +323,13 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
         return;
       }
       _yolo = reader;
-      if (reader != null) _yoloVersion = reader.version;
-      _log.line('yolo ${reader == null ? 'unusable' : local.info.version}');
+      if (reader != null) {
+        _yoloVersion = reader.version;
+        _yoloAccel = reader.accel;
+      }
+      _log.line(
+        'yolo ${reader == null ? 'unusable' : '${local.info.version} ${reader.accel}'}',
+      );
       _setReader(
         reader == null ? ScanReaderState.unusable : ScanReaderState.ready,
       );
@@ -1109,6 +1115,7 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
                                         frames: _frames,
                                         msSum: _msSum,
                                         trackedFrames: _trackedFrames,
+                                        accel: _yoloAccel,
                                       )
                                     : null,
                                 onTap: () =>
@@ -1290,6 +1297,7 @@ String scanReaderDetail(
   int frames = 0,
   int msSum = 0,
   int trackedFrames = 0,
+  String? accel,
 }) {
   final line = scanReaderLabel(
     state,
@@ -1297,10 +1305,11 @@ String scanReaderDetail(
     yoloFrames: yoloFrames,
     frames: frames,
   );
-  if (frames == 0) return line;
+  final how = accel == null ? '' : ' · $accel';
+  if (frames == 0) return '$line$how';
   final ms = (msSum / frames).round();
   final tracked = trackedFrames > 0 ? ' · bám kính $trackedFrames' : '';
-  return '$line · $ms ms/khung$tracked';
+  return '$line · $ms ms/khung$tracked$how';
 }
 
 /// Tappable chip naming the reader; its [detail] opens under it.
