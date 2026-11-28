@@ -257,6 +257,7 @@ class DashboardReader {
             detector = opened = YoloDashboardReader.open(
               local.file,
               local.info.version,
+              color: local.info.input == 'rgb',
             );
           }
         } on Object {
@@ -339,8 +340,16 @@ class DashboardReader {
       if (data == null) return null;
       final rgba = data.buffer.asUint8List();
       final address = detector.address, size = detector.inputSize;
+      final color = detector.color;
       final y = await Isolate.run(() {
-        final gray = GrayImage.fromRgba(rgba, width, height);
+        // Same size as the colour copy (step 1 at this height).
+        final gray = GrayImage.fromRgba(
+          rgba,
+          width,
+          height,
+          targetHeight: height,
+        );
+        final rgb = color ? RgbImage.fromRgba(rgba, width, height) : null;
         YoloReading? best;
         int score(YoloReading r) =>
             (r.soc != null ? 1 : 0) + (r.odoKm != null ? 1 : 0);
@@ -350,6 +359,7 @@ class DashboardReader {
             size,
             gray.rotated(turn),
             lastOdoKm: lastOdoKm,
+            color: rgb?.rotated(turn),
           );
           if (best == null || score(r) > score(best)) best = r;
           if (score(r) == 2) break;

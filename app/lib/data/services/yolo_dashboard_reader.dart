@@ -6,6 +6,135 @@ import 'package:tflite_flutter/tflite_flutter.dart';
 
 import 'seven_segment_reader.dart' show GrayImage;
 
+/// A colour image (RGB, 3 bytes a pixel), the same size and place as the
+/// grey crop the scanner reads, for a model benched on colour.
+class RgbImage {
+  const RgbImage(this.width, this.height, this.pixels);
+
+  final int width;
+  final int height;
+  final Uint8List pixels;
+
+  /// The [roi] of a camera frame cut exactly like `GrayImage.crop` (same
+  /// size, origin and scale, so boxes map back the same way), nearest
+  /// pixel. Android frames are NV21 (luminance then interleaved V/U at
+  /// half size); iOS frames BGRA.
+  static RgbImage crop(
+    Uint8List bytes, {
+    required int width,
+    required int height,
+    required int bytesPerRow,
+    required int rotation,
+    required bool bgra,
+    required ({double left, double top, double right, double bottom}) roi,
+    int maxSide = 720,
+  }) {
+    final quarter = rotation == 90 || rotation == 270;
+    final upW = quarter ? height : width;
+    final upH = quarter ? width : height;
+    final left = roi.left.clamp(0.0, 1.0) * upW;
+    final top = roi.top.clamp(0.0, 1.0) * upH;
+    final right = roi.right.clamp(0.0, 1.0) * upW;
+    final bottom = roi.bottom.clamp(0.0, 1.0) * upH;
+    final cropW = math.max(1.0, right - left),
+        cropH = math.max(1.0, bottom - top);
+    final scale = math.min(1.0, maxSide / math.max(cropW, cropH));
+    final outW = math.max(1, (cropW * scale).round());
+    final outH = math.max(1, (cropH * scale).round());
+    final out = Uint8List(outW * outH * 3);
+    final chroma = bytesPerRow * height;
+    final hasChroma =
+        !bgra && bytes.length >= chroma + bytesPerRow * (height ~/ 2);
+    for (var v = 0; v < outH; v++) {
+      final uy = top + (v + 0.5) / scale - 0.5;
+      for (var u = 0; u < outW; u++) {
+        final ux = left + (u + 0.5) / scale - 0.5;
+        final double fx, fy;
+        switch (rotation) {
+          case 90:
+            fx = uy;
+            fy = height - 1 - ux;
+          case 180:
+            fx = width - 1 - ux;
+            fy = height - 1 - uy;
+          case 270:
+            fx = width - 1 - uy;
+            fy = ux;
+          default:
+            fx = ux;
+            fy = uy;
+        }
+        final x = fx.round().clamp(0, width - 1);
+        final y = fy.round().clamp(0, height - 1);
+        final o = (v * outW + u) * 3;
+        if (bgra) {
+          final i = y * bytesPerRow + x * 4;
+          out[o] = bytes[i + 2];
+          out[o + 1] = bytes[i + 1];
+          out[o + 2] = bytes[i];
+          continue;
+        }
+        final luma = bytes[y * bytesPerRow + x];
+        if (!hasChroma) {
+          out[o] = out[o + 1] = out[o + 2] = luma;
+          continue;
+        }
+        final c = chroma + (y >> 1) * bytesPerRow + (x & ~1);
+        final cr = bytes[c] - 128, cb = bytes[c + 1] - 128;
+        out[o] = (luma + 1.402 * cr).round().clamp(0, 255);
+        out[o + 1] = (luma - 0.344 * cb - 0.714 * cr).round().clamp(0, 255);
+        out[o + 2] = (luma + 1.772 * cb).round().clamp(0, 255);
+      }
+    }
+    return RgbImage(outW, outH, out);
+  }
+
+  /// From RGBA bytes (a decoded photo).
+  static RgbImage fromRgba(Uint8List rgba, int width, int height) {
+    final out = Uint8List(width * height * 3);
+    for (
+      var i = 0, o = 0;
+      i + 3 < rgba.length && o + 2 < out.length;
+      i += 4, o += 3
+    ) {
+      out[o] = rgba[i];
+      out[o + 1] = rgba[i + 1];
+      out[o + 2] = rgba[i + 2];
+    }
+    return RgbImage(width, height, out);
+  }
+
+  /// Turned [degrees] clockwise (a photo of unknown orientation).
+  RgbImage rotated(int degrees) {
+    final d = degrees % 360;
+    if (d == 0) return this;
+    final quarter = d == 90 || d == 270;
+    final w = quarter ? height : width, h = quarter ? width : height;
+    final out = Uint8List(w * h * 3);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        final int sx, sy;
+        switch (d) {
+          case 90:
+            sx = y;
+            sy = height - 1 - x;
+          case 180:
+            sx = width - 1 - x;
+            sy = height - 1 - y;
+          default:
+            sx = width - 1 - y;
+            sy = x;
+        }
+        final i = (sy * width + sx) * 3, o = (y * w + x) * 3;
+        out[o] = pixels[i];
+        out[o + 1] = pixels[i + 1];
+        out[o + 2] = pixels[i + 2];
+      }
+    }
+    return RgbImage(w, h, out);
+  }
+}
+
 /// One box of the dashboard detector, in image pixels.
 class DetBox {
   const DetBox(this.label, this.conf, this.x0, this.y0, this.x1, this.y1);
@@ -334,16 +463,28 @@ abstract final class YoloDashboardRules {
 /// loads once); [address] lets a frame isolate run it with
 /// [YoloDashboardReader.readInIsolate].
 class YoloDashboardReader {
-  YoloDashboardReader._(this._interpreter, this.version, this.inputSize);
+  YoloDashboardReader._(
+    this._interpreter,
+    this.version,
+    this.inputSize, {
+    this.color = false,
+  });
 
   final Interpreter _interpreter;
   final String version;
   final int inputSize;
 
+  /// The model was benched on colour: feed it RGB frames.
+  final bool color;
+
   int get address => _interpreter.address;
 
   /// Loads [file]; null when the model cannot be used on this phone.
-  static YoloDashboardReader? open(File file, String version) {
+  static YoloDashboardReader? open(
+    File file,
+    String version, {
+    bool color = false,
+  }) {
     try {
       final options = InterpreterOptions()..threads = 4;
       final interpreter = Interpreter.fromFile(file, options: options);
@@ -363,7 +504,7 @@ class YoloDashboardReader {
         interpreter.close();
         return null;
       }
-      return YoloDashboardReader._(interpreter, version, size);
+      return YoloDashboardReader._(interpreter, version, size, color: color);
     } on Object {
       return null;
     }
@@ -380,13 +521,23 @@ class YoloDashboardReader {
   /// One frame: a second pass on the glass when it is small (QA 159).
   /// Runs in the calling isolate; the scanner calls it from its frame
   /// isolate with the interpreter [address] and [inputSize].
+  ///
+  /// [color], when given, is the same picture in colour (same size): the
+  /// model reads it instead of [image].
   static YoloReading readInIsolate(
     int address,
     int inputSize,
     GrayImage image, {
     num? lastOdoKm,
+    RgbImage? color,
   }) {
     final interpreter = Interpreter.fromAddress(address);
+    final rgb =
+        color != null &&
+            color.width == image.width &&
+            color.height == image.height
+        ? color
+        : null;
     final first = _boxes(
       interpreter,
       inputSize,
@@ -395,6 +546,7 @@ class YoloDashboardReader {
       0,
       image.width,
       image.height,
+      rgb: rgb,
     );
     var boxes = first;
     final cut = YoloDashboardRules.recut(first, image.width, image.height);
@@ -407,6 +559,7 @@ class YoloDashboardReader {
         cut.y0,
         cut.x1,
         cut.y1,
+        rgb: rgb,
       );
       if (YoloDashboardRules.best(
             second,
@@ -429,8 +582,9 @@ class YoloDashboardReader {
     int x0,
     int y0,
     int x1,
-    int y1,
-  ) {
+    int y1, {
+    RgbImage? rgb,
+  }) {
     final w = x1 - x0, h = y1 - y0;
     final scale = math.min(size / w, size / h);
     final nw = (w * scale).round(), nh = (h * scale).round();
@@ -443,8 +597,15 @@ class YoloDashboardReader {
       final dst = ((v + py) * size + px) * 3;
       for (var u = 0; u < nw; u++) {
         final sx = math.min(w - 1, ((u + 0.5) / scale).floor()) + x0;
-        final g = image.pixels[row + sx] / 255;
         final o = dst + u * 3;
+        if (rgb != null) {
+          final i = (row + sx) * 3;
+          input[o] = rgb.pixels[i] / 255;
+          input[o + 1] = rgb.pixels[i + 1] / 255;
+          input[o + 2] = rgb.pixels[i + 2] / 255;
+          continue;
+        }
+        final g = image.pixels[row + sx] / 255;
         input[o] = g;
         input[o + 1] = g;
         input[o + 2] = g;

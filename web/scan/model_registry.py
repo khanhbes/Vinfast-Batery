@@ -25,6 +25,9 @@ from typing import Callable, Protocol
 
 from .detector import CLASSES
 
+# What the model was benched on: grey frames (the scanner's default) or
+# colour. The export writes it; the phone feeds the model that input.
+INPUTS = ("gray", "rgb")
 KINDS = {"onnx": ("model.onnx", "application/octet-stream"),
          "tflite": ("model.tflite", "application/octet-stream")}
 MAX_FILE_BYTES = 80 * 1024 * 1024
@@ -131,8 +134,8 @@ def _bench_passed(manifest: dict, kind: str) -> bool:
 
 def public_view(doc: dict) -> dict:
     """A version as the admin page shows it."""
-    keys = ("version", "status", "imgsz", "classes", "files", "bench", "note", "uploadedAt", "uploadedBy",
-            "activatedAt", "source")
+    keys = ("version", "status", "imgsz", "input", "classes", "files", "bench", "note", "uploadedAt",
+            "uploadedBy", "activatedAt", "source")
     return {k: doc.get(k) for k in keys if k in doc}
 
 
@@ -172,6 +175,9 @@ class ScanModelRegistry:
             imgsz = 0
         if not 160 <= imgsz <= 1280:
             raise RegistryError("badImgsz", "Kích thước ảnh vào không hợp lệ.")
+        input_kind = str(manifest.get("input") or "gray")
+        if input_kind not in INPUTS:
+            raise RegistryError("badInput", "Kiểu ảnh vào phải là gray hoặc rgb.")
         declared = manifest.get("files") or {}
         info = {}
         for kind in KINDS:
@@ -193,7 +199,8 @@ class ScanModelRegistry:
         self.store.put(f"dashboard/{version}/manifest.json",
                        json.dumps(clean, ensure_ascii=False, indent=1).encode("utf-8"), "application/json")
         doc = {
-            "version": version, "status": "candidate", "imgsz": imgsz, "classes": list(CLASSES),
+            "version": version, "status": "candidate", "imgsz": imgsz, "input": input_kind,
+            "classes": list(CLASSES),
             "files": info, "bench": manifest.get("bench") or {}, "note": str(manifest.get("note") or "")[:500],
             "source": manifest.get("source") or {}, "uploadedAt": _now(), "uploadedBy": actor,
         }

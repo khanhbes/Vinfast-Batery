@@ -33,6 +33,7 @@ def create_scan_model_blueprint(*, registry, auth_resolver, require_admin, audit
         tflite = (doc.get("files") or {}).get("tflite") or {}
         return jsonify({"success": True, "data": {
             "version": doc["version"], "imgsz": doc.get("imgsz", 640), "classes": doc.get("classes"),
+            "input": doc.get("input") or "gray",
             "sha256": tflite.get("sha256"), "bytes": tflite.get("bytes"),
             "path": f"/api/scan/model/{doc['version']}/tflite",
         }})

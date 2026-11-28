@@ -138,6 +138,11 @@ def test_upload_checks_and_stores(registry):
     with pytest.raises(RegistryError) as classes:
         registry.upload(wrong, FILES, "owner@test")
     assert classes.value.code == "badClasses"
+    odd = _manifest("v-four")
+    odd["input"] = "bgr"
+    with pytest.raises(RegistryError) as kind:
+        registry.upload(odd, FILES, "owner@test")
+    assert kind.value.code == "badInput"
     assert not any(p.startswith("dashboard/v-two") or p.startswith("dashboard/v-three")
                    for p in registry.store.files)
 
@@ -192,6 +197,7 @@ def test_phones_get_the_active_version_only(registry):
     registry.activate("v-a", "o")
     body = client.get("/api/scan/model").get_json()["data"]
     assert body["version"] == "v-a"
+    assert body["input"] == "gray"
     assert body["sha256"] == hashlib.sha256(b"tflite-bytes").hexdigest()
     got = client.get(body["path"])
     assert got.status_code == 200 and got.data == b"tflite-bytes"

@@ -85,11 +85,30 @@ def main():
     tflite = args.tflite or to_tflite(onnx)
     shutil.copyfile(tflite, os.path.join(args.out, "model.tflite"))
 
+    # Grey is what the scanner feeds today; colour only when real colour
+    # frames exist and it reads them better without more wrong numbers.
+    input_kind = "gray"
+    if bench.color_fixtures():
+        onnx_out = os.path.join(args.out, "model.onnx")
+        gray_color = bench.run(onnx_out, 1)["groups"]["color"]
+        rgb = bench.run(onnx_out, args.n, input_kind="rgb")
+        rgb_color = rgb["groups"]["color"]
+
+        def right(g):
+            return sum(r["right"] for r in g.values())
+
+        def wrong(g):
+            return sum(r["wrong"] for r in g.values())
+
+        if rgb["passed"] and wrong(rgb_color) <= wrong(gray_color) and right(rgb_color) > right(gray_color):
+            input_kind = "rgb"
+        print("input", input_kind, "colour gray", json.dumps(gray_color), "rgb", json.dumps(rgb_color))
+
     results = {}
     for kind in ("onnx", "tflite"):
-        report = bench.run(os.path.join(args.out, f"model.{kind}"), args.n)
+        report = bench.run(os.path.join(args.out, f"model.{kind}"), args.n, input_kind=input_kind)
         results[kind] = {"passed": report["passed"], "total": report["total"], "groups": report["groups"],
-                         "n": args.n}
+                         "n": args.n, "input": input_kind}
         print(kind, "PASSED" if report["passed"] else "FAILED", json.dumps(report["total"]))
 
     stamp = datetime.now(timezone.utc)
@@ -98,6 +117,7 @@ def main():
         "version": "yolo26s-" + stamp.strftime("%Y%m%d-%H%M"),
         "classes": list(CLASSES),
         "imgsz": imgsz,
+        "input": input_kind,
         "note": args.note,
         "files": {kind: {"sha256": sha256(os.path.join(args.out, f"model.{kind}")),
                          "bytes": os.path.getsize(os.path.join(args.out, f"model.{kind}"))}

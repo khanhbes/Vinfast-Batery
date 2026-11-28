@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'dart:ui' show Rect;
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vinfast_battery/data/services/seven_segment_reader.dart';
 import 'package:vinfast_battery/data/services/yolo_dashboard_reader.dart';
 import 'package:vinfast_battery/features/ai/dashboard_scan_screen.dart';
 
@@ -37,16 +40,13 @@ void main() {
         lastOdoKm: v['lastOdoKm'] as num?,
       );
       final want = Map<String, dynamic>.from(v['expect'] as Map);
-      expect(
-        {
-          'soc': r.soc,
-          'odoKm': r.odoKm,
-          'tripKm': r.tripKm,
-          'tempC': r.tempC,
-          'mode': r.mode,
-        },
-        want,
-      );
+      expect({
+        'soc': r.soc,
+        'odoKm': r.odoKm,
+        'tripKm': r.tripKm,
+        'tempC': r.tempC,
+        'mode': r.mode,
+      }, want);
     });
   }
 
@@ -117,5 +117,65 @@ void main() {
       scanReaderLabel(ScanReaderState.downloading),
       'Bộ đọc: đang tải mô hình mới',
     );
+  });
+
+  test('the colour cut matches the grey cut and reads NV21 colour', () {
+    const w = 64, h = 48;
+    // Luminance 100 everywhere; chroma red-ish (V high) on the left half.
+    final nv21 = Uint8List(w * h * 3 ~/ 2)..fillRange(0, w * h, 100);
+    for (var y = 0; y < h ~/ 2; y++) {
+      for (var x = 0; x < w; x += 2) {
+        final i = w * h + y * w + x;
+        nv21[i] = x < w ~/ 2 ? 200 : 128; // V (Cr)
+        nv21[i + 1] = 128; // U (Cb)
+      }
+    }
+    for (final rotation in const [0, 90, 270]) {
+      for (final roi in const [
+        Rect.fromLTRB(0, 0, 1, 1),
+        Rect.fromLTRB(0.1, 0.2, 0.8, 0.9),
+      ]) {
+        final gray = GrayImage.crop(
+          nv21,
+          width: w,
+          height: h,
+          bytesPerRow: w,
+          rotation: rotation,
+          bgra: false,
+          roi: roi,
+          maxSide: 40,
+        );
+        final rgb = RgbImage.crop(
+          nv21,
+          width: w,
+          height: h,
+          bytesPerRow: w,
+          rotation: rotation,
+          bgra: false,
+          roi: (
+            left: roi.left,
+            top: roi.top,
+            right: roi.right,
+            bottom: roi.bottom,
+          ),
+          maxSide: 40,
+        );
+        expect([rgb.width, rgb.height], [gray.image.width, gray.image.height]);
+      }
+    }
+    final full = RgbImage.crop(
+      nv21,
+      width: w,
+      height: h,
+      bytesPerRow: w,
+      rotation: 0,
+      bgra: false,
+      roi: (left: 0, top: 0, right: 1, bottom: 1),
+      maxSide: w,
+    );
+    final left = full.pixels.sublist(0, 3);
+    final right = full.pixels.sublist((w - 1) * 3, w * 3);
+    expect(left[0], greaterThan(200)); // red pulled up
+    expect(right, [100, 100, 100]); // neutral chroma stays grey
   });
 }

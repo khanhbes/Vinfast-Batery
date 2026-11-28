@@ -247,7 +247,11 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
         _setReader(ScanReaderState.none);
         return;
       }
-      final reader = YoloDashboardReader.open(local.file, local.info.version);
+      final reader = YoloDashboardReader.open(
+        local.file,
+        local.info.version,
+        color: local.info.input == 'rgb',
+      );
       if (!mounted) {
         reader?.close();
         return;
@@ -448,7 +452,8 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
     // reads (Android: just the luminance rows).
     final guide = _guideRoi(_imageSize!);
     final job = _FrameJob(
-      bytes: Platform.isAndroid
+      // A colour model also needs the NV21 chroma rows after them.
+      bytes: Platform.isAndroid && _yolo?.color != true
           ? Uint8List.fromList(
               plane.bytes.sublist(0, plane.bytesPerRow * image.height),
             )
@@ -463,6 +468,7 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
       templateId: widget.template?.id,
       yoloAddress: _yolo?.address,
       yoloSize: _yolo?.inputSize,
+      yoloColor: _yolo?.color ?? false,
     );
     _lastJob = job;
     final text = _noSegments >= 4 && _noSegments % 2 == 0
@@ -2019,6 +2025,27 @@ class _ScanLog {
     File(
       '$dir/frame-$stamp.pgm',
     ).writeAsBytes([...header, ...plane.bytes.sublist(0, w * h)]).ignore();
+    // The same frame in colour (NV21 chroma), for the colour bench of the
+    // dashboard model (28/11/2026). Converted off the camera thread.
+    if (Platform.isAndroid && plane.bytes.length >= w * h * 3 ~/ 2) {
+      final bytes = Uint8List.fromList(plane.bytes);
+      final stride = plane.bytesPerRow;
+      Isolate.run(
+        () {
+          final rgb = RgbImage.crop(
+            bytes,
+            width: w,
+            height: h,
+            bytesPerRow: stride,
+            rotation: 0,
+            bgra: false,
+            roi: (left: 0, top: 0, right: 1, bottom: 1),
+            maxSide: math.max(w, h),
+          );
+          return <int>[...'P6 $w $h 255 '.codeUnits, ...rgb.pixels];
+        },
+      ).then((ppm) => File('$dir/frame-$stamp.ppm').writeAsBytes(ppm)).ignore();
+    }
   }
 
   /// Keeps a copy of a still capture before it is read and deleted.
@@ -2059,6 +2086,7 @@ class _FrameJob {
     this.templateId,
     this.yoloAddress,
     this.yoloSize,
+    this.yoloColor = false,
   });
 
   final Uint8List bytes;
@@ -2080,6 +2108,23 @@ class _FrameJob {
   /// the frame isolate can run it), or null.
   final int? yoloAddress;
   final int? yoloSize;
+
+  /// The model reads colour: cut the same window in RGB as well.
+  final bool yoloColor;
+
+  RgbImage _colorCrop() {
+    final r = roi ?? const Rect.fromLTRB(0, 0, 1, 1);
+    return RgbImage.crop(
+      bytes,
+      width: width,
+      height: height,
+      bytesPerRow: bytesPerRow,
+      rotation: rotation,
+      bgra: bgra,
+      roi: (left: r.left, top: r.top, right: r.right, bottom: r.bottom),
+      maxSide: roi == null ? 960 : SevenSegmentReader.frameSide,
+    );
+  }
 
   GrayCrop _crop({int maxSide = SevenSegmentReader.frameSide}) =>
       GrayImage.crop(
@@ -2125,6 +2170,7 @@ class _FrameJob {
               size,
               crop.image,
               lastOdoKm: lastOdoKm,
+              color: job.yoloColor ? job._colorCrop() : null,
             );
           } on Object {
             // A detector error must not cost the frame: 7 segments read it.

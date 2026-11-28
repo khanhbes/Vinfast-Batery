@@ -22,6 +22,7 @@ class DashboardModelInfo {
     required this.path,
     this.imgsz = 640,
     this.classes = const [],
+    this.input = 'gray',
   });
 
   factory DashboardModelInfo.fromMap(Map<String, dynamic> map) =>
@@ -32,6 +33,7 @@ class DashboardModelInfo {
         path: map['path']?.toString() ?? '',
         imgsz: (map['imgsz'] as num?)?.toInt() ?? 640,
         classes: [for (final c in (map['classes'] as List? ?? const [])) '$c'],
+        input: map['input']?.toString() == 'rgb' ? 'rgb' : 'gray',
       );
 
   final String version;
@@ -41,6 +43,9 @@ class DashboardModelInfo {
   final int imgsz;
   final List<String> classes;
 
+  /// What the model was benched on: 'gray' (default) or 'rgb' frames.
+  final String input;
+
   Map<String, dynamic> toMap() => {
     'version': version,
     'sha256': sha256,
@@ -48,6 +53,7 @@ class DashboardModelInfo {
     'path': path,
     'imgsz': imgsz,
     'classes': classes,
+    'input': input,
   };
 }
 
@@ -188,7 +194,8 @@ class DashboardModelSync {
     await _saveState(latest);
     await _prune({
       info.version,
-      if (latest['previous'] is Map) '${(latest['previous'] as Map)['version']}',
+      if (latest['previous'] is Map)
+        '${(latest['previous'] as Map)['version']}',
     });
     return LocalDashboardModel(info, saved);
   }
@@ -252,7 +259,8 @@ class DashboardModelSync {
       hasher.close();
       await sink.close();
       sink = null;
-      if (count != info.bytes || digest.events.single.toString() != info.sha256) {
+      if (count != info.bytes ||
+          digest.events.single.toString() != info.sha256) {
         return null;
       }
       if (target.existsSync()) target.deleteSync();
@@ -276,7 +284,9 @@ class DashboardModelSync {
     try {
       for (final entry in (await _root()).listSync()) {
         if (entry is Directory &&
-            !keep.contains(entry.uri.pathSegments.where((s) => s.isNotEmpty).last)) {
+            !keep.contains(
+              entry.uri.pathSegments.where((s) => s.isNotEmpty).last,
+            )) {
           entry.deleteSync(recursive: true);
         }
       }

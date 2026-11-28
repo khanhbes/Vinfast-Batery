@@ -8,6 +8,14 @@ of QA 156: wrong ≤ 1 %, right ≥ 95 % for battery %, ODO and temperature.
 
   python web/scripts/dashboard_model_bench.py model.onnx [--n 200] [--json out.json]
   python web/scripts/dashboard_model_bench.py model.tflite
+  python web/scripts/dashboard_model_bench.py model.onnx --input rgb
+
+Colour (28/11/2026): frames the scanner saved in colour (`frame-*.ppm` in
+its log, or photos) go in `app/test/fixtures/dashboard_color/` with their
+numbers in `truth.json` ({"file.png": [soc, odo, temp]}, null = not on the
+screen). They are read as the phone would feed the model: grey for
+`--input gray` (today's scanner), colour for `--input rgb`. Keep them out
+of the training set.
 """
 from __future__ import annotations
 
@@ -29,6 +37,7 @@ sys.path.append(os.path.dirname(HERE))  # web/, appended (never shadows stdlib)
 from scan.detector import CLASSES, decode, detect_two_pass, letterbox, read_fields  # noqa: E402
 
 FIXTURES = os.path.join(HERE, "..", "..", "app", "test", "fixtures", "dashboard")
+COLOR_FIXTURES = os.path.join(HERE, "..", "..", "app", "test", "fixtures", "dashboard_color")
 # (file, glass rect in the photo, %, ODO, °C): the two photos of the phone bench.
 PHOTOS = [
     ("feliz_photo_full", (101, 180, 1024, 830), 68, 4818, 31),
@@ -49,6 +58,17 @@ def load_gray(name: str) -> Image.Image:
     raw = gzip.decompress(open(os.path.join(FIXTURES, name + ".gray.gz"), "rb").read())
     w, h = struct.unpack("<II", raw[:8])
     return Image.frombytes("L", (w, h), raw[8:8 + w * h])
+
+
+def color_fixtures() -> list[tuple[str, tuple]]:
+    """(file, (soc, odo, temp)) of the colour frames with known numbers."""
+    truth = os.path.join(COLOR_FIXTURES, "truth.json")
+    if not os.path.exists(truth):
+        return []
+    with open(truth, encoding="utf-8") as fh:
+        table = json.load(fh)
+    return [(name, tuple(want)) for name, want in sorted(table.items())
+            if os.path.exists(os.path.join(COLOR_FIXTURES, name))]
 
 
 def shots(count: int, far: bool, spread: float = 1.0, seed: int = 156):
@@ -146,9 +166,9 @@ class Tally:
                 "wrong": round(self.wrong / n, 4), "n": n}
 
 
-def run(model: str, count: int, spread: float = 1.0, verbose: bool = False) -> dict:
+def run(model: str, count: int, spread: float = 1.0, verbose: bool = False, input_kind: str = "gray") -> dict:
     runner = Runner(model)
-    report = {"model": os.path.basename(model), "groups": {}, "failures": []}
+    report = {"model": os.path.basename(model), "input": input_kind, "groups": {}, "failures": []}
     total = {k: Tally() for k in ("soc", "odo", "temp")}
 
     def score(group, image, want, tag):
@@ -175,6 +195,22 @@ def run(model: str, count: int, spread: float = 1.0, verbose: bool = False) -> d
                     f"{k}={v:.2f}" if isinstance(v, float) else f"{k}={v}" for k, v in shot.items())
                 score(group, frame_for(src, glass, shot), (soc, odo, temp), tag)
             report["groups"][f"{name}_{'far' if far else 'near'}"] = {k: t.rates() for k, t in group.items()}
+    color = {k: Tally() for k in ("soc", "odo", "temp")}
+    for name, want in color_fixtures():
+        image = Image.open(os.path.join(COLOR_FIXTURES, name)).convert("RGB")
+        if input_kind != "rgb":
+            image = image.convert("L")
+        result = read_fields(runner.boxes(image))
+        got = (result["soc"], result["odoKm"], result["tempC"])
+        for key, g, w in zip(("soc", "odo", "temp"), got, want):
+            if w is None:
+                continue  # not on this screen: neither right nor wrong
+            color[key].add(g, w)
+            total[key].add(g, w)
+        if any(w is not None and g != w for g, w in zip(got, want)) and len(report["failures"]) < 40:
+            report["failures"].append(f"color {name} -> {got}")
+    if color_fixtures():
+        report["groups"]["color"] = {k: t.rates() for k, t in color.items()}
     report["total"] = {k: t.rates() for k, t in total.items()}
     report["passed"] = all(r["wrong"] <= GATE_WRONG and r["right"] >= GATE_RIGHT
                            for r in report["total"].values())
@@ -188,8 +224,9 @@ def main():
     ap.add_argument("--spread", type=float, default=float(os.environ.get("SCAN_BENCH_SPREAD", "1")))
     ap.add_argument("--json")
     ap.add_argument("-v", "--verbose", action="store_true")
+    ap.add_argument("--input", choices=("gray", "rgb"), default="gray")
     args = ap.parse_args()
-    report = run(args.model, args.n, args.spread, args.verbose)
+    report = run(args.model, args.n, args.spread, args.verbose, args.input)
     for group, rates in report["groups"].items():
         print(group, "  ".join(f"{k}: {r['right']:.1%} right {r['missing']:.1%} none {r['wrong']:.1%} wrong"
                                for k, r in rates.items()))
