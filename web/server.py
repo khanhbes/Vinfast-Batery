@@ -7117,6 +7117,7 @@ def _register_scan():
     billing = app.extensions.get('billing')
     from scan.model_registry import ScanModelRegistry, configured_model_store
     from scan.model_routes import create_scan_model_blueprint
+    from scan.model_stats import ScanModelStats
 
     # The owner's dashboard detector versions (ONNX here, TFLite on phones).
     registry = ScanModelRegistry(lambda: _firestore_db if _firebase_available else None,
@@ -7124,6 +7125,7 @@ def _register_scan():
     app.extensions['scan_models'] = registry
     app.register_blueprint(create_scan_model_blueprint(
         registry=registry, auth_resolver=_verify_token, require_admin=require_admin, audit=_audit,
+        stats=ScanModelStats(lambda: _firestore_db if _firebase_available else None),
     ))
     app.register_blueprint(create_scan_blueprint(
         detector_getter=registry.detector,

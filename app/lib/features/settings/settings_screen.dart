@@ -1,4 +1,5 @@
 import '../../core/services/dev_view.dart';
+import '../../core/services/scan_samples.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -191,6 +192,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 value: ref.watch(devViewProvider).on,
                 onChanged: DevView.instance.setOn,
                 semanticLabel: 'Chế độ develop',
+              ),
+            ),
+          // 28/11/2026 (owner): frames kept to finetune the dashboard
+          // model, off by default; they never leave this phone.
+          if (ref.watch(devViewProvider).unlocked)
+            LuxeSettingsRow(
+              key: const ValueKey('settings-scan-samples'),
+              icon: Icons.photo_library_rounded,
+              title: 'Lưu khung quét để huấn luyện',
+              subtitle: 'Ảnh đồng hồ chỉ lưu trên máy này, tối đa 200 ảnh',
+              trailing: LuxeSwitch(
+                value: ref.watch(scanSamplesProvider).on,
+                onChanged: ScanSamples.instance.setOn,
+                semanticLabel: 'Lưu khung quét để huấn luyện',
               ),
             ),
         ],

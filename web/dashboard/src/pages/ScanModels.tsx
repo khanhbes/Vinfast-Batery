@@ -15,6 +15,7 @@ interface ScanModel {
   version: string;
   status: 'candidate' | 'active' | 'retired';
   imgsz?: number;
+  input?: 'gray' | 'rgb';
   files?: Record<string, { sha256: string; bytes: number }>;
   bench?: Record<string, BenchKind>;
   note?: string;
@@ -22,6 +23,19 @@ interface ScanModel {
   uploadedBy?: string;
   activatedAt?: string;
   source?: { val?: Record<string, number>; trainedAt?: string; epochs?: number };
+}
+/** Real scans of a version (counters from phones, no image, no reading). */
+interface Usage {
+  scans: number;
+  lockedShare: number | null;
+  lockMsAvg: number | null;
+  msPerFrame: number | null;
+  detectorShare: number | null;
+  trackedShare: number | null;
+  aiShare: number | null;
+  socFixedShare: number | null;
+  odoFixedShare: number | null;
+  labels: { soc: number; odo: number };
 }
 interface Det { label: string; conf: number; box: [number, number, number, number] }
 interface Prediction {
@@ -39,8 +53,12 @@ function colorOf(label: string): string {
   return '#9A9EA5';
 }
 
-function pct(v?: number) {
-  return v === undefined ? '—' : `${(v * 100).toFixed(1)}%`;
+function pct(v?: number | null) {
+  return v === undefined || v === null ? '—' : `${(v * 100).toFixed(1)}%`;
+}
+
+function seconds(ms?: number | null) {
+  return ms === undefined || ms === null ? '—' : `${(ms / 1000).toFixed(1)} s`;
 }
 
 function mb(bytes?: number) {
@@ -58,6 +76,7 @@ function errorText(error: unknown) {
 export default function ScanModels() {
   const [versions, setVersions] = useState<ScanModel[]>([]);
   const [state, setState] = useState<{ active?: string; previous?: string }>({});
+  const [usage, setUsage] = useState<Record<string, Usage>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -67,6 +86,7 @@ export default function ScanModels() {
       const body = await scanModelsList();
       setVersions(body.data.versions ?? []);
       setState(body.data.state ?? {});
+      setUsage(body.data.stats ?? {});
     } catch (error) {
       toast.error(errorText(error));
     } finally {
@@ -257,7 +277,8 @@ export default function ScanModels() {
               <thead className="text-left text-muted-foreground">
                 <tr>
                   <th className="py-2 pr-3">Phiên bản</th><th className="pr-3">Trạng thái</th>
-                  <th className="pr-3">Bài đo (TFLite)</th><th className="pr-3">Dung lượng</th>
+                  <th className="pr-3">Bài đo (TFLite)</th><th className="pr-3">Quét thật</th>
+                  <th className="pr-3">Dung lượng</th>
                   <th className="pr-3">Ghi chú</th><th />
                 </tr>
               </thead>
@@ -281,7 +302,21 @@ export default function ScanModels() {
                           </div>
                         )}
                       </td>
-                      <td className="pr-3 text-xs">TFLite {mb(v.files?.tflite?.bytes)}<br />ONNX {mb(v.files?.onnx?.bytes)}</td>
+                      <td className="pr-3 text-xs text-muted-foreground">
+                        {usage[v.version]?.scans ? (() => {
+                          const u = usage[v.version];
+                          return (
+                            <>
+                              <div className="text-foreground">{u.scans} lần quét · chốt {pct(u.lockedShare)}</div>
+                              <div>Chốt sau {seconds(u.lockMsAvg)} · {u.msPerFrame ?? '—'} ms/khung</div>
+                              <div>YOLO đọc {pct(u.detectorShare)} khung · bám kính {pct(u.trackedShare)}</div>
+                              <div>Gửi máy chủ {pct(u.aiShare)}</div>
+                              <div>Người dùng sửa: % {pct(u.socFixedShare)} ({u.labels.soc}) · ODO {pct(u.odoFixedShare)} ({u.labels.odo})</div>
+                            </>
+                          );
+                        })() : 'Chưa có'}
+                      </td>
+                      <td className="pr-3 text-xs">TFLite {mb(v.files?.tflite?.bytes)}<br />ONNX {mb(v.files?.onnx?.bytes)}<br />Ảnh vào {v.input === 'rgb' ? 'màu' : 'xám'}</td>
                       <td className="pr-3 text-xs max-w-[220px]">{v.note || '—'}</td>
                       <td className="py-2">
                         <div className="flex gap-2 justify-end">

@@ -25,6 +25,8 @@ import '../../data/services/dashboard_templates.dart';
 import '../../data/services/seven_segment_reader.dart';
 import '../../data/services/yolo_dashboard_reader.dart';
 import '../../core/services/dashboard_model_sync.dart';
+import '../../core/services/scan_samples.dart';
+import '../../core/services/scan_stats.dart';
 import '../../core/services/guide_registry.dart';
 import '../../core/widgets/offline_dock.dart';
 import '../../core/services/screen_tour.dart';
@@ -222,6 +224,50 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
   static const _trackRoom = 0.15;
   int _trackedFrames = 0;
 
+  /// Numbers for the model's admin page (ScanStats), sent once on close.
+  int _msSum = 0;
+  DateTime? _firstFrameAt;
+  int? _lockMs;
+  String _result = 'closed';
+  bool _statsSent = false;
+
+  void _sendStats() {
+    if (_statsSent) return;
+    _statsSent = true;
+    ScanStats.scan(
+      model: _yolo?.version ?? _yoloVersion,
+      result: _result,
+      frames: _frames,
+      yoloFrames: _yoloFrames,
+      trackedFrames: _trackedFrames,
+      msSum: _msSum,
+      lockMs: _lockMs,
+      ai: _aiAsked,
+    );
+  }
+
+  /// The version loaded for this scan (kept after the reader closes).
+  String? _yoloVersion;
+
+  /// Keeps the frame the scan ended on, when the owner turned samples on.
+  String? _keepSample(String reason) {
+    final job = _lastJob;
+    if (job == null || !ScanSamples.instance.on) return null;
+    return ScanSamples.instance.keep(
+      images: Isolate.run(job._sampleImages),
+      reason: reason,
+      read: {
+        'soc': _vote.socLocked ?? _vote.socSeen,
+        'odoKm': _vote.odoLocked ?? _vote.odoSeen,
+        'tempC': _vote.temp,
+        'reader': _yoloFrames > 0 ? 'yolo' : 'seg',
+        'frames': _frames,
+        'yoloFrames': _yoloFrames,
+      },
+      model: _yoloVersion,
+    );
+  }
+
   /// What the frames show, for the next instruction and the overlay.
   Rect? _glassBox;
   double? _glassShare;
@@ -268,6 +314,7 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
         return;
       }
       _yolo = reader;
+      if (reader != null) _yoloVersion = reader.version;
       _log.line('yolo ${reader == null ? 'unusable' : local.info.version}');
       _setReader(
         reader == null ? ScanReaderState.unusable : ScanReaderState.ready,
@@ -282,6 +329,8 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // ignore: discarded_futures
+    ScanSamples.instance.load();
     // ignore: discarded_futures
     _loadYolo();
     _log.open().whenComplete(_start);
@@ -299,6 +348,7 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _sendStats();
     if (_heldDock) {
       _heldDock = false;
       scheduleMicrotask(() => OfflineDock.stopButtons.value--);
@@ -464,7 +514,9 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
     final guide = _guideRoi(_imageSize!);
     final job = _FrameJob(
       // A colour model also needs the NV21 chroma rows after them.
-      bytes: Platform.isAndroid && _yolo?.color != true
+      // Samples keep the frame in colour too.
+      bytes:
+          Platform.isAndroid && _yolo?.color != true && !ScanSamples.instance.on
           ? Uint8List.fromList(
               plane.bytes.sublist(0, plane.bytesPerRow * image.height),
             )
@@ -656,6 +708,8 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
     }
     if (!mounted || _done) return;
     _frames++;
+    _msSum += watch.elapsedMilliseconds;
+    _firstFrameAt ??= DateTime.now();
     if (frame.source?.startsWith('yolo') ?? false) _yoloFrames++;
     if (frame.source == 'yolo-track') _trackedFrames++;
     _follow(frame.glassBox, frame.sawGlass);
@@ -780,6 +834,11 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
     setState(() => _done = true);
     _hintTimer?.cancel();
     HapticFeedback.mediumImpact();
+    _result = 'locked';
+    final first = _firstFrameAt;
+    _lockMs = first == null
+        ? null
+        : DateTime.now().difference(first).inMilliseconds;
     final reading = DashboardReading(
       soc: _vote.socLocked,
       odoKm: _vote.odoLocked,
@@ -789,6 +848,9 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
       frames: _vote.needed,
       aiAssisted: _aiAssisted,
       tempC: _vote.temp,
+      source: _yoloFrames > 0 ? 'yolo $_yoloVersion' : 'seg',
+      sampleId: _keepSample(_aiAssisted ? 'ai' : 'locked'),
+      model: _yoloVersion,
     );
     // A beat so the owner sees both values lock before the sheet returns.
     await Future<void>.delayed(const Duration(milliseconds: 550));
@@ -876,9 +938,12 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
         rawText: read.rawText,
         aiAssisted: ai || _aiAssisted,
         tempC: _vote.temp ?? read.tempC,
+        source: read.source,
+        model: _yoloVersion,
       );
       if (!reading.isEmpty) {
         _done = true;
+        _result = 'photo';
         HapticFeedback.mediumImpact();
         Navigator.of(context).pop(DashboardScanResult(reading: reading));
         return;
@@ -909,6 +974,7 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
   void _usePartial() {
     if (_done || !_vote.anyLocked) return;
     _done = true;
+    _result = 'partial';
     Navigator.of(context).pop(
       DashboardScanResult(
         reading: DashboardReading(
@@ -916,6 +982,9 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
           odoKm: _vote.odoLocked,
           frames: _vote.needed,
           tempC: _vote.temp,
+          source: _yoloFrames > 0 ? 'yolo $_yoloVersion' : 'seg',
+          sampleId: _keepSample('partial'),
+          model: _yoloVersion,
         ),
       ),
     );
@@ -1066,10 +1135,16 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
                   onUse: _vote.anyLocked && !_vote.bothLocked && !_done
                       ? _usePartial
                       : null,
-                  onGallery: () => Navigator.of(
-                    context,
-                  ).pop(const DashboardScanResult(wantsGallery: true)),
-                  onManual: () => Navigator.of(context).pop(),
+                  onGallery: () {
+                    _result = 'gallery';
+                    Navigator.of(
+                      context,
+                    ).pop(const DashboardScanResult(wantsGallery: true));
+                  },
+                  onManual: () {
+                    _result = 'manual';
+                    Navigator.of(context).pop();
+                  },
                   onOpenSettings: _problem == _CameraProblem.denied
                       ? openAppSettings
                       : null,
@@ -2171,6 +2246,14 @@ class _FrameJob {
   /// The glass of the last frames (fractions of the upright frame): read
   /// a tight cut of it first, one pass.
   final Rect? track;
+
+  /// The guide window for a training sample: grey, and colour when the
+  /// frame carried it (iOS, or Android with the NV21 chroma rows).
+  ({GrayImage gray, RgbImage? color}) _sampleImages() {
+    final gray = _crop().image;
+    final hasColor = bgra || bytes.length >= bytesPerRow * height * 3 ~/ 2;
+    return (gray: gray, color: hasColor ? _colorCrop() : null);
+  }
 
   RgbImage _colorCrop() {
     final r = roi ?? const Rect.fromLTRB(0, 0, 1, 1);

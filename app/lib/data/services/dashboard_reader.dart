@@ -29,6 +29,8 @@ class DashboardReading {
     this.aiAssisted = false,
     this.tempC,
     this.source = '',
+    this.sampleId,
+    this.model,
   });
 
   final int? soc;
@@ -54,6 +56,12 @@ class DashboardReading {
   /// Which reader found the numbers of a photo: `yolo VERSION`,
   /// 'seg', 'text' or '' (logs).
   final String source;
+
+  /// The frame kept for training (ScanSamples), labelled when saved.
+  final String? sampleId;
+
+  /// The dashboard-model version that read it (null: 7-segment reader).
+  final String? model;
 
   bool get isEmpty => soc == null && odoKm == null;
 }
@@ -283,6 +291,7 @@ class DashboardReader {
               odoFromLabel: found.odoKm != null || (seg?.odoFromLabel ?? false),
               tempC: found.tempC ?? seg?.tempC,
               source: seg == null ? found.source : '${found.source}+seg',
+              model: found.model,
             );
       if (segments != null && segments.soc != null && segments.odoKm != null) {
         return segments;
@@ -307,6 +316,7 @@ class DashboardReader {
         rawText: text.rawText,
         tempC: segments.tempC ?? text.tempC,
         source: '${segments.source}+text',
+        model: segments.model,
       );
     } finally {
       opened?.close();
@@ -373,6 +383,7 @@ class DashboardReader {
         odoFromLabel: y.odoKm != null,
         tempC: y.tempC,
         source: 'yolo ${detector.version}',
+        model: detector.version,
       );
     } on Object {
       return null;

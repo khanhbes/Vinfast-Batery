@@ -11,7 +11,7 @@ from .reader import ScanError, decode_image
 PREDICT_MAX_BYTES = 8 * 1024 * 1024
 
 
-def create_scan_model_blueprint(*, registry, auth_resolver, require_admin, audit):
+def create_scan_model_blueprint(*, registry, auth_resolver, require_admin, audit, stats=None):
     bp = Blueprint("scan_models", __name__)
 
     def fail(status, code, message):
@@ -37,6 +37,19 @@ def create_scan_model_blueprint(*, registry, auth_resolver, require_admin, audit
             "sha256": tflite.get("sha256"), "bytes": tflite.get("bytes"),
             "path": f"/api/scan/model/{doc['version']}/tflite",
         }})
+
+    @bp.post("/api/scan/stats")
+    def scan_stats():
+        """One scan's numbers (no image, no reading): see model_stats."""
+        uid, _email, _role = auth_resolver()
+        if not uid:
+            return fail(401, "unauthorized", "Cần đăng nhập")
+        if stats is not None:
+            try:
+                stats.record(request.get_json(silent=True) or {})
+            except Exception:
+                pass  # a counter must never bother the scanner
+        return jsonify({"success": True})
 
     @bp.get("/api/scan/model/<version>/<kind>")
     def model_file(version, kind):
@@ -77,7 +90,13 @@ def create_scan_model_blueprint(*, registry, auth_resolver, require_admin, audit
             state = registry.state()
         except RegistryError as error:
             return registry_fail(error)
-        return jsonify({"success": True, "data": {"versions": versions, "state": state}})
+        usage = {}
+        if stats is not None:
+            try:
+                usage = stats.all()
+            except Exception:
+                usage = {}
+        return jsonify({"success": True, "data": {"versions": versions, "state": state, "stats": usage}})
 
     @bp.post("/api/admin/scan-models")
     @require_admin

@@ -1,3 +1,5 @@
+import '../../../core/services/scan_samples.dart';
+import '../../../data/services/dashboard_reader.dart';
 import '../../../core/services/dev_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -70,6 +72,9 @@ class ConfirmActualSocSheet extends StatefulWidget {
 }
 
 class _ConfirmActualSocSheetState extends State<ConfirmActualSocSheet> {
+  /// The last scan, for its label when the owner saves.
+  DashboardReading? _scan;
+
   late double _soc;
 
   /// The owner chose or scanned a number; until then nothing can be saved.
@@ -129,6 +134,7 @@ class _ConfirmActualSocSheetState extends State<ConfirmActualSocSheet> {
           : scanDashboard(context, lastOdoKm: widget.currentOdoKm);
       final result = await scan;
       if (!mounted || result == null) return;
+      _scan = result;
       setState(() {
         if (result.soc != null) {
           _soc = result.soc!.toDouble().clamp(_minimum, 100.0);
@@ -171,6 +177,11 @@ class _ConfirmActualSocSheetState extends State<ConfirmActualSocSheet> {
         );
         return false;
       }
+    }
+    final scan = _scan;
+    if (scan != null) {
+      _scan = null; // a retried save does not count twice
+      labelScan(scan, soc: _soc, odoKm: odo);
     }
     final reading = (soc: _soc, odoKm: odo, ridden: _ridden == true);
     final save = widget.onSave;

@@ -79,12 +79,19 @@ class DashboardAiReader {
 }
 
 /// 8-bit grayscale PNG (no extra package: zlib from dart:io).
-Uint8List encodeGrayPng(GrayImage image) {
-  final w = image.width, h = image.height;
-  final raw = Uint8List((w + 1) * h);
+Uint8List encodeGrayPng(GrayImage image) =>
+    _encodePng(image.width, image.height, 1, image.pixels);
+
+/// An RGB image (3 bytes a pixel) as a PNG (scan samples for training).
+Uint8List encodeRgbPng(int width, int height, Uint8List rgb) =>
+    _encodePng(width, height, 3, rgb);
+
+Uint8List _encodePng(int w, int h, int channels, Uint8List pixels) {
+  final row = w * channels;
+  final raw = Uint8List((row + 1) * h);
   for (var y = 0; y < h; y++) {
-    raw[y * (w + 1)] = 0; // filter: none
-    raw.setRange(y * (w + 1) + 1, (y + 1) * (w + 1), image.pixels, y * w);
+    raw[y * (row + 1)] = 0; // filter: none
+    raw.setRange(y * (row + 1) + 1, (y + 1) * (row + 1), pixels, y * row);
   }
   final out = BytesBuilder();
   out.add(const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
@@ -102,7 +109,7 @@ Uint8List encodeGrayPng(GrayImage image) {
     ..setUint32(0, w)
     ..setUint32(4, h)
     ..setUint8(8, 8) // bit depth
-    ..setUint8(9, 0) // grayscale
+    ..setUint8(9, channels == 3 ? 2 : 0) // truecolour / grayscale
     ..setUint8(10, 0)
     ..setUint8(11, 0)
     ..setUint8(12, 0);

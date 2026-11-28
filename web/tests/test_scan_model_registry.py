@@ -10,6 +10,7 @@ from flask import Flask, request
 from scan.detector import CLASSES
 from scan.model_registry import RegistryError, ScanModelRegistry
 from scan.model_routes import create_scan_model_blueprint
+from scan.model_stats import ScanModelStats
 from scan.routes import create_scan_blueprint
 
 
@@ -31,10 +32,16 @@ class _Doc:
         return _Snap(self.db.data.get(self.path))
 
     def set(self, data, merge=False):
-        if merge and self.path in self.db.data:
-            self.db.data[self.path] = {**self.db.data[self.path], **data}
-        else:
-            self.db.data[self.path] = dict(data)
+        old = self.db.data.get(self.path) if merge else None
+        new = dict(old or {})
+        for key, value in data.items():
+            new[key] = (new.get(key) or 0) + value.n if isinstance(value, _Inc) else value
+        self.db.data[self.path] = new
+
+
+class _Inc:
+    def __init__(self, n):
+        self.n = n
 
 
 class _Query:
@@ -163,7 +170,7 @@ def test_activation_needs_the_bench_and_rolls_back(registry):
     assert registry.version("v-b")["status"] == "retired"
 
 
-def _app(registry, role="user", reader=None, quota=None):
+def _app(registry, role="user", reader=None, quota=None, stats=None):
     app = Flask(__name__)
     audits = []
 
@@ -181,7 +188,7 @@ def _app(registry, role="user", reader=None, quota=None):
 
     app.register_blueprint(create_scan_model_blueprint(
         registry=registry, auth_resolver=auth, require_admin=require_admin,
-        audit=lambda *args: audits.append(args)))
+        audit=lambda *args: audits.append(args), stats=stats))
     if reader is not None:
         app.register_blueprint(create_scan_blueprint(
             reader=reader, quota=quota, auth_resolver=auth, detector_getter=registry.detector))
@@ -307,3 +314,27 @@ def test_idle_detector_leaves_memory(registry, monkeypatch):
     clock[0] = mr.IDLE_UNLOAD_S + 1
     timers[-1].fn()
     assert registry._detector is None
+
+
+def test_scan_stats_count_numbers_only(registry):
+    stats = ScanModelStats(lambda: FakeDb_instance, increment=_Inc)
+    app, _ = _app(registry, role="admin", stats=stats)
+    client = app.test_client()
+    for lock in (1800, 2200):
+        assert client.post("/api/scan/stats", json={
+            "model": "v-a", "result": "locked", "frames": 10, "yoloFrames": 9, "trackedFrames": 6,
+            "msSum": 3000, "lockMs": lock, "ai": False}).status_code == 200
+    client.post("/api/scan/stats", json={"model": "v-a", "result": "closed", "frames": 4, "msSum": 999999})
+    client.post("/api/scan/stats", json={"model": "v-a", "kind": "label", "socScanned": True,
+                                         "socChanged": True, "odoScanned": True, "odoChanged": False})
+    client.post("/api/scan/stats", json={"model": "v-a", "result": "bogus"})
+    doc = FakeDb_instance.data["scanModelStats/v-a"]
+    assert doc["scans"] == 3 and doc["msSum"] == 6000 + 600000  # capped
+    usage = client.get("/api/admin/scan-models").get_json()["data"]["stats"]["v-a"]
+    assert usage["lockMsAvg"] == 2000
+    assert usage["detectorShare"] == round(18 / 24, 4)
+    assert usage["socFixedShare"] == 1.0 and usage["odoFixedShare"] == 0.0
+    assert usage["results"]["closed"] == 1
+    # Nothing that identifies the owner or the reading is stored.
+    assert not {"uid", "soc", "odoKm", "image"} & set(doc)
+

@@ -1,4 +1,5 @@
 import '../../../core/services/dev_view.dart';
+import '../../../core/services/scan_samples.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -106,7 +107,12 @@ class _BatteryReadingSheetState extends State<BatteryReadingSheet> {
   final _soc = TextEditingController();
   final _odo = TextEditingController();
   DashboardReading? _read;
+
+  /// The scan already reported as kept/changed (a failed save retried
+  /// does not count twice).
+  DashboardReading? _labelled;
   bool _reading = false;
+
   String? _readError;
   String? _socError;
   String? _odoError;
@@ -222,6 +228,10 @@ class _BatteryReadingSheetState extends State<BatteryReadingSheet> {
       return false;
     }
     final read = _read;
+    if (read != null && !identical(read, _labelled)) {
+      _labelled = read;
+      labelScan(read, soc: soc, odoKm: odo);
+    }
     final fromPhoto =
         read != null &&
         ((soc != null && read.soc == soc.round()) ||
