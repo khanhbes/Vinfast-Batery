@@ -211,6 +211,17 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
   ScanReaderState _readerState = ScanReaderState.checking;
   int _yoloFrames = 0;
 
+  /// Where the glass was in the last frames (fractions of the upright
+  /// frame, with room to move): the next frame reads a tight cut of it in
+  /// one pass (28/11/2026). Dropped when the glass is lost, after
+  /// [_trackFor] or when the camera zooms.
+  Rect? _track;
+  DateTime _trackAt = DateTime.fromMillisecondsSinceEpoch(0);
+  double _trackZoom = 1;
+  static const _trackFor = Duration(milliseconds: 800);
+  static const _trackRoom = 0.15;
+  int _trackedFrames = 0;
+
   /// What the frames show, for the next instruction and the overlay.
   Rect? _glassBox;
   double? _glassShare;
@@ -469,6 +480,13 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
       yoloAddress: _yolo?.address,
       yoloSize: _yolo?.inputSize,
       yoloColor: _yolo?.color ?? false,
+      track:
+          _yolo != null &&
+              _track != null &&
+              _zoom == _trackZoom &&
+              now.difference(_trackAt) < _trackFor
+          ? _track
+          : null,
     );
     _lastJob = job;
     final text = _noSegments >= 4 && _noSegments % 2 == 0
@@ -638,7 +656,9 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
     }
     if (!mounted || _done) return;
     _frames++;
-    if (frame.source == 'yolo') _yoloFrames++;
+    if (frame.source?.startsWith('yolo') ?? false) _yoloFrames++;
+    if (frame.source == 'yolo-track') _trackedFrames++;
+    _follow(frame.glassBox, frame.sawGlass);
     final light = frame.light;
     _noGlassFrames = frame.sawGlass == false ? _noGlassFrames + 1 : 0;
     _glareFrames = light != null && light.glare >= _glareShare
@@ -662,7 +682,8 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
       'zoom=${_zoom.toStringAsFixed(2)} '
       'conf=${reading.socConf?.toStringAsFixed(2)}/'
       '${reading.odoConf?.toStringAsFixed(2)} '
-      'light=${light?.mean.round()}/${light?.glare.toStringAsFixed(3)}',
+      'light=${light?.mean.round()}/${light?.glare.toStringAsFixed(3)} '
+      'track=${job.track != null}/$_trackedFrames',
     );
     final socBefore = _vote.socLocked;
     final odoBefore = _vote.odoLocked;
@@ -719,6 +740,29 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
       }
     });
     if (_vote.bothLocked) _finish();
+  }
+
+  void _follow(Rect? glass, bool? sawGlass) {
+    final size = _imageSize;
+    if (sawGlass != true || glass == null || size == null || size.width <= 0) {
+      if (sawGlass == false) _track = null;
+      return;
+    }
+    final room = _trackRoom;
+    final r = Rect.fromLTRB(
+      glass.left - glass.width * room,
+      glass.top - glass.height * room,
+      glass.right + glass.width * room,
+      glass.bottom + glass.height * room,
+    );
+    _track = Rect.fromLTRB(
+      (r.left / size.width).clamp(0.0, 1.0),
+      (r.top / size.height).clamp(0.0, 1.0),
+      (r.right / size.width).clamp(0.0, 1.0),
+      (r.bottom / size.height).clamp(0.0, 1.0),
+    );
+    _trackAt = DateTime.now();
+    _trackZoom = _zoom;
   }
 
   String? get _socText {
@@ -2073,6 +2117,17 @@ class _ScanLog {
 }
 
 /// One camera frame handed to the seven-segment reader in an isolate.
+/// What one frame read, boxes in upright full-frame coordinates.
+typedef _FrameRead = ({
+  DashboardLayoutReading reading,
+  bool hasDigits,
+  double? glassShare,
+  String? source,
+  Rect? glassBox,
+  ScanLight? light,
+  bool? sawGlass,
+});
+
 class _FrameJob {
   const _FrameJob({
     required this.bytes,
@@ -2087,6 +2142,7 @@ class _FrameJob {
     this.yoloAddress,
     this.yoloSize,
     this.yoloColor = false,
+    this.track,
   });
 
   final Uint8List bytes;
@@ -2112,6 +2168,10 @@ class _FrameJob {
   /// The model reads colour: cut the same window in RGB as well.
   final bool yoloColor;
 
+  /// The glass of the last frames (fractions of the upright frame): read
+  /// a tight cut of it first, one pass.
+  final Rect? track;
+
   RgbImage _colorCrop() {
     final r = roi ?? const Rect.fromLTRB(0, 0, 1, 1);
     return RgbImage.crop(
@@ -2124,6 +2184,91 @@ class _FrameJob {
       roi: (left: r.left, top: r.top, right: r.right, bottom: r.bottom),
       maxSide: roi == null ? 960 : SevenSegmentReader.frameSide,
     );
+  }
+
+  /// The detector on a tight cut of [track], scaled so the glass fills
+  /// the model's input; null when it lost the glass or read no number
+  /// (the frame is then read the full way).
+  _FrameRead? _readTracked(
+    int address,
+    int size,
+    Rect track,
+    double? lastOdoKm,
+  ) {
+    try {
+      final tight = GrayImage.crop(
+        bytes,
+        width: width,
+        height: height,
+        bytesPerRow: bytesPerRow,
+        rotation: rotation,
+        bgra: bgra,
+        roi: track,
+        maxSide: size,
+        upscale: true,
+      );
+      final color = yoloColor
+          ? RgbImage.crop(
+              bytes,
+              width: width,
+              height: height,
+              bytesPerRow: bytesPerRow,
+              rotation: rotation,
+              bgra: bgra,
+              roi: (
+                left: track.left,
+                top: track.top,
+                right: track.right,
+                bottom: track.bottom,
+              ),
+              maxSide: size,
+              upscale: true,
+            )
+          : null;
+      final y = YoloDashboardReader.readOnce(
+        address,
+        size,
+        tight.image,
+        lastOdoKm: lastOdoKm,
+        color: color,
+      );
+      final g = y.glass;
+      if (g == null || !y.hasNumber) return null;
+      Rect? box(DetBox? b) => b == null
+          ? null
+          : tight.toFrame(Rect.fromLTRB(b.x0, b.y0, b.x1, b.y1));
+      final glass = box(g)!;
+      // The guide window's width in frame pixels, for the zoom logic.
+      final quarter = rotation == 90 || rotation == 270;
+      final upW = (quarter ? height : width).toDouble();
+      final r = roi ?? const Rect.fromLTRB(0, 0, 1, 1);
+      final w = window;
+      final windowPx = (w == null ? 1.0 : w.width) * r.width * upW;
+      return (
+        reading: DashboardLayoutReading(
+          soc: y.soc,
+          odoKm: y.odoKm?.toDouble(),
+          socBox: box(y.socBox),
+          odoBox: box(y.odoBox),
+          socConfident: y.soc != null,
+          odoConfident: y.odoKm != null,
+          tempC: y.tempC,
+          tempBox: box(y.tempBox),
+          tempConfident: y.tempC != null,
+          socConf: y.socConf,
+          odoConf: y.odoConf,
+          tempConf: y.tempConf,
+        ),
+        hasDigits: true,
+        glassShare: windowPx <= 0 ? null : glass.width / windowPx,
+        source: 'yolo-track',
+        glassBox: glass,
+        light: ScanLight.of(tight.image, Rect.fromLTRB(g.x0, g.y0, g.x1, g.y1)),
+        sawGlass: true,
+      );
+    } on Object {
+      return null;
+    }
   }
 
   GrayCrop _crop({int maxSide = SevenSegmentReader.frameSide}) =>
@@ -2142,22 +2287,16 @@ class _FrameJob {
   /// the guide window at full resolution, several thresholds, consensus).
   /// QA 159: the glass is cut again from the camera frame when it is small
   /// in the guide window; [glassShare] is its width over the window's.
-  static Future<
-    ({
-      DashboardLayoutReading reading,
-      bool hasDigits,
-      double? glassShare,
-      String? source,
-      Rect? glassBox,
-      ScanLight? light,
-      bool? sawGlass,
-    })
-  >
-  read(_FrameJob job, double? lastOdoKm) async {
+  static Future<_FrameRead> read(_FrameJob job, double? lastOdoKm) async {
     try {
       return await Isolate.run(() {
-        final crop = job._crop();
         final address = job.yoloAddress, size = job.yoloSize;
+        final tracked = job.track;
+        if (address != null && size != null && tracked != null) {
+          final hit = job._readTracked(address, size, tracked, lastOdoKm);
+          if (hit != null) return hit;
+        }
+        final crop = job._crop();
         Rect? yoloGlass;
         bool? sawGlass;
         if (address != null && size != null) {

@@ -28,6 +28,7 @@ class RgbImage {
     required bool bgra,
     required ({double left, double top, double right, double bottom}) roi,
     int maxSide = 720,
+    bool upscale = false,
   }) {
     final quarter = rotation == 90 || rotation == 270;
     final upW = quarter ? height : width;
@@ -38,7 +39,8 @@ class RgbImage {
     final bottom = roi.bottom.clamp(0.0, 1.0) * upH;
     final cropW = math.max(1.0, right - left),
         cropH = math.max(1.0, bottom - top);
-    final scale = math.min(1.0, maxSide / math.max(cropW, cropH));
+    final fit = maxSide / math.max(cropW, cropH);
+    final scale = upscale ? fit : math.min(1.0, fit);
     final outW = math.max(1, (cropW * scale).round());
     final outH = math.max(1, (cropH * scale).round());
     final out = Uint8List(outW * outH * 3);
@@ -570,6 +572,35 @@ class YoloDashboardReader {
         boxes = second;
       }
     }
+    return YoloDashboardRules.readFields(boxes, lastOdoKm: lastOdoKm);
+  }
+
+  /// One pass on [image] (a tight cut around the glass the last frame
+  /// found, so no second pass is needed).
+  static YoloReading readOnce(
+    int address,
+    int inputSize,
+    GrayImage image, {
+    num? lastOdoKm,
+    RgbImage? color,
+  }) {
+    final interpreter = Interpreter.fromAddress(address);
+    final rgb =
+        color != null &&
+            color.width == image.width &&
+            color.height == image.height
+        ? color
+        : null;
+    final boxes = _boxes(
+      interpreter,
+      inputSize,
+      image,
+      0,
+      0,
+      image.width,
+      image.height,
+      rgb: rgb,
+    );
     return YoloDashboardRules.readFields(boxes, lastOdoKm: lastOdoKm);
   }
 
