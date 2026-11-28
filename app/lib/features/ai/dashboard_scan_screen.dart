@@ -211,6 +211,15 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
   ScanReaderState _readerState = ScanReaderState.checking;
   int _yoloFrames = 0;
 
+  /// What the frames show, for the next instruction and the overlay.
+  Rect? _glassBox;
+  double? _glassShare;
+  int _noGlassFrames = 0;
+  int _glareFrames = 0;
+  int _darkFrames = 0;
+  static const _darkMean = 40.0;
+  static const _glareShare = 0.02;
+
   void _setReader(ScanReaderState state) {
     if (!mounted) return;
     setState(() => _readerState = state);
@@ -227,10 +236,9 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
       } else {
         // A newer active version replaces this one for the next scan.
         unawaited(
-          DashboardModelSync.instance.ensure(userWaiting: true).then(
-            (_) {},
-            onError: (_) {},
-          ),
+          DashboardModelSync.instance
+              .ensure(userWaiting: true)
+              .then((_) {}, onError: (_) {}),
         );
       }
       if (!mounted) return;
@@ -625,6 +633,12 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
     if (!mounted || _done) return;
     _frames++;
     if (frame.source == 'yolo') _yoloFrames++;
+    final light = frame.light;
+    _noGlassFrames = frame.sawGlass == false ? _noGlassFrames + 1 : 0;
+    _glareFrames = light != null && light.glare >= _glareShare
+        ? _glareFrames + 1
+        : 0;
+    _darkFrames = light != null && light.mean < _darkMean ? _darkFrames + 1 : 0;
     // The image model gets one turn if the phone has not locked both
     // numbers after a moment (QA 135).
     _aiTimer ??= Timer(_aiAfter, _askAi);
@@ -639,7 +653,10 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
       'cand=${reading.socCandidates}/${reading.odoCandidates} '
       // QA 160: where the glass was found and how far the camera zoomed.
       'glass=${frame.glassShare?.toStringAsFixed(2)} '
-      'zoom=${_zoom.toStringAsFixed(2)}',
+      'zoom=${_zoom.toStringAsFixed(2)} '
+      'conf=${reading.socConf?.toStringAsFixed(2)}/'
+      '${reading.odoConf?.toStringAsFixed(2)} '
+      'light=${light?.mean.round()}/${light?.glare.toStringAsFixed(3)}',
     );
     final socBefore = _vote.socLocked;
     final odoBefore = _vote.odoLocked;
@@ -651,6 +668,9 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
     setState(() {
       _socBox = reading.socBox ?? _socBox;
       _odoBox = (reading.odoConfident ? reading.odoBox : null) ?? _odoBox;
+      _glassBox =
+          frame.glassBox ?? (frame.sawGlass == false ? null : _glassBox);
+      _glassShare = frame.glassShare ?? _glassShare;
     });
     if (_vote.bothLocked) _finish();
   }
@@ -693,6 +713,16 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
       }
     });
     if (_vote.bothLocked) _finish();
+  }
+
+  String? get _socText {
+    final v = _vote.socLocked ?? _vote.socSeen;
+    return v == null ? null : '$v%';
+  }
+
+  String? get _odoText {
+    final v = _vote.odoLocked ?? _vote.odoSeen;
+    return v == null ? null : '${DashboardScanPanel._km(v)} km';
   }
 
   Future<void> _finish() async {
@@ -865,6 +895,14 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
                       child: CustomPaint(
                         painter: _FoundPainter(
                           imageSize: _imageSize,
+                          glassBox: _glassBox,
+                          socText: _socText,
+                          odoText: _odoText,
+                          tempText: _vote.temp == null
+                              ? null
+                              : '${_vote.temp}°C',
+                          socProgress: _vote.socProgress,
+                          odoProgress: _vote.odoProgress,
                           socBox: _socBox,
                           odoBox: _odoBox,
                           tempBox: _tempBox,
@@ -943,11 +981,16 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
                           scanning: ready && !_done && !_capturing,
                           socLocked: _vote.socLocked != null,
                           odoLocked: _vote.odoLocked != null,
-                          hint: scanHint(
+                          hint: scanGuidance(
                             socLocked: _vote.socLocked != null,
                             odoLocked: _vote.odoLocked != null,
                             blindFrames: _noSegments,
                             tooFar: _tooFar,
+                            noGlassFrames: _noGlassFrames,
+                            glareFrames: _glareFrames,
+                            darkFrames: _darkFrames,
+                            torchOn: _torch,
+                            glassShare: _glassShare,
                           ),
                         )
                       : _CameraProblemView(
@@ -988,6 +1031,70 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
       ),
     );
   }
+}
+
+/// Light on the glass of one frame: its mean brightness and the share of
+/// blown-out pixels (glare), sampled every other pixel. Hints only.
+class ScanLight {
+  const ScanLight(this.mean, this.glare);
+
+  final double mean;
+  final double glare;
+
+  static ScanLight? of(GrayImage image, Rect? region) {
+    final r =
+        region ??
+        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
+    final x0 = r.left.floor().clamp(0, image.width - 1);
+    final x1 = r.right.ceil().clamp(x0 + 1, image.width);
+    final y0 = r.top.floor().clamp(0, image.height - 1);
+    final y1 = r.bottom.ceil().clamp(y0 + 1, image.height);
+    var sum = 0, n = 0, blown = 0;
+    for (var y = y0; y < y1; y += 2) {
+      final row = y * image.width;
+      for (var x = x0; x < x1; x += 2) {
+        final v = image.pixels[row + x];
+        sum += v;
+        if (v >= 250) blown++;
+        n++;
+      }
+    }
+    return n == 0 ? null : ScanLight(sum / n, blown / n);
+  }
+}
+
+/// What the scanner asks the owner to do next, from what the frames
+/// really show (28/11/2026). Null keeps the default line.
+String? scanGuidance({
+  required bool socLocked,
+  required bool odoLocked,
+  required int blindFrames,
+  bool tooFar = false,
+  int noGlassFrames = 0,
+  int glareFrames = 0,
+  int darkFrames = 0,
+  bool torchOn = false,
+  double? glassShare,
+}) {
+  if (socLocked && odoLocked) return 'Đã đọc xong';
+  if (tooFar) return 'Đưa điện thoại gần màn hình xe hơn.';
+  if (noGlassFrames >= 6) {
+    return 'Chưa thấy màn hình xe. Hướng camera vào đồng hồ.';
+  }
+  if (darkFrames >= 4 && !torchOn) {
+    return 'Hơi tối. Bật đèn ở góc trên để đọc rõ hơn.';
+  }
+  if (glareFrames >= 3) {
+    return 'Có vệt lóa trên màn hình xe. Nghiêng nhẹ điện thoại.';
+  }
+  if (glassShare != null && glassShare < 0.35) {
+    return 'Đưa điện thoại gần hơn một chút.';
+  }
+  return scanHint(
+    socLocked: socLocked,
+    odoLocked: odoLocked,
+    blindFrames: blindFrames,
+  );
 }
 
 /// Which reader the scanner runs.
@@ -1714,9 +1821,25 @@ class _FoundPainter extends CustomPainter {
     required this.socLocked,
     required this.odoLocked,
     this.tempBox,
+    this.glassBox,
+    this.socText,
+    this.odoText,
+    this.tempText,
+    this.socProgress = 0,
+    this.odoProgress = 0,
   });
 
   final Size? imageSize;
+
+  /// The cluster's glass the reader found; outlined so the owner sees the
+  /// scanner has the screen.
+  final Rect? glassBox;
+
+  /// The number being read beside each field ("68%", "4 818 km").
+  final String? socText, odoText, tempText;
+
+  /// How close each number is to locking (0..1).
+  final double socProgress, odoProgress;
   final Rect? socBox;
   final Rect? odoBox;
 
@@ -1731,7 +1854,29 @@ class _FoundPainter extends CustomPainter {
     if (image == null || image.width <= 0 || image.height <= 0) return;
     final sx = size.width / image.width;
     final sy = size.height / image.height;
-    void outline(Rect? box, bool locked, String label) {
+    final glass = glassBox;
+    if (glass != null) {
+      final rect = Rect.fromLTRB(
+        glass.left * sx,
+        glass.top * sy,
+        glass.right * sx,
+        glass.bottom * sy,
+      ).inflate(4);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, const Radius.circular(14)),
+        Paint()
+          ..color = LuxeColors.platinumHi.withValues(alpha: 0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      );
+    }
+    void outline(
+      Rect? box,
+      bool locked,
+      String label, {
+      String? value,
+      double? progress,
+    }) {
       if (box == null) return;
       final rect = Rect.fromLTRB(
         box.left * sx,
@@ -1751,9 +1896,10 @@ class _FoundPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2,
       );
+      final shown = value == null ? label : '$label  $value';
       final text = TextPainter(
         text: TextSpan(
-          text: locked ? '$label ✓' : label,
+          text: locked ? '$shown ✓' : shown,
           style: const TextStyle(
             color: LuxeColors.background,
             fontSize: 11.5,
@@ -1774,15 +1920,46 @@ class _FoundPainter extends CustomPainter {
       );
       canvas.drawRRect(pill, Paint()..color = color.withValues(alpha: 0.92));
       text.paint(canvas, Offset(pill.left + 6, pill.top + 2));
+      // Votes so far: a thin bar under the box fills as frames agree.
+      if (progress != null && !locked && progress > 0) {
+        final track = Rect.fromLTWH(
+          rect.left + 8,
+          rect.bottom + 4,
+          rect.width - 16,
+          3,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(track, const Radius.circular(2)),
+          Paint()..color = LuxeColors.hairline,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(
+              track.left,
+              track.top,
+              track.width * progress.clamp(0.0, 1.0),
+              3,
+            ),
+            const Radius.circular(2),
+          ),
+          Paint()..color = LuxeColors.platinumHi,
+        );
+      }
     }
 
-    outline(socBox, socLocked, '% PIN');
-    outline(odoBox, odoLocked, 'ODO');
-    outline(tempBox, false, '°C PIN');
+    outline(socBox, socLocked, '% PIN', value: socText, progress: socProgress);
+    outline(odoBox, odoLocked, 'ODO', value: odoText, progress: odoProgress);
+    outline(tempBox, false, '°C PIN', value: tempText);
   }
 
   @override
   bool shouldRepaint(_FoundPainter old) =>
+      old.glassBox != glassBox ||
+      old.socText != socText ||
+      old.odoText != odoText ||
+      old.tempText != tempText ||
+      old.socProgress != socProgress ||
+      old.odoProgress != odoProgress ||
       old.socBox != socBox ||
       old.odoBox != odoBox ||
       old.tempBox != tempBox ||
@@ -1926,6 +2103,9 @@ class _FrameJob {
       bool hasDigits,
       double? glassShare,
       String? source,
+      Rect? glassBox,
+      ScanLight? light,
+      bool? sawGlass,
     })
   >
   read(_FrameJob job, double? lastOdoKm) async {
@@ -1933,6 +2113,8 @@ class _FrameJob {
       return await Isolate.run(() {
         final crop = job._crop();
         final address = job.yoloAddress, size = job.yoloSize;
+        Rect? yoloGlass;
+        bool? sawGlass;
         if (address != null && size != null) {
           // The owner's detector first; the 7-segment reader when it read
           // no number in this frame.
@@ -1948,6 +2130,15 @@ class _FrameJob {
             // A detector error must not cost the frame: 7 segments read it.
             y = null;
           }
+          yoloGlass = y?.glass == null
+              ? null
+              : Rect.fromLTRB(
+                  y!.glass!.x0,
+                  y.glass!.y0,
+                  y.glass!.x1,
+                  y.glass!.y1,
+                );
+          sawGlass = yoloGlass != null;
           if (y != null && y.hasNumber) {
             final g = y.glass;
             final win = job.window;
@@ -1965,12 +2156,18 @@ class _FrameJob {
                 tempC: y.tempC,
                 tempBox: box(y.tempBox),
                 tempConfident: y.tempC != null,
+                socConf: y.socConf,
+                odoConf: y.odoConf,
+                tempConf: y.tempConf,
               ),
               hasDigits: true,
               glassShare: g == null || win == null || win.width <= 0
                   ? null
                   : g.w / (win.width * crop.image.width),
               source: 'yolo',
+              glassBox: box(g),
+              light: ScanLight.of(crop.image, yoloGlass),
+              sawGlass: true,
             );
           }
         }
@@ -2024,6 +2221,7 @@ class _FrameJob {
         );
         final r = scan.reading;
         final glass = scan.glass;
+        final lit = yoloGlass ?? glass;
         return (
           reading: DashboardLayoutReading(
             soc: r.soc,
@@ -2043,6 +2241,9 @@ class _FrameJob {
               ? null
               : glass.width / window.width,
           source: null,
+          glassBox: lit == null ? null : crop.toFrame(lit),
+          light: ScanLight.of(crop.image, lit),
+          sawGlass: sawGlass,
         );
       });
     } on Object {
@@ -2051,6 +2252,9 @@ class _FrameJob {
         hasDigits: false,
         glassShare: null,
         source: null,
+        glassBox: null,
+        light: null,
+        sawGlass: null,
       );
     }
   }

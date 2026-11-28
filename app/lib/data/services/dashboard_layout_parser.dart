@@ -28,10 +28,17 @@ class DashboardLayoutReading {
     this.tempC,
     this.tempBox,
     this.tempConfident = false,
+    this.socConf,
+    this.odoConf,
+    this.tempConf,
   });
 
   final int? soc;
   final double? odoKm;
+
+  /// The detector's confidence in each number (0..1); null from the
+  /// 7-segment reader, whose numbers never take the fast lock.
+  final double? socConf, odoConf, tempConf;
 
   /// Battery temperature on the cluster ("31°C"), 0–100 (QA 142).
   final int? tempC;
@@ -896,17 +903,32 @@ class _Item {
 /// frames that saw a number, and 2 votes clear of any other reading
 /// (QA 149: 3 of 6 locked "63" for the owner's 68 % when the two split) is
 /// what the dashboard says.
+///
+/// Fast lock (28/11/2026): the detector's number read the same in
+/// [fastFrames] frames in a row, each at confidence ≥ [fastConf], with no
+/// other number in the window, locks without waiting for [needed] votes.
 class DashboardScanVote {
-  DashboardScanVote({this.window = 8, this.needed = 4, this.margin = 2});
+  DashboardScanVote({
+    this.window = 8,
+    this.needed = 4,
+    this.margin = 2,
+    this.fastFrames = 3,
+    this.fastConf = 0.9,
+  });
 
   final int window;
   final int needed;
 
   /// Votes the winner must be ahead of the runner-up.
   final int margin;
+  final int fastFrames;
+  final double fastConf;
   final List<int?> _socs = [];
   final List<double?> _odos = [];
   final List<int?> _temps = [];
+  final List<double?> _socConfs = [];
+  final List<double?> _odoConfs = [];
+  final List<double?> _tempConfs = [];
 
   /// Battery temperature (QA 142): voted like the %, but the scan finishes
   /// on % and ODO; an unlocked temperature hands over its latest reading.
@@ -922,15 +944,63 @@ class DashboardScanVote {
 
   void add(DashboardLayoutReading reading) {
     _push(_socs, reading.soc);
+    _push(_socConfs, reading.soc == null ? null : reading.socConf);
     // Only anchored ODO values vote (label, "KM" or the last reading).
-    _push(_odos, reading.odoConfident ? reading.odoKm : null);
+    final odo = reading.odoConfident ? reading.odoKm : null;
+    _push(_odos, odo);
+    _push(_odoConfs, odo == null ? null : reading.odoConf);
     socSeen = reading.soc ?? socSeen;
     odoSeen = reading.odoKm ?? odoSeen;
-    socLocked ??= _winner(_socs, strictShort: true);
-    odoLocked ??= _winner(_odos);
+    socLocked ??= _fast(_socs, _socConfs) ?? _winner(_socs, strictShort: true);
+    odoLocked ??= _fast(_odos, _odoConfs) ?? _winner(_odos);
     _push(_temps, reading.tempC);
+    _push(_tempConfs, reading.tempC == null ? null : reading.tempConf);
     tempSeen = reading.tempC ?? tempSeen;
-    tempLocked ??= _winner(_temps);
+    tempLocked ??= _fast(_temps, _tempConfs) ?? _winner(_temps);
+  }
+
+  /// How close each number is to locking, 0..1 (1 once locked): the
+  /// leading value's votes against [needed], or its sure streak against
+  /// [fastFrames], whichever is further along.
+  double get socProgress => socLocked != null ? 1 : _progress(_socs, _socConfs);
+  double get odoProgress => odoLocked != null ? 1 : _progress(_odos, _odoConfs);
+  double get tempProgress =>
+      tempLocked != null ? 1 : _progress(_temps, _tempConfs);
+
+  double _progress<T>(List<T?> values, List<double?> confs) {
+    final counts = <T, int>{};
+    for (final v in values) {
+      if (v != null) counts[v] = (counts[v] ?? 0) + 1;
+    }
+    if (counts.isEmpty) return 0;
+    final lead = counts.values.reduce(math.max);
+    final votes = lead / needed;
+    final streak = _streak(values, confs) / fastFrames;
+    return math.min(0.95, math.max(votes, streak));
+  }
+
+  /// Sure frames in a row at the end with the same value.
+  int _streak<T>(List<T?> values, List<double?> confs) {
+    if (values.isEmpty) return 0;
+    final last = values.last;
+    if (last == null) return 0;
+    var n = 0;
+    for (var i = values.length - 1; i >= 0; i--) {
+      final c = confs[i];
+      if (values[i] != last || c == null || c < fastConf) break;
+      n++;
+    }
+    return n;
+  }
+
+  T? _fast<T>(List<T?> values, List<double?> confs) {
+    if (_streak(values, confs) < fastFrames) return null;
+    final last = values.last as T;
+    // Any other number in view (a lost digit, a rival) waits for the vote.
+    for (final v in values) {
+      if (v != null && v != last) return null;
+    }
+    return last;
   }
 
   /// The temperature to hand over: locked, else the latest seen.
@@ -943,6 +1013,9 @@ class DashboardScanVote {
     _socs.clear();
     _odos.clear();
     _temps.clear();
+    _socConfs.clear();
+    _odoConfs.clear();
+    _tempConfs.clear();
     socLocked = null;
     odoLocked = null;
     socSeen = null;

@@ -36,6 +36,9 @@ class YoloReading {
     this.socBox,
     this.odoBox,
     this.tempBox,
+    this.socConf,
+    this.odoConf,
+    this.tempConf,
   });
 
   final int? soc;
@@ -52,6 +55,10 @@ class YoloReading {
 
   /// The field box of each number read (drawn on the scanner).
   final DetBox? socBox, odoBox, tempBox;
+
+  /// How sure the detector is of each number read (its weakest digit or
+  /// field box), for the scanner's vote.
+  final double? socConf, odoConf, tempConf;
 
   bool get hasNumber => soc != null || odoKm != null || tempC != null;
 }
@@ -163,6 +170,7 @@ abstract final class YoloDashboardRules {
     ];
     final used = <double>[];
     int? soc, odo, trip, temp;
+    double? socConf, odoConf, tempConf;
 
     final pct = best(boxes, 'f_pct', fieldConf);
     if (pct != null) {
@@ -174,7 +182,8 @@ abstract final class YoloDashboardRules {
           (t == '0' || !t.startsWith('0')) &&
           int.parse(t) <= 100) {
         soc = int.parse(t);
-        used.add(math.min(r.conf, pct.conf));
+        socConf = math.min(r.conf, pct.conf);
+        used.add(socConf);
       }
     }
 
@@ -197,9 +206,11 @@ abstract final class YoloDashboardRules {
           used.add(math.min(r.conf, km.conf));
         } else if (value <= maxOdoKm &&
             (lastOdoKm == null ||
-                (value >= lastOdoKm - 1 && value <= lastOdoKm + odoMaxJumpKm))) {
+                (value >= lastOdoKm - 1 &&
+                    value <= lastOdoKm + odoMaxJumpKm))) {
           odo = value;
-          used.add(math.min(r.conf, km.conf));
+          odoConf = math.min(r.conf, km.conf);
+          used.add(odoConf);
         }
       }
     }
@@ -209,7 +220,8 @@ abstract final class YoloDashboardRules {
       final r = digitsOf(tempBox, digits);
       if (r.text != null && r.text!.length == 2) {
         temp = int.parse(r.text!);
-        used.add(math.min(r.conf, tempBox.conf));
+        tempConf = math.min(r.conf, tempBox.conf);
+        used.add(tempConf);
       }
     }
     return YoloReading(
@@ -223,6 +235,9 @@ abstract final class YoloDashboardRules {
       socBox: soc == null ? null : pct,
       odoBox: odo == null ? null : km,
       tempBox: temp == null ? null : tempBox,
+      socConf: socConf,
+      odoConf: odoConf,
+      tempConf: tempConf,
     );
   }
 
@@ -239,15 +254,21 @@ abstract final class YoloDashboardRules {
     bool normalized = false,
   }) {
     final k = normalized ? inputSize.toDouble() : 1.0;
-    DetBox make(double x0, double y0, double x1, double y1, double conf, int c) =>
-        DetBox(
-          classes[c],
-          conf,
-          (x0 * k - padX) / scale,
-          (y0 * k - padY) / scale,
-          (x1 * k - padX) / scale,
-          (y1 * k - padY) / scale,
-        );
+    DetBox make(
+      double x0,
+      double y0,
+      double x1,
+      double y1,
+      double conf,
+      int c,
+    ) => DetBox(
+      classes[c],
+      conf,
+      (x0 * k - padX) / scale,
+      (y0 * k - padY) / scale,
+      (x1 * k - padX) / scale,
+      (y1 * k - padY) / scale,
+    );
     final boxes = <DetBox>[];
     if (shape.length == 3 && shape[2] == 6) {
       for (var i = 0; i < shape[1]; i++) {
@@ -330,7 +351,9 @@ class YoloDashboardReader {
       final output = interpreter.getOutputTensor(0).shape;
       final size = input.length == 4 ? input[1] : 0;
       final okInput =
-          input.length == 4 && input[0] == 1 && input[1] == input[2] &&
+          input.length == 4 &&
+          input[0] == 1 &&
+          input[1] == input[2] &&
           input[3] == 3;
       final okOutput =
           output.length == 3 &&
@@ -364,7 +387,15 @@ class YoloDashboardReader {
     num? lastOdoKm,
   }) {
     final interpreter = Interpreter.fromAddress(address);
-    final first = _boxes(interpreter, inputSize, image, 0, 0, image.width, image.height);
+    final first = _boxes(
+      interpreter,
+      inputSize,
+      image,
+      0,
+      0,
+      image.width,
+      image.height,
+    );
     var boxes = first;
     final cut = YoloDashboardRules.recut(first, image.width, image.height);
     if (cut != null) {
@@ -377,7 +408,11 @@ class YoloDashboardReader {
         cut.x1,
         cut.y1,
       );
-      if (YoloDashboardRules.best(second, 'screen', YoloDashboardRules.screenConf) !=
+      if (YoloDashboardRules.best(
+            second,
+            'screen',
+            YoloDashboardRules.screenConf,
+          ) !=
           null) {
         boxes = second;
       }
@@ -400,7 +435,8 @@ class YoloDashboardReader {
     final scale = math.min(size / w, size / h);
     final nw = (w * scale).round(), nh = (h * scale).round();
     final px = (size - nw) ~/ 2, py = (size - nh) ~/ 2;
-    final input = Float32List(size * size * 3)..fillRange(0, size * size * 3, 114 / 255);
+    final input = Float32List(size * size * 3)
+      ..fillRange(0, size * size * 3, 114 / 255);
     for (var v = 0; v < nh; v++) {
       final sy = math.min(h - 1, ((v + 0.5) / scale).floor()) + y0;
       final row = sy * image.width;
@@ -418,7 +454,10 @@ class YoloDashboardReader {
     interpreter.invoke();
     final tensor = interpreter.getOutputTensor(0);
     final raw = tensor.data;
-    final out = raw.buffer.asFloat32List(raw.offsetInBytes, raw.lengthInBytes ~/ 4);
+    final out = raw.buffer.asFloat32List(
+      raw.offsetInBytes,
+      raw.lengthInBytes ~/ 4,
+    );
     final shape = tensor.shape;
     final normalized = _looksNormalized(out, shape);
     final boxes = YoloDashboardRules.decode(
