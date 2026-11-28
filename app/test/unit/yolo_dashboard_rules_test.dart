@@ -117,6 +117,23 @@ void main() {
       scanReaderLabel(ScanReaderState.downloading),
       'Bộ đọc: đang tải mô hình mới',
     );
+    expect(
+      scanReaderShort(ScanReaderState.ready, version: 'yolo26s-20261127-v1'),
+      'YOLO v1',
+    );
+    expect(scanReaderShort(ScanReaderState.none), 'Bộ đọc 7 đoạn');
+    expect(
+      scanReaderDetail(
+        ScanReaderState.ready,
+        version: 'yolo26s-20261127-v1',
+        yoloFrames: 8,
+        frames: 10,
+        msSum: 2400,
+        trackedFrames: 6,
+      ),
+      'Bộ đọc: YOLO yolo26s-20261127-v1 · đọc 8/10 khung · 240 ms/khung · '
+      'bám kính 6',
+    );
   });
 
   test('the colour cut matches the grey cut and reads NV21 colour', () {

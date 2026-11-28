@@ -25,6 +25,7 @@ import '../../data/services/dashboard_templates.dart';
 import '../../data/services/seven_segment_reader.dart';
 import '../../data/services/yolo_dashboard_reader.dart';
 import '../../core/services/dashboard_model_sync.dart';
+import '../../core/services/dev_view.dart';
 import '../../core/services/scan_samples.dart';
 import '../../core/services/scan_stats.dart';
 import '../../core/services/guide_registry.dart';
@@ -223,6 +224,13 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
   static const _trackFor = Duration(milliseconds: 800);
   static const _trackRoom = 0.15;
   int _trackedFrames = 0;
+
+  /// Both numbers locked: the frame is frozen with its boxes and the
+  /// owner picks "Dùng số này" or "Quét lại" (28/11/2026).
+  DashboardReading? _confirming;
+
+  /// The reader chip under the title shows its detail.
+  bool _readerOpen = false;
 
   /// Numbers for the model's admin page (ScanStats), sent once on close.
   int _msSum = 0;
@@ -852,10 +860,40 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
       sampleId: _keepSample(_aiAssisted ? 'ai' : 'locked'),
       model: _yoloVersion,
     );
-    // A beat so the owner sees both values lock before the sheet returns.
-    await Future<void>.delayed(const Duration(milliseconds: 550));
-    if (mounted) {
-      Navigator.of(context).pop(DashboardScanResult(reading: reading));
+    // The frame stays on screen with what was read, until the owner says.
+    try {
+      await _controller?.pausePreview();
+    } on Object {
+      // Older cameras keep the live view; the card still asks.
+    }
+    if (mounted) setState(() => _confirming = reading);
+  }
+
+  void _useConfirmed() {
+    final reading = _confirming;
+    if (reading == null) return;
+    HapticFeedback.lightImpact();
+    Navigator.of(context).pop(DashboardScanResult(reading: reading));
+  }
+
+  Future<void> _rescan() async {
+    if (_confirming == null) return;
+    setState(() {
+      _confirming = null;
+      _vote.reset();
+      _socBox = null;
+      _odoBox = null;
+      _tempBox = null;
+      _glassBox = null;
+      _result = 'closed';
+      _lockMs = null;
+      _firstFrameAt = null;
+      _done = false;
+    });
+    try {
+      await _controller?.resumePreview();
+    } on Object {
+      // Live view never paused.
     }
   }
 
@@ -1058,20 +1096,23 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
                                 overflow: TextOverflow.ellipsis,
                                 style: LuxeText.item,
                               ),
-                              Text(
-                                scanReaderLabel(
+                              ScanReaderChip(
+                                label: scanReaderShort(
                                   _readerState,
-                                  version: _yolo?.version,
-                                  yoloFrames: _yoloFrames,
-                                  frames: _frames,
+                                  version: _yoloVersion,
                                 ),
-                                key: const ValueKey('scan-reader'),
-                                textAlign: TextAlign.center,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: LuxeText.caption.copyWith(
-                                  color: LuxeColors.muted,
-                                ),
+                                detail: _readerOpen || DevViewScope.on(context)
+                                    ? scanReaderDetail(
+                                        _readerState,
+                                        version: _yoloVersion,
+                                        yoloFrames: _yoloFrames,
+                                        frames: _frames,
+                                        msSum: _msSum,
+                                        trackedFrames: _trackedFrames,
+                                      )
+                                    : null,
+                                onTap: () =>
+                                    setState(() => _readerOpen = !_readerOpen),
                               ),
                             ],
                           ),
@@ -1131,6 +1172,9 @@ class _DashboardScanScreenState extends State<DashboardScanScreen>
                           ? 'Chưa đọc rõ. Nghiêng nhẹ điện thoại để tránh lóa, '
                                 'đưa gần hơn hoặc bấm Chụp ảnh.'
                           : null),
+                  confirming: _confirming != null,
+                  onConfirm: _confirming == null ? null : _useConfirmed,
+                  onRescan: _confirming == null ? null : _rescan,
                   onCapture: ready && !_done ? _capture : null,
                   onUse: _vote.anyLocked && !_vote.bothLocked && !_done
                       ? _usePartial
@@ -1220,6 +1264,114 @@ String? scanGuidance({
     odoLocked: odoLocked,
     blindFrames: blindFrames,
   );
+}
+
+/// The reader in a few words for the chip under the title.
+String scanReaderShort(ScanReaderState state, {String? version}) {
+  switch (state) {
+    case ScanReaderState.checking:
+      return 'Đang kiểm tra bộ đọc';
+    case ScanReaderState.downloading:
+      return 'Đang tải mô hình';
+    case ScanReaderState.ready:
+      final tag = RegExp(r'v\d+$').firstMatch(version ?? '')?.group(0);
+      return tag == null ? 'YOLO' : 'YOLO $tag';
+    case ScanReaderState.none:
+    case ScanReaderState.unusable:
+      return 'Bộ đọc 7 đoạn';
+  }
+}
+
+/// The chip's detail: the full line plus speed and tracking.
+String scanReaderDetail(
+  ScanReaderState state, {
+  String? version,
+  int yoloFrames = 0,
+  int frames = 0,
+  int msSum = 0,
+  int trackedFrames = 0,
+}) {
+  final line = scanReaderLabel(
+    state,
+    version: version,
+    yoloFrames: yoloFrames,
+    frames: frames,
+  );
+  if (frames == 0) return line;
+  final ms = (msSum / frames).round();
+  final tracked = trackedFrames > 0 ? ' · bám kính $trackedFrames' : '';
+  return '$line · $ms ms/khung$tracked';
+}
+
+/// Tappable chip naming the reader; its [detail] opens under it.
+class ScanReaderChip extends StatelessWidget {
+  const ScanReaderChip({
+    super.key,
+    required this.label,
+    this.detail,
+    required this.onTap,
+  });
+
+  final String label;
+  final String? detail;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = detail;
+    return Semantics(
+      button: true,
+      label: text ?? 'Bộ đọc: $label',
+      excludeSemantics: true,
+      child: InkWell(
+        key: const ValueKey('scan-reader'),
+        borderRadius: BorderRadius.circular(24),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: LuxeColors.glass,
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(color: LuxeColors.hairline),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 3,
+                  ),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: LuxeText.caption.copyWith(
+                      color: LuxeColors.platinumHi,
+                    ),
+                  ),
+                ),
+              ),
+              if (text != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    text,
+                    key: const ValueKey('scan-reader-detail'),
+                    textAlign: TextAlign.center,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: LuxeText.caption.copyWith(color: LuxeColors.muted),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Which reader the scanner runs.
@@ -1318,7 +1470,15 @@ class DashboardScanPanel extends StatelessWidget {
     this.onGallery,
     this.onManual,
     this.onOpenSettings,
+    this.confirming = false,
+    this.onConfirm,
+    this.onRescan,
   });
+
+  /// Both numbers are read: the owner checks them against the cluster.
+  final bool confirming;
+  final VoidCallback? onConfirm;
+  final VoidCallback? onRescan;
 
   final int? socSeen;
   final int? socLocked;
@@ -1400,7 +1560,34 @@ class DashboardScanPanel extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 12),
-            if (onOpenSettings != null) ...[
+            if (confirming) ...[
+              const Text(
+                'Đã đọc xong. So với đồng hồ xe rồi chọn Dùng số này.',
+                key: ValueKey('scan-confirm-note'),
+                textAlign: TextAlign.center,
+                style: LuxeText.body,
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                key: const ValueKey('scan-confirm'),
+                onPressed: onConfirm,
+                icon: const Icon(Icons.check_rounded),
+                label: const Text('Dùng số này'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                ),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const ValueKey('scan-rescan'),
+                onPressed: onRescan,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Quét lại'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                ),
+              ),
+            ] else if (onOpenSettings != null) ...[
               FilledButton.icon(
                 key: const ValueKey('scan-settings'),
                 onPressed: onOpenSettings,
@@ -1423,7 +1610,7 @@ class DashboardScanPanel extends StatelessWidget {
               ),
               const SizedBox(height: 8),
             ],
-            if (note != null) ...[
+            if (note != null && !confirming) ...[
               const SizedBox(height: 12),
               LuxeNotice(
                 key: const ValueKey('scan-note'),
@@ -1433,45 +1620,52 @@ class DashboardScanPanel extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 4),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 6,
-              runSpacing: 4,
-              children: [
-                if (onCapture != null || capturing)
-                  KeyedSubtree(
-                    key: GuideRegistry.keyScanCapture,
-                    child: TextButton.icon(
-                      key: const ValueKey('scan-capture'),
-                      onPressed: capturing ? null : onCapture,
-                      icon: capturing
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.camera_alt_rounded),
-                      label: const Text('Chụp ảnh'),
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(48, 48),
+            if (!confirming)
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  if (onCapture != null || capturing)
+                    KeyedSubtree(
+                      key: GuideRegistry.keyScanCapture,
+                      child: TextButton.icon(
+                        key: const ValueKey('scan-capture'),
+                        onPressed: capturing ? null : onCapture,
+                        icon: capturing
+                            ? const SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.camera_alt_rounded),
+                        label: const Text('Chụp ảnh'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
                       ),
                     ),
+                  TextButton.icon(
+                    key: const ValueKey('scan-gallery'),
+                    onPressed: onGallery,
+                    icon: const Icon(Icons.photo_library_rounded),
+                    label: const Text('Chọn ảnh'),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
                   ),
-                TextButton.icon(
-                  key: const ValueKey('scan-gallery'),
-                  onPressed: onGallery,
-                  icon: const Icon(Icons.photo_library_rounded),
-                  label: const Text('Chọn ảnh'),
-                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                ),
-                TextButton.icon(
-                  key: const ValueKey('scan-manual'),
-                  onPressed: onManual,
-                  icon: const Icon(Icons.keyboard_rounded),
-                  label: const Text('Nhập tay'),
-                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                ),
-              ],
-            ),
+                  TextButton.icon(
+                    key: const ValueKey('scan-manual'),
+                    onPressed: onManual,
+                    icon: const Icon(Icons.keyboard_rounded),
+                    label: const Text('Nhập tay'),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                  ),
+                ],
+              ),
           ],
         ),
       ),
