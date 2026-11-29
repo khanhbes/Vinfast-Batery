@@ -88,6 +88,28 @@ void main() {
     expect(timed.body, '440 W · tự ngắt lúc ${formatClock(timed.finishAt!)}');
   });
 
+  test('idle: only Sạc AI promises the 3-minute cut', () {
+    final ends = now.add(const Duration(minutes: 15));
+    final timed = ChargeProgressContent.charging(
+      soc: 49,
+      target: 54,
+      targetMode: false,
+      powerW: 3,
+      endsAt: ends,
+      now: now,
+    );
+    expect(timed.body, contains('ổ vẫn bật tới ${formatClock(ends)}'));
+    expect(timed.body, isNot(contains('3 phút')));
+    final ai = ChargeProgressContent.charging(
+      soc: 49,
+      target: 80,
+      targetMode: true,
+      powerW: 3,
+      now: now,
+    );
+    expect(ai.body, contains('máy chủ tự tắt nếu kéo dài 3 phút'));
+  });
+
   test('other events are not progress', () {
     expect(ChargeProgressContent.from({'event': 'smart_charge'}, now), isNull);
   });

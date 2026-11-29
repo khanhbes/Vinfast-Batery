@@ -274,7 +274,7 @@ class NotificationService {
     final String body;
     if (userStopped) {
       title = 'Đã dừng sạc';
-      body = 'Shelly đã xác nhận tắt theo yêu cầu của bạn.';
+      body = 'Ổ Shelly đã xác nhận tắt theo yêu cầu của bạn.';
     } else if (interrupted) {
       title = 'Phiên sạc đã bị ngắt';
       body = 'Ổ Shelly đã tắt trước giờ dự kiến. Mở tab Sạc pin để kiểm tra.';

@@ -105,7 +105,7 @@ class _StopChargingConfirmationSheetState
                   icon: Icons.timer_rounded,
                   label: widget.targetMode
                       ? 'Còn tới mục tiêu'
-                      : 'Shelly tự ngắt sau',
+                      : 'Ổ tự ngắt sau',
                   value: _duration(widget.remaining),
                 ),
               ],
