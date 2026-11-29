@@ -20,6 +20,7 @@ import '../../core/utils/app_error_formatter.dart';
 import '../../core/utils/start_soc_freshness.dart';
 import '../../core/widgets/app_popup.dart';
 import '../../core/widgets/debug_error_sheet.dart';
+import '../../data/services/start_reading_recorder.dart';
 import '../../data/models/shelly_connection_state.dart';
 import '../../data/models/smart_charging_session.dart';
 import '../../data/models/charge_report.dart';
@@ -144,24 +145,37 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
     double current, {
     String? savedNote,
     VoidCallback? onSaved,
-  }) => EditCurrentBatterySheet.show(
-    context,
-    initialPercent: current,
-    savedNote: savedNote,
-    scan: () async =>
-        (await scanDashboard(context, lastOdoKm: widget.currentOdoKm))?.soc,
-    // QA 158: the odometer too, to compare the gauge with the km ridden.
-    scanReading: () async {
-      final read = await scanDashboard(context, lastOdoKm: widget.currentOdoKm);
-      return read == null ? null : (soc: read.soc, odoKm: read.odoKm);
-    },
-    lastOdoKm: widget.currentOdoKm,
-    onOdo: (odo) => controller.updateDraft(currentOdoKm: odo),
-    onSave: (value) {
-      _setStartSoc(controller, value);
-      onSaved?.call();
-    },
-  );
+  }) {
+    double? typedOdo;
+    return EditCurrentBatterySheet.show(
+      context,
+      initialPercent: current,
+      savedNote: savedNote,
+      scan: () async =>
+          (await scanDashboard(context, lastOdoKm: widget.currentOdoKm))?.soc,
+      // QA 158: the odometer too, to compare the gauge with the km ridden.
+      scanReading: () async {
+        final read = await scanDashboard(
+          context,
+          lastOdoKm: widget.currentOdoKm,
+        );
+        return read == null ? null : (soc: read.soc, odoKm: read.odoKm);
+      },
+      lastOdoKm: widget.currentOdoKm,
+      onOdo: (odo) {
+        typedOdo = odo;
+        controller.updateDraft(currentOdoKm: odo);
+      },
+      onSave: (value) {
+        _setStartSoc(controller, value);
+        // Owner, 29/11/2026: the confirmed % is saved as a reading of the car.
+        unawaited(
+          StartReadingRecorder.record(widget.vehicleId, value, odoKm: typedOdo),
+        );
+        onSaved?.call();
+      },
+    );
+  }
 
   /// The energy to deliver comes from the start %, so a forecast needs it right.
   Future<void> _requestForecast(

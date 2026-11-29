@@ -196,6 +196,13 @@ def test_two_readings_without_a_charge_become_a_ride():
     assert service.learning_status("owner", "car")["trip"]["pending"] == 0
 
 
+def test_the_percent_confirmed_before_a_charge_is_kept_as_a_reading():
+    # Owner, 29/11/2026: "Đúng số trên xe" before a charge saves a reading.
+    service, _repo, _provider, _clock = _service()
+    result = service.add_battery_reading("owner", "car", {"soc": 100, "source": "charge_start"})
+    assert result["reading"]["source"] == "charge_start"
+
+
 def test_a_charge_between_readings_is_not_a_ride():
     service, _repo, provider, clock = _service()
     service.add_battery_reading("owner", "car", {"soc": 30, "odoKm": 1000})

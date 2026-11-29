@@ -49,7 +49,7 @@ class _LazyTripModel:
 trip_model = _LazyTripModel()
 _TRIP_ID_TIME = re.compile(r"(\d{4}-\d{2}-\d{2})T(\d{2})(\d{2})(\d{2})")
 
-READING_SOURCES = {"manual", "chat", "photo", "charge_end", "trip_start", "trip_end"}
+READING_SOURCES = {"manual", "chat", "photo", "charge_end", "charge_start", "trip_start", "trip_end"}
 # QA 166 (owner, 18/11/2026): the scooter shuts off when its gauge reaches 0 %.
 # A reading saved as "the scooter just shut off" is a physical 0 %, so a charge
 # from it to the charger's full signal measures the capacity with no gauge

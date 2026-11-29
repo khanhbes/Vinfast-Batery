@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vinfast_battery/data/services/start_reading_recorder.dart';
 import 'package:vinfast_battery/data/models/smart_charger_status.dart';
 import 'package:vinfast_battery/data/models/smart_charger_capabilities.dart';
 import 'package:vinfast_battery/data/models/smart_charge_history.dart';
@@ -222,6 +223,11 @@ void main() {
 
     testWidgets('an old number is confirmed first', (tester) async {
       tall(tester);
+      // Owner, 29/11/2026: the confirmed % is saved as a reading.
+      final recorded = <double>[];
+      StartReadingRecorder.debugOverride = (vehicleId, soc, odoKm) async =>
+          recorded.add(soc);
+      addTearDown(() => StartReadingRecorder.debugOverride = null);
       final controller = harness();
       publishControlConnection(controller);
       await tester.pumpWidget(
@@ -243,6 +249,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byKey(const ValueKey('plan-preview')), findsOneWidget);
       expect(find.byKey(const ValueKey('start-soc-stale')), findsNothing);
+      expect(recorded, hasLength(1));
     });
 
     testWidgets('the estimate of the last charge is never taken as read', (
