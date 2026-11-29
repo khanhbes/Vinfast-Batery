@@ -35,7 +35,7 @@ def send_terminal_push(uid, *, session_id, state, vehicle_id=None, target_percen
         try:
             write_inbox_item(db, uid, session_id=session_id, state=state, vehicle_id=vehicle_id,
                              target_percent=target_percent, stop_reason=stop_reason,
-                             estimated_soc=estimated_soc, summary=summary)
+                             estimated_soc=estimated_soc, summary=summary, energy_wh=energy_wh)
         except Exception:
             pass  # the inbox is a record; never block the push itself
         for doc in db.collection("users").document(uid).collection("pushTokens").stream():
@@ -57,9 +57,10 @@ def send_terminal_push(uid, *, session_id, state, vehicle_id=None, target_percen
             # 29/11/2026: the outcome as the title (Android already shows
             # "Pinova" above it) and a one-line summary of the charge.
             notification=messaging.Notification(
-                title=terminal_title(state, stop_reason=stop_reason, estimated_soc=estimated_soc),
+                title=terminal_title(state, stop_reason=stop_reason, estimated_soc=estimated_soc,
+                                     energy_wh=energy_wh),
                 body=terminal_message(state, stop_reason=stop_reason, estimated_soc=estimated_soc,
-                                      summary=summary)),
+                                      summary=summary, energy_wh=energy_wh)),
             android=messaging.AndroidConfig(
                 priority="high",
                 notification=messaging.AndroidNotification(channel_id=URGENT_CHANNEL, default_sound=True))
@@ -80,8 +81,8 @@ URGENT_CHANNEL = "pinova_urgent"
 URGENT_STOP_REASONS = {"safety_cutoff", "night_safety_cutoff", "anomaly_cutoff"}
 
 _TERMINAL_MESSAGES = {
-    "completed": "Đã sạc xong theo hẹn giờ. Shelly đã tự ngắt.",
-    "cancelled": "Đã dừng sạc. Shelly đã xác nhận tắt.",
+    "completed": "Đã sạc xong theo hẹn giờ. Ổ đã tự ngắt.",
+    "cancelled": "Đã dừng sạc. Ổ đã xác nhận tắt.",
     "interrupted": "Phiên sạc bị ngắt trước giờ dự kiến. Mở app để kiểm tra.",
     "failed": "Phiên sạc cần kiểm tra. Mở app để xem trạng thái ổ cắm.",
 }
@@ -119,18 +120,32 @@ _SHORT_WITH_SUMMARY = {
     "target_reached": "Chạm để nhập % trên đồng hồ xe.",
     "battery_full": "Bộ sạc đã báo đầy, ổ tự ngắt.",
     "charger_idle": "Xe ngừng nhận điện nên ổ đã tự ngắt.",
-    "planned_timer": "Ổ Shelly đã tự ngắt theo giờ.",
-    "manual": "Ổ Shelly đã xác nhận tắt.",
+    "planned_timer": "Ổ đã tự ngắt theo giờ.",
+    "manual": "Ổ đã xác nhận tắt.",
 }
 
 
-def terminal_message(state, *, stop_reason=None, estimated_soc=None, summary="") -> str:
+def _never_drew(stop_reason, energy_wh) -> bool:
+    """The plug was on but the scooter took (almost) no power: nothing to do
+    with a full battery (29/11/2026, plug on without the scooter)."""
+    if str(stop_reason or "") != "charger_idle" or energy_wh is None:
+        return False
+    try:
+        return float(energy_wh) < 30
+    except (TypeError, ValueError):
+        return False
+
+
+def terminal_message(state, *, stop_reason=None, estimated_soc=None, summary="",
+                     energy_wh=None) -> str:
     """User-facing Vietnamese text (was "Smart Charge: <state>", Task 125)."""
     reason = str(stop_reason or "")
+    if _never_drew(reason, energy_wh):
+        return "Ổ đã bật nhưng xe không nhận điện nên ổ tự tắt. Kiểm tra dây sạc đã cắm vào xe chưa."
     if summary:
         short = _SHORT_WITH_SUMMARY.get(reason) or {
-            "completed": "Ổ Shelly đã tự ngắt.",
-            "cancelled": "Ổ Shelly đã xác nhận tắt.",
+            "completed": "Ổ đã tự ngắt.",
+            "cancelled": "Ổ đã xác nhận tắt.",
         }.get(str(state)) if reason not in URGENT_STOP_REASONS else None
         if short:
             return f"{summary}. {short}"
@@ -142,7 +157,7 @@ def terminal_message(state, *, stop_reason=None, estimated_soc=None, summary="")
         return ("Pin đã đầy: công suất sạc đã ở dưới 40 W suốt 5 phút "
                 "nên ổ cắm đã tự ngắt an toàn.")
     if reason == "charger_idle":
-        return "Xe đã ngừng nhận điện (có thể pin đã đầy) nên ổ cắm đã tự ngắt."
+        return "Xe ngừng nhận điện (có thể pin đã đầy) nên ổ đã tự ngắt."
     if reason == "ceiling_timer":
         return "Đã ngắt theo giới hạn thời gian an toàn trước khi ước tính đạt mục tiêu. Mở app để kiểm tra."
     if reason == "safety_cutoff":
@@ -153,8 +168,10 @@ def terminal_message(state, *, stop_reason=None, estimated_soc=None, summary="")
     return _TERMINAL_MESSAGES.get(str(state), "Phiên sạc đã kết thúc. Mở app để xem chi tiết.")
 
 
-def terminal_title(state, *, stop_reason=None, estimated_soc=None) -> str:
+def terminal_title(state, *, stop_reason=None, estimated_soc=None, energy_wh=None) -> str:
     reason = str(stop_reason or "")
+    if _never_drew(reason, energy_wh):
+        return "Xe chưa nhận điện"
     if reason == "target_reached":
         # QA 137: "khoảng", never "~" (owner's request for the whole app).
         return (f"Đã sạc đến khoảng {round(float(estimated_soc))}%" if estimated_soc is not None
@@ -177,7 +194,7 @@ def terminal_title(state, *, stop_reason=None, estimated_soc=None) -> str:
 
 
 def write_inbox_item(db, uid, *, session_id, state, vehicle_id=None, target_percent=None,
-                     stop_reason=None, estimated_soc=None, summary=""):
+                     stop_reason=None, estimated_soc=None, summary="", energy_wh=None):
     """One Notification Center item per session outcome (QA 129).
 
     Only the app wrote these before, and only when it saw the end itself: a
@@ -189,9 +206,10 @@ def write_inbox_item(db, uid, *, session_id, state, vehicle_id=None, target_perc
     from urllib.parse import quote
     ref = db.collection("UserNotifications").document(f"{uid}_sc_{session_id}_{state}")
     text = {
-        "title": terminal_title(state, stop_reason=stop_reason, estimated_soc=estimated_soc),
+        "title": terminal_title(state, stop_reason=stop_reason, estimated_soc=estimated_soc,
+                                energy_wh=energy_wh),
         "message": terminal_message(state, stop_reason=stop_reason, estimated_soc=estimated_soc,
-                                    summary=summary),
+                                    summary=summary, energy_wh=energy_wh),
         "payload": {"sessionId": str(session_id), "vehicleId": str(vehicle_id or ""),
                     "state": str(state), "stopReason": str(stop_reason or ""),
                     "targetPercent": target_percent},
