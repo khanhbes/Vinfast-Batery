@@ -315,6 +315,12 @@ class _TimedChargingSectionV2State extends State<TimedChargingSectionV2>
     final estimate = widget.estimate?.call(_length);
     if (estimate == null) return null;
     final full = estimate.fullAfter;
+    if (full != null && full < const Duration(minutes: 1)) {
+      // 29/11/2026: at 100% it said "Pin đầy khoảng <now>".
+      return widget.readyForControl
+          ? 'Pin đang đầy, máy chủ tự ngắt khi bộ sạc báo đầy'
+          : 'Pin đang đầy';
+    }
     if (full != null && full < _length) {
       final at = formatClock(widget.clock().add(full));
       // QA 143: "máy chủ tự ngắt" only when this account can charge.

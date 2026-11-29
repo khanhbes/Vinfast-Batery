@@ -76,4 +76,32 @@ void main() {
     expect(tester.widget<ChargeStepButton>(minus).onTap, isNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('a full battery is "đang đầy", not "đầy khoảng <now>"', (
+    tester,
+  ) async {
+    final now = DateTime(2026, 11, 29, 14, 33);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: LuxeTheme.data(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: TimedChargingSectionV2(
+              onStart: (_, _) async {},
+              onOff: () {},
+              readyForControl: true,
+              clock: () => now,
+              estimate: (_) => const TimedChargeEstimate(
+                endSoc: 100,
+                fullAfter: Duration.zero,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.textContaining('Pin đang đầy'), findsOneWidget);
+    expect(find.textContaining('Pin đầy khoảng'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

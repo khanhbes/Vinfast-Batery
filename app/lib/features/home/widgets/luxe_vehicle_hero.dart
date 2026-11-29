@@ -793,9 +793,8 @@ class HeroChargeStatusRow extends StatelessWidget {
 
   /// The caption under the % while a charge runs.
   static String estimateLabel(ChargePhase phase) =>
-      phase == ChargePhase.notDrawing
-      ? 'Xe chưa nhận điện · ước tính'
-      : 'Đang sạc · ước tính';
+      // The status row below already says "Ổ bật · xe chưa nhận điện".
+      phase == ChargePhase.notDrawing ? 'Pin · ước tính' : 'Đang sạc · ước tính';
 
   @override
   Widget build(BuildContext context) {
