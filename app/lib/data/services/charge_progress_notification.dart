@@ -376,7 +376,11 @@ class ChargeProgressContent {
     final goal = target?.round().clamp(0, 100);
     // 29/11/2026: "Đang sạc · 11% → 100%" (was "Đang sạc khoảng 11% →
     // 100%"); the % is an estimate (no BMS), which the header says.
-    final title = pct == null
+    // The scooter takes no power: the plug is on, nothing charges.
+    final notDrawing = !linkLost && !unreadable && powerW != null && powerW < 15;
+    final title = notDrawing
+        ? (pct == null ? 'Ổ bật · xe chưa nhận điện' : 'Ổ bật · $pct%')
+        : pct == null
         ? 'Đang sạc'
         : targetMode && goal != null
         ? 'Đang sạc · $pct% → $goal%'

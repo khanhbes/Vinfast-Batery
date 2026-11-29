@@ -142,7 +142,11 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
           '$name, $plate${percent == null
               ? ''
               : widget.charging
-              ? ', đang sạc, pin ước tính $percent phần trăm'
+              ? widget.chargePhase == ChargePhase.notDrawing
+                    ? ', ổ bật nhưng xe chưa nhận điện, pin ước tính $percent phần trăm'
+                    : widget.chargePhase == ChargePhase.starting
+                    ? ', đang bật ổ, pin ước tính $percent phần trăm'
+                    : ', đang sạc, pin ước tính $percent phần trăm'
               : ', pin $percent phần trăm'}',
       child: LuxeGlass(
         raised: true,

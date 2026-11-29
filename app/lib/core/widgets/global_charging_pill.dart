@@ -156,7 +156,9 @@ class GlobalChargingPill extends ConsumerWidget {
       detail: targetSoc != null && targetSoc > 0
           ? '→ ${targetSoc.round()}%'
           : null,
-      stale: stale,
+      // Champagne dot when the scooter takes no power (emerald is for a
+      // charge that really flows).
+      stale: stale || idle,
       onTap: () {
         ref.read(selectedVehicleIdProvider.notifier).state = vehicleId;
         openChargeControl(ref);

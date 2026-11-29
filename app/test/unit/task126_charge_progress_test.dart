@@ -42,6 +42,7 @@ void main() {
   test('scooter not drawing power says so; unknown % is never invented', () {
     final idle = ChargeProgressContent.from(push(power: '2'), now)!;
     expect(idle.body, contains('Xe chưa nhận điện'));
+    expect(idle.title, startsWith('Ổ bật'));
     final unknown = ChargeProgressContent.from(
       push(soc: '', mode: 'timer', remaining: ''),
       now,
