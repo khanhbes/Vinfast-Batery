@@ -103,7 +103,13 @@ class _FloatingBatteryBotState extends ConsumerState<FloatingBatteryBot>
     // full button covered tiles, arrows and "Sạc ngay"; it stays tucked
     // into the edge, still tappable, and opens only to speak a bubble.
     final largeText = MediaQuery.textScalerOf(context).scale(14) >= 14 * 1.15;
-    final isDocked = coordinator.isDocked || (largeText && !isBubbleVisible);
+    // 29/11/2026 (chủ app chọn): on Sạc pin while a charge runs the full
+    // button sat on the card's number tiles ("Đã nạp"); it stays tucked in.
+    final onChargingTab =
+        charging && ref.watch(currentTabProvider) == AppTab.charge;
+    final isDocked =
+        coordinator.isDocked ||
+        ((largeText || onChargingTab) && !isBubbleVisible);
     // Docked while the user scrolls down: tucked into the edge so it stops
     // covering cards and chips ("Cập nhật % pin & ODO", "100% Đầy pin" —
     // QA 129). QA 141: about 36 × 48 dp stays visible (16 dp was hard to

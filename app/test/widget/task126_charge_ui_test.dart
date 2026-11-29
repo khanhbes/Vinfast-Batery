@@ -124,7 +124,9 @@ void main() {
   });
 
   group('ongoing charge notification text', () {
-    final now = DateTime.utc(2026, 10, 16, 10);
+    // The session's % was read at 08:00 (its updatedAt); the finish counts
+    // from then.
+    final now = DateTime.utc(2026, 10, 16, 8);
 
     test('target charge: %, power and time to the target', () {
       final content = ServerChargeNotificationContent.from(

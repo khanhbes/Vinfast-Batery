@@ -140,6 +140,34 @@ abstract final class ChargeEstimator {
 
   /// Time from [currentSoc] to [targetSoc]; null when it cannot be known
   /// (no capacity, nothing to charge or invalid input).
+  /// When a running target charge reaches [target], counted from when its
+  /// % was read ([readAt], the session's `updated_at`), not from "now":
+  /// the screen and the notification recomputed it at different moments
+  /// and showed 03:09 and 03:10 for the same charge (29/11/2026).
+  static DateTime? targetFinish({
+    required double? soc,
+    required double target,
+    required double? whPerPct,
+    required double? powerW,
+    required DateTime readAt,
+  }) {
+    if (soc == null ||
+        whPerPct == null ||
+        whPerPct <= 0 ||
+        powerW == null ||
+        powerW < minChargingPowerW ||
+        target <= soc) {
+      return null;
+    }
+    final seconds = wallSeconds(
+      whPerPct: whPerPct,
+      powerW: powerW,
+      from: soc.clamp(0, 100).toDouble(),
+      to: target.clamp(0, 100).toDouble(),
+    );
+    return readAt.add(Duration(seconds: seconds));
+  }
+
   static ChargeEstimate? estimate({
     required double currentSoc,
     required double targetSoc,

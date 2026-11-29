@@ -2670,7 +2670,8 @@ def revoke_mobile_push_token(device_id):
 
 
 def send_smart_charge_push(uid, *, session_id, vehicle_id=None, state, target_percent=None, route='smart_charge',
-                           silent=False, stop_reason=None, estimated_soc=None, energy_wh=None):
+                           silent=False, stop_reason=None, estimated_soc=None, energy_wh=None,
+                           start_soc=None, duration_seconds=None):
     """Send one durable Smart Charge event, deduplicated by eventKey.
     ``silent`` = data-only refresh signal for the account's other phones."""
     if silent:
@@ -2682,6 +2683,7 @@ def send_smart_charge_push(uid, *, session_id, vehicle_id=None, state, target_pe
     return send_terminal_push(uid, session_id=session_id, vehicle_id=vehicle_id,
         state=state, target_percent=target_percent, route=route,
         stop_reason=stop_reason, estimated_soc=estimated_soc, energy_wh=energy_wh,
+        start_soc=start_soc, duration_seconds=duration_seconds,
         db=_firestore_db if _firebase_available else None, messaging=_firebase_messaging,
         local_tokens=_local_push_tokens, local_deliveries=_local_push_deliveries)
 

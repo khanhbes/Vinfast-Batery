@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart'
     show FlutterForegroundTask;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:pinova_live_update/pinova_live_update.dart';
 
 import 'charge_estimator.dart';
 import 'charge_stop_action.dart';
@@ -121,6 +122,20 @@ abstract final class ChargeProgressNotification {
   }) async {
     final plugin = await _ready();
     final finish = content.finishAt;
+    // Android 16: a Live Update (status-bar chip, Super Island) updated in
+    // place; elsewhere, or the first time, the plain notification below.
+    Future<bool> live({required bool fresh}) => PinovaLiveUpdate.update(
+      id: notificationId,
+      title: content.title,
+      text: content.body,
+      subText: content.subText,
+      progress: content.progress,
+      countdownTo: finish,
+      shortText: content.progress == null ? null : '${content.progress}%',
+      color: NotificationAccent.current.toARGB32(),
+      fresh: fresh,
+    );
+    if (await live(fresh: false)) return;
     await plugin.show(
       notificationId,
       content.title,
@@ -162,6 +177,7 @@ abstract final class ChargeProgressNotification {
       ),
       payload: payload,
     );
+    await live(fresh: true);
   }
 
   /// "Dừng sạc" pressed: the OFF is on its way (no second tap needed).

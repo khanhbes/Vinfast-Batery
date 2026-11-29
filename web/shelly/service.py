@@ -225,6 +225,11 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
                 stop_reason=session.stop_reason,
                 estimated_soc=session.estimated_soc,
                 energy_wh=session.energy_used_wh,
+                # 29/11/2026: "11% → 100% · 2.14 kWh · 5 giờ 30 phút".
+                start_soc=session.start_soc,
+                duration_seconds=(
+                    ((session.stopped_at or session.updated_at) - session.created_at).total_seconds()
+                    if session.created_at else None),
             )
 
             def deliver():

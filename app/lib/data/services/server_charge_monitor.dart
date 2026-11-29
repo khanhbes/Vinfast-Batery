@@ -144,21 +144,21 @@ class ServerChargeNotificationContent {
     required DateTime now,
   }) {
     if (session.isTargetMode) {
-      final soc = session.estimatedSoc;
-      final wh = session.modelWhPerPct;
       final live = status?.powerW;
       final power = live != null && live >= ChargeEstimator.minChargingPowerW
           ? live
           : session.averagePowerW;
-      if (soc != null && wh != null && power != null && power > 0) {
-        return Duration(
-          seconds: ChargeEstimator.wallSeconds(
-            whPerPct: wh,
-            powerW: power,
-            from: soc,
-            to: session.targetSoc,
-          ),
-        );
+      // Counted from when the % was read, as on the Sạc pin screen.
+      final finish = ChargeEstimator.targetFinish(
+        soc: session.estimatedSoc,
+        target: session.targetSoc,
+        whPerPct: session.modelWhPerPct,
+        powerW: power,
+        readAt: session.updatedAt,
+      );
+      if (finish != null) {
+        final left = finish.difference(now);
+        return left.isNegative ? Duration.zero : left;
       }
       final left = session.aiStopAt.difference(now);
       return left.isNegative ? Duration.zero : left;

@@ -1,0 +1,19 @@
+name: pinova_live_update
+description: Android 16 Live Update (promoted ongoing notification) for Pinova's charging notification.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+  flutter: ">=3.27.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.bes.pinova_live_update
+        pluginClass: PinovaLiveUpdatePlugin

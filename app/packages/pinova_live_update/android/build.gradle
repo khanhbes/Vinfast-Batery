@@ -1,0 +1,19 @@
+group 'com.bes.pinova_live_update'
+version '1.0'
+
+apply plugin: 'com.android.library'
+
+android {
+    namespace 'com.bes.pinova_live_update'
+    // ProgressStyle, promoted ongoing and short critical text are API 36.
+    compileSdk 36
+
+    defaultConfig {
+        minSdkVersion 26
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

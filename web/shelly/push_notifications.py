@@ -8,7 +8,8 @@ from datetime import datetime, timedelta, timezone
 def send_terminal_push(uid, *, session_id, state, vehicle_id=None, target_percent=None,
                        route="smart_charge", db=None, messaging=None, firebase_app=None,
                        local_tokens=None, local_deliveries=None, stop_reason=None,
-                       estimated_soc=None, energy_wh=None):
+                       estimated_soc=None, energy_wh=None, start_soc=None,
+                       duration_seconds=None):
     event_key = f"smart_charge:{session_id}:{state}"
     local_deliveries = local_deliveries if local_deliveries is not None else set()
     if event_key in local_deliveries:
@@ -24,6 +25,8 @@ def send_terminal_push(uid, *, session_id, state, vehicle_id=None, target_percen
     urgent = str(stop_reason or "") in URGENT_STOP_REASONS
     if urgent:
         payload["urgent"] = "1"
+    summary = charge_summary(start_soc=start_soc, end_soc=estimated_soc,
+                             energy_wh=energy_wh, duration_seconds=duration_seconds)
     tokens, refs = [], []
     if db is not None:
         ref = db.collection("PushDeliveries").document(event_key.replace("/", "_"))
@@ -32,7 +35,7 @@ def send_terminal_push(uid, *, session_id, state, vehicle_id=None, target_percen
         try:
             write_inbox_item(db, uid, session_id=session_id, state=state, vehicle_id=vehicle_id,
                              target_percent=target_percent, stop_reason=stop_reason,
-                             estimated_soc=estimated_soc)
+                             estimated_soc=estimated_soc, summary=summary)
         except Exception:
             pass  # the inbox is a record; never block the push itself
         for doc in db.collection("users").document(uid).collection("pushTokens").stream():
@@ -51,9 +54,12 @@ def send_terminal_push(uid, *, session_id, state, vehicle_id=None, target_percen
     sent = failed = 0
     for start in range(0, len(tokens), 500):
         message = messaging.MulticastMessage(tokens=tokens[start:start + 500], data=payload,
+            # 29/11/2026: the outcome as the title (Android already shows
+            # "Pinova" above it) and a one-line summary of the charge.
             notification=messaging.Notification(
-                title=terminal_title(state, stop_reason=stop_reason) if urgent else "Pinova",
-                body=terminal_message(state, stop_reason=stop_reason, estimated_soc=estimated_soc)),
+                title=terminal_title(state, stop_reason=stop_reason, estimated_soc=estimated_soc),
+                body=terminal_message(state, stop_reason=stop_reason, estimated_soc=estimated_soc,
+                                      summary=summary)),
             android=messaging.AndroidConfig(
                 priority="high",
                 notification=messaging.AndroidNotification(channel_id=URGENT_CHANNEL, default_sound=True))
@@ -81,9 +87,53 @@ _TERMINAL_MESSAGES = {
 }
 
 
-def terminal_message(state, *, stop_reason=None, estimated_soc=None) -> str:
+def _duration_text(seconds) -> str:
+    minutes = max(1, -(-int(seconds) // 60))
+    hours, rest = divmod(minutes, 60)
+    if hours == 0:
+        return f"{rest} phút"
+    return f"{hours} giờ" if rest == 0 else f"{hours} giờ {rest} phút"
+
+
+def charge_summary(*, start_soc=None, end_soc=None, energy_wh=None, duration_seconds=None) -> str:
+    """"11% → 100% · 2.14 kWh · 5 giờ 30 phút" for a real charge (≥ 30 Wh,
+    the History floor), else "". The % are estimates, as everywhere."""
+    try:
+        energy = float(energy_wh or 0)
+    except (TypeError, ValueError):
+        return ""
+    if energy < 30:
+        return ""
+    parts = []
+    if start_soc is not None and end_soc is not None:
+        parts.append(f"{round(float(start_soc))}% → {round(float(end_soc))}%")
+    parts.append(f"{energy / 1000:.2f} kWh")
+    if duration_seconds is not None and float(duration_seconds) > 0:
+        parts.append(_duration_text(float(duration_seconds)))
+    return " · ".join(parts)
+
+
+# With a summary the notification says what happened in a few words; the
+# safety outcomes keep their full explanation.
+_SHORT_WITH_SUMMARY = {
+    "target_reached": "Chạm để nhập % trên đồng hồ xe.",
+    "battery_full": "Bộ sạc đã báo đầy, ổ tự ngắt.",
+    "charger_idle": "Xe ngừng nhận điện nên ổ đã tự ngắt.",
+    "planned_timer": "Ổ Shelly đã tự ngắt theo giờ.",
+    "manual": "Ổ Shelly đã xác nhận tắt.",
+}
+
+
+def terminal_message(state, *, stop_reason=None, estimated_soc=None, summary="") -> str:
     """User-facing Vietnamese text (was "Smart Charge: <state>", Task 125)."""
     reason = str(stop_reason or "")
+    if summary:
+        short = _SHORT_WITH_SUMMARY.get(reason) or {
+            "completed": "Ổ Shelly đã tự ngắt.",
+            "cancelled": "Ổ Shelly đã xác nhận tắt.",
+        }.get(str(state)) if reason not in URGENT_STOP_REASONS else None
+        if short:
+            return f"{summary}. {short}"
     if reason == "target_reached":
         level = f" khoảng {round(float(estimated_soc))}%" if estimated_soc is not None else " mục tiêu"
         return (f"Đã sạc đến{level} (ước tính), ổ cắm đã tự ngắt. "
@@ -127,7 +177,7 @@ def terminal_title(state, *, stop_reason=None, estimated_soc=None) -> str:
 
 
 def write_inbox_item(db, uid, *, session_id, state, vehicle_id=None, target_percent=None,
-                     stop_reason=None, estimated_soc=None):
+                     stop_reason=None, estimated_soc=None, summary=""):
     """One Notification Center item per session outcome (QA 129).
 
     Only the app wrote these before, and only when it saw the end itself: a
@@ -140,7 +190,8 @@ def write_inbox_item(db, uid, *, session_id, state, vehicle_id=None, target_perc
     ref = db.collection("UserNotifications").document(f"{uid}_sc_{session_id}_{state}")
     text = {
         "title": terminal_title(state, stop_reason=stop_reason, estimated_soc=estimated_soc),
-        "message": terminal_message(state, stop_reason=stop_reason, estimated_soc=estimated_soc),
+        "message": terminal_message(state, stop_reason=stop_reason, estimated_soc=estimated_soc,
+                                    summary=summary),
         "payload": {"sessionId": str(session_id), "vehicleId": str(vehicle_id or ""),
                     "state": str(state), "stopReason": str(stop_reason or ""),
                     "targetPercent": target_percent},

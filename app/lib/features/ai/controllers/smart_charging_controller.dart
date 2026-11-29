@@ -150,7 +150,20 @@ class SmartChargingUiState {
     final timer = chargerStatus?.timerRemainingAt(now);
     if (!running.isTargetMode) return timer ?? running.remaining(now);
     final ceiling = running.effectiveStopAt.difference(now);
-    var left = remainingEstimate?.duration ?? running.aiStopAt.difference(now);
+    // Same finish as the notification (ServerChargeNotificationContent).
+    final finish = ChargeEstimator.targetFinish(
+      soc: running.estimatedSoc,
+      target: running.targetSoc,
+      whPerPct: running.modelWhPerPct,
+      powerW:
+          ChargeEstimator.medianChargingPower(livePowerSamples) ??
+          running.averagePowerW,
+      readAt: running.updatedAt,
+    );
+    var left =
+        finish?.difference(now) ??
+        remainingEstimate?.duration ??
+        running.aiStopAt.difference(now);
     if (left > ceiling) left = ceiling;
     return left.isNegative ? Duration.zero : left;
   }

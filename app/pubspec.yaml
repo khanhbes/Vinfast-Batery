@@ -1,7 +1,7 @@
 name: vinfast_battery
 description: "VinFast Battery - Quản lý pin xe máy điện VinFast"
 publish_to: 'none'
-version: 2.2.22+265
+version: 2.2.23+266
 
 environment:
   sdk: ^3.11.0
@@ -39,6 +39,9 @@ dependencies:
 
   # Local Notifications
   flutter_local_notifications: ^18.0.1
+  # Android 16 Live Update for the charging notification (29/11/2026).
+  pinova_live_update:
+    path: packages/pinova_live_update
 
   # Shared Preferences (background service communication)
   shared_preferences: ^2.3.4

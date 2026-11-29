@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/luxe_theme.dart';
 import '../../../core/theme/plan_style.dart';
 import '../../../core/utils/number_text.dart';
+import '../../../data/services/charge_estimator.dart';
 import '../../../core/widgets/offline_dock.dart';
 import '../../../core/widgets/seven_segment_text.dart';
 import '../../../data/models/app_appearance.dart';
@@ -208,12 +209,10 @@ class _ActiveChargingCardV2State extends State<ActiveChargingCardV2>
     return left.isNegative ? Duration.zero : left;
   }
 
-  String _clock(Duration d) {
-    final h = d.inHours.toString().padLeft(2, '0');
-    final m = (d.inMinutes % 60).toString().padLeft(2, '0');
-    final s = (d.inSeconds % 60).toString().padLeft(2, '0');
-    return '$h:$m:$s';
-  }
+  /// Time left in words, to the minute (29/11/2026, chủ app chọn): a
+  /// ticking "05:33:43" read as a clock and kept the eye on the seconds;
+  /// the notification and the pill say "5 giờ 33 phút" too.
+  String _clock(Duration d) => formatChargeDuration(d);
 
   @override
   Widget build(BuildContext context) {
@@ -663,7 +662,6 @@ class _ActiveChargingCardV2State extends State<ActiveChargingCardV2>
             color: LuxeColors.text,
             fontSize: 24,
             fontWeight: FontWeight.w300,
-            letterSpacing: 1.2,
             fontFeatures: [ui.FontFeature.tabularFigures()],
           ),
         ),
@@ -726,7 +724,6 @@ class _ActiveChargingCardV2State extends State<ActiveChargingCardV2>
               color: LuxeColors.text,
               fontSize: 24,
               fontWeight: FontWeight.w300,
-              letterSpacing: 1.2,
               fontFeatures: [ui.FontFeature.tabularFigures()],
             ),
           ),
