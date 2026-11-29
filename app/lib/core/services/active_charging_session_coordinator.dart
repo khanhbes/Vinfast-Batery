@@ -96,6 +96,73 @@ class ActiveChargingSessionSnapshot {
     'revision': revision,
   };
 
+  /// 29/11/2026: a session the server keeps in
+  /// `users/{uid}/smartChargingSessions` (saved about once a minute while it
+  /// charges, with the energy-based % estimate). The server writes no
+  /// `smartChargingSession` map into ChargeLogs, so Tổng quan, the charging
+  /// pill and Pinova Bot never saw a server-run charge from there.
+  static ActiveChargingSessionSnapshot? fromServerSession(
+    String uid,
+    String docId,
+    Map<String, dynamic> data,
+  ) {
+    final state = data['state']?.toString();
+    if (state == null || !_activeStates.contains(state)) return null;
+    SmartChargingSession? session;
+    try {
+      session = SmartChargingSession.fromJson(data);
+    } on Object {
+      session = null;
+    }
+    final vehicleId =
+        session?.vehicleId ?? data['vehicle_id']?.toString() ?? '';
+    if (vehicleId.isEmpty) return null;
+    final updated =
+        DateTime.tryParse(data['updated_at']?.toString() ?? '')?.toUtc() ??
+        session?.updatedAt.toUtc() ??
+        DateTime.now().toUtc();
+    return ActiveChargingSessionSnapshot(
+      uid: uid,
+      sessionId: data['session_id']?.toString() ?? docId,
+      vehicleId: vehicleId,
+      state: state,
+      relay: data['relay_verified'] == true ? true : null,
+      targetSoc: session?.targetSoc ?? (data['target_soc'] as num?)?.toDouble(),
+      updatedAt: updated,
+      source: 'shelly_smart_charging',
+      deviceId: data['device_id']?.toString(),
+      energyWh: (data['energy_used_wh'] as num?)?.toDouble(),
+      // "unknown" carries no trustworthy estimate (same rule as ChargeLogs).
+      session: state == 'unknown' ? null : session,
+      revision: (data['version'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  static const _activeStates = {
+    'arming',
+    'starting',
+    'active',
+    'stopping',
+    'unknown',
+  };
+
+  /// One entry per session: the server's own record wins over the ChargeLogs
+  /// copy (it carries the live estimate), newest first.
+  static List<ActiveChargingSessionSnapshot> merge(
+    Iterable<ActiveChargingSessionSnapshot> server,
+    Iterable<ActiveChargingSessionSnapshot> logs,
+  ) {
+    final byId = <String, ActiveChargingSessionSnapshot>{};
+    for (final item in logs) {
+      byId[item.sessionId] = item;
+    }
+    for (final item in server) {
+      byId[item.sessionId] = item;
+    }
+    return byId.values.where((item) => item.isActive).toList(growable: false)
+      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+  }
+
   static ActiveChargingSessionSnapshot? fromCacheJson(
     Map<String, dynamic> json,
   ) {
@@ -139,8 +206,11 @@ class ActiveChargingSessionCoordinator extends ChangeNotifier {
 
   final FirebaseFirestore _firestore;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _subscription;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _serverSubscription;
   String? _uid;
   List<ActiveChargingSessionSnapshot> _sessions = const [];
+  List<ActiveChargingSessionSnapshot> _fromLogs = const [];
+  List<ActiveChargingSessionSnapshot> _fromServer = const [];
   bool _loading = false;
   DateTime? _lastErrorAt;
 
@@ -152,11 +222,50 @@ class ActiveChargingSessionCoordinator extends ChangeNotifier {
     if (uid.trim().isEmpty) return;
     if (_uid == uid && _subscription != null) return;
     await _subscription?.cancel();
+    await _serverSubscription?.cancel();
     _uid = uid;
     _sessions = const [];
+    _fromLogs = const [];
+    _fromServer = const [];
     _loading = true;
     notifyListeners();
     await _loadCache(uid);
+    // The server's running sessions: a handful of documents, found by state
+    // (ChargeLogs below is capped at 100 in document-id order, and session
+    // ids are random, so a new charge could fall outside it).
+    _serverSubscription = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('smartChargingSessions')
+        .where(
+          'state',
+          whereIn: ActiveChargingSessionSnapshot._activeStates.toList(
+            growable: false,
+          ),
+        )
+        .limit(10)
+        .snapshots()
+        .listen(
+          (snapshot) {
+            if (_uid != uid) return;
+            _fromServer = snapshot.docs
+                .map(
+                  (doc) => ActiveChargingSessionSnapshot.fromServerSession(
+                    uid,
+                    doc.id,
+                    doc.data(),
+                  ),
+                )
+                .whereType<ActiveChargingSessionSnapshot>()
+                .toList(growable: false);
+            _publish(uid);
+          },
+          onError: (_) {
+            if (_uid != uid) return;
+            _lastErrorAt = DateTime.now().toUtc();
+            notifyListeners();
+          },
+        );
     final query = _firestore
         .collection('ChargeLogs')
         .where('ownerUid', isEqualTo: uid)
@@ -164,17 +273,11 @@ class ActiveChargingSessionCoordinator extends ChangeNotifier {
     _subscription = query.snapshots().listen(
       (snapshot) {
         if (_uid != uid) return;
-        _sessions =
-            snapshot.docs
-                .map((doc) => _fromDocument(doc))
-                .whereType<ActiveChargingSessionSnapshot>()
-                .where((item) => item.isActive)
-                .toList(growable: false)
-              ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-        _loading = false;
-        _lastErrorAt = null;
-        unawaited(_persistCache(uid));
-        notifyListeners();
+        _fromLogs = snapshot.docs
+            .map((doc) => _fromDocument(doc))
+            .whereType<ActiveChargingSessionSnapshot>()
+            .toList(growable: false);
+        _publish(uid);
       },
       onError: (_) {
         if (_uid != uid) return;
@@ -185,11 +288,23 @@ class ActiveChargingSessionCoordinator extends ChangeNotifier {
     );
   }
 
+  void _publish(String uid) {
+    _sessions = ActiveChargingSessionSnapshot.merge(_fromServer, _fromLogs);
+    _loading = false;
+    _lastErrorAt = null;
+    unawaited(_persistCache(uid));
+    notifyListeners();
+  }
+
   void clear() {
     _subscription?.cancel();
     _subscription = null;
+    _serverSubscription?.cancel();
+    _serverSubscription = null;
     _uid = null;
     _sessions = const [];
+    _fromLogs = const [];
+    _fromServer = const [];
     _loading = false;
     notifyListeners();
   }
@@ -302,6 +417,7 @@ class ActiveChargingSessionCoordinator extends ChangeNotifier {
   @override
   void dispose() {
     _subscription?.cancel();
+    _serverSubscription?.cancel();
     super.dispose();
   }
 }

@@ -127,6 +127,19 @@ class ShellyConnectionSnapshot {
         '${value.currentA.toStringAsFixed(2)} A$time';
   }
 
+  /// [metricsLine] without the numbers, for a screen that already shows
+  /// them: relay and when the server read it.
+  String? get readLine {
+    final value = status;
+    if (value == null || !isLinked) return null;
+    final at = updatedAt?.toLocal();
+    final relay = value.relay ? 'Ổ đang bật' : 'Ổ đang tắt';
+    if (at == null) return relay;
+    final hh = at.hour.toString().padLeft(2, '0');
+    final mm = at.minute.toString().padLeft(2, '0');
+    return '$relay · đọc lúc $hh:$mm';
+  }
+
   String get connectionLabel => controlUncertain
       ? 'Đã liên kết · Chưa xác minh trạng thái'
       : switch (state) {

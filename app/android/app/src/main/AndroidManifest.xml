@@ -83,6 +83,11 @@
         </receiver>
 
         <!-- Pinova notification glyph and accent for FCM pushes (QA 133). -->
+        <!-- The charging monitor's notification icon (flutter_foreground_task
+             reads it by name; without it the launcher icon showed as a square). -->
+        <meta-data
+            android:name="com.bes.vinbatery.NOTIFICATION_ICON"
+            android:resource="@drawable/ic_stat_pinova" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@drawable/ic_stat_pinova" />

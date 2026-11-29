@@ -132,10 +132,12 @@ void main() {
         status: _status(440),
         now: now,
       );
-      expect(content.title, 'Đang sạc khoảng 58% → 80%');
+      expect(content.title, 'Đang sạc · 58% → 80%');
       expect(content.text, contains('440 W'));
-      expect(content.text, contains('còn khoảng'));
-      expect(content.text, contains('xong khoảng'));
+      expect(content.text, contains('đạt 80% khoảng'));
+      // The header's countdown shows the time left.
+      expect(content.view.finishAt, isNotNull);
+      expect(content.view.progress, 58);
       // 22 % x 26 Wh / 440 W = 78 min.
       final left = ServerChargeNotificationContent.remaining(
         session: _session(),
@@ -179,7 +181,7 @@ void main() {
         status: _status(440),
         now: now,
       );
-      expect(content.title, 'Đang sạc —');
+      expect(content.title, 'Đang sạc');
     });
   });
 

@@ -9,6 +9,7 @@ import '../../core/services/firebase_bootstrap_coordinator.dart';
 
 import '../models/smart_charger_status.dart';
 import '../models/smart_charging_session.dart';
+import 'server_charge_monitor.dart';
 import 'shelly_charge_log_service.dart';
 import 'smart_charger_service.dart';
 import 'smart_charge_energy_accumulator.dart';
@@ -103,6 +104,7 @@ class SmartChargeTelemetryForegroundService {
       serviceTypes: const [ForegroundServiceTypes.connectedDevice],
       notificationTitle: 'Đang theo dõi phiên sạc',
       notificationText: 'Shelly đang sạc với timer an toàn trên thiết bị',
+      notificationIcon: ServerChargeMonitor.icon,
       notificationInitialRoute: _route,
       callback: smartChargeTelemetryStartCallback,
     );

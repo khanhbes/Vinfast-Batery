@@ -137,7 +137,9 @@ void main() {
       'stopMode': 'target',
       'powerW': '412',
     }, DateTime.utc(2026, 10, 18, 4));
-    expect(content!.title, 'Đang sạc khoảng 63% → 80%');
+    // 29/11/2026: the header says the % is an estimate.
+    expect(content!.title, 'Đang sạc · 63% → 80%');
+    expect(content.subText, 'Pin ước tính');
   });
 
   group('ledger matches History (QA 129)', () {

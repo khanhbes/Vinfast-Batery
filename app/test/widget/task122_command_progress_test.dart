@@ -80,7 +80,7 @@ void main() {
         scale,
       );
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.text('Shelly tự ngắt sau · lúc 10:30'), findsOneWidget);
+      expect(find.text('Ổ tự ngắt lúc 10:30'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('session-estimate-note')),
         findsOneWidget,

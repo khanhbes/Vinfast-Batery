@@ -35,7 +35,7 @@ class ActiveChargingCardV2 extends StatefulWidget {
     this.isStarting = false,
     this.estimateNote,
     this.stopAwaitingReadback = false,
-    this.countdownLabel = 'Shelly tự ngắt sau · lúc',
+    this.countdownLabel = 'Ổ tự ngắt lúc',
     this.socCaption,
     this.endsOnTimer = false,
     this.style = ChargeStyle.dial,
@@ -215,9 +215,6 @@ class _ActiveChargingCardV2State extends State<ActiveChargingCardV2>
     return '$h:$m:$s';
   }
 
-  // QA 170 R-24: kWh with 2 decimals, as in History (was "430 Wh" here).
-  String _energy(double wh) => '${formatKwh(wh / 1000)} kWh';
-
   @override
   Widget build(BuildContext context) {
     final current = widget.currentPercent.round().clamp(0, 100);
@@ -295,7 +292,7 @@ class _ActiveChargingCardV2State extends State<ActiveChargingCardV2>
                   icon: widget.timerVerified
                       ? Icons.verified_user_rounded
                       : Icons.info_outline_rounded,
-                  label: widget.timerVerified ? 'Hẹn giờ Shelly' : 'Ước tính',
+                  label: widget.timerVerified ? 'Ổ đã hẹn tắt' : 'Ước tính',
                   accent: widget.timerVerified,
                 ),
               ),
@@ -333,32 +330,48 @@ class _ActiveChargingCardV2State extends State<ActiveChargingCardV2>
               final cells = [
                 _Metric(
                   label: 'Công suất',
-                  value: '${widget.powerW.round()} W',
+                  value: '${widget.powerW.round()}',
+                  unit: 'W',
                 ),
                 _Metric(
                   label: 'Điện áp',
-                  value: '${widget.voltageV.toStringAsFixed(0)} V',
+                  value: widget.voltageV.toStringAsFixed(0),
+                  unit: 'V',
                 ),
                 _Metric(
                   label: 'Dòng',
                   // QA 170 R-44: two decimals like the plug card (0.04 A read 0.0 A).
-                  value: '${widget.currentA.toStringAsFixed(2)} A',
+                  value: widget.currentA.toStringAsFixed(2),
+                  unit: 'A',
                 ),
                 _Metric(
                   label: 'Đã nạp',
-                  value: _energy(widget.sessionEnergyWh),
+                  value: formatKwh(widget.sessionEnergyWh / 1000),
+                  unit: 'kWh',
                 ),
                 if (widget.style == ChargeStyle.detail) ...[
                   _Metric(
                     label: 'Nhiệt độ ổ cắm',
                     value: widget.temperatureC == null
                         ? '—'
-                        : '${widget.temperatureC!.toStringAsFixed(0)}°C',
+                        : widget.temperatureC!.toStringAsFixed(0),
+                    unit: widget.temperatureC == null ? '' : '°C',
                   ),
                   _Metric(label: 'Tự ngắt lúc', value: widget.completionTime),
                 ],
               ];
-              final perRow = c.maxWidth < 300 ? 2 : 4;
+              // 29/11/2026: every tile at one size. Four to a row only when
+              // the widest number fits at the reader's text size, else two
+              // (a scaled-down "0.00 kWh" looked smaller than "432 W").
+              final scaler = MediaQuery.textScalerOf(context);
+              bool fits(int perRow) {
+                final w = (c.maxWidth - 8 * (perRow - 1)) / perRow;
+                return cells.every(
+                  (cell) => cell.width(scaler) <= w - _Metric.inset,
+                );
+              }
+
+              final perRow = c.maxWidth >= 300 && fits(4) ? 4 : 2;
               final w = (c.maxWidth - 8 * (perRow - 1)) / perRow;
               return Wrap(
                 spacing: 8,
@@ -775,9 +788,48 @@ class _Chip extends StatelessWidget {
 }
 
 class _Metric extends StatelessWidget {
-  const _Metric({required this.label, required this.value});
+  const _Metric({required this.label, required this.value, this.unit = ''});
   final String label;
   final String value;
+
+  /// Set smaller and muted after the number, like the dial's "%".
+  final String unit;
+
+  /// Horizontal padding plus border of a tile.
+  static const double inset = 22;
+
+  static const _number = TextStyle(
+    color: LuxeColors.text,
+    fontSize: 17,
+    fontWeight: FontWeight.w600,
+    height: 1.2,
+    fontFeatures: [ui.FontFeature.tabularFigures()],
+  );
+  static const _unit = TextStyle(
+    color: LuxeColors.muted,
+    fontSize: 12.5,
+    fontWeight: FontWeight.w500,
+  );
+
+  TextSpan get _span => TextSpan(
+    children: [
+      TextSpan(text: value, style: _number),
+      if (unit.isNotEmpty) TextSpan(text: ' $unit', style: _unit),
+    ],
+  );
+
+  /// Width of the number and unit on one line at [scaler].
+  double width(TextScaler scaler) {
+    final painter = TextPainter(
+      text: _span,
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    final w = painter.width;
+    painter.dispose();
+    return w;
+  }
 
   @override
   Widget build(BuildContext context) => Container(
@@ -790,19 +842,7 @@ class _Metric extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(
-            value,
-            style: const TextStyle(
-              color: LuxeColors.text,
-              fontSize: 15.5,
-              fontWeight: FontWeight.w600,
-              fontFeatures: [ui.FontFeature.tabularFigures()],
-            ),
-          ),
-        ),
+        Text.rich(_span, semanticsLabel: '$value $unit'.trim()),
         const SizedBox(height: 2),
         Text(
           label,

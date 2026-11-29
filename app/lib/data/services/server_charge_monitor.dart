@@ -10,6 +10,8 @@ import '../models/smart_charger_status.dart';
 import '../models/smart_charging_session.dart';
 import 'charge_progress_notification.dart';
 import 'charge_estimator.dart';
+import 'charge_stop_action.dart';
+import 'notification_accent.dart';
 import 'server_smart_charger_service.dart';
 import 'smart_charge_telemetry_foreground_service.dart';
 
@@ -23,7 +25,22 @@ class ServerChargeMonitor {
   ServerChargeMonitor._();
 
   static const pollInterval = Duration(seconds: 15);
-  static const _serviceId = 24072;
+  static const _serviceId = ChargeProgressNotification.monitorId;
+
+  /// The service's notification slot and channel (made by
+  /// SmartChargeTelemetryForegroundService.initialize).
+  static const notificationId = ChargeProgressNotification.monitorId;
+  static const channelId = ChargeProgressNotification.monitorChannelId;
+  static const channelName = ChargeProgressNotification.monitorChannelName;
+
+  /// Manifest meta-data naming the white Pinova glyph: without it the
+  /// service showed the full-colour launcher icon as a black square.
+  static const iconMetaData = 'com.bes.vinbatery.NOTIFICATION_ICON';
+
+  static NotificationIcon get icon => NotificationIcon(
+    metaDataName: iconMetaData,
+    backgroundColor: NotificationAccent.current,
+  );
   static const sessionIdKey = 'serverChargeSessionId';
   static const vehicleIdKey = 'serverChargeVehicleId';
   static const stopButtonId = 'stop';
@@ -46,6 +63,10 @@ class ServerChargeMonitor {
       key: vehicleIdKey,
       value: session.vehicleId,
     );
+    // "Dừng sạc" on the notification runs ChargeStopAction (works with the
+    // app closed); it needs to know which session.
+    await ChargeStopAction.remember(session.sessionId, session.vehicleId);
+    await NotificationAccent.color();
     final content = ServerChargeNotificationContent.from(
       session: session,
       now: DateTime.now(),
@@ -58,6 +79,7 @@ class ServerChargeMonitor {
         serviceTypes: const [ForegroundServiceTypes.connectedDevice],
         notificationTitle: content.title,
         notificationText: content.text,
+        notificationIcon: icon,
         notificationButtons: const [
           NotificationButton(id: stopButtonId, text: 'Dừng sạc'),
         ],
@@ -83,10 +105,13 @@ class ServerChargeMonitor {
 /// Text of the ongoing notification; pure so it can be unit tested.
 @immutable
 class ServerChargeNotificationContent {
-  const ServerChargeNotificationContent(this.title, this.text);
+  const ServerChargeNotificationContent(this.view);
 
-  final String title;
-  final String text;
+  /// Same wording and layout as the pushed notification.
+  final ChargeProgressContent view;
+
+  String get title => view.title;
+  String get text => view.body;
 
   static ServerChargeNotificationContent from({
     required SmartChargingSession session,
@@ -95,45 +120,19 @@ class ServerChargeNotificationContent {
     int failedReads = 0,
     bool linkLost = false,
   }) {
-    final soc = session.estimatedSoc;
-    final target = session.targetSoc.round();
-    final socText = soc == null ? '—' : 'khoảng ${soc.round()}%';
-    final title = session.isTargetMode
-        ? 'Đang sạc $socText → $target%'
-        : 'Đang sạc $socText';
-    if (linkLost) {
-      return ServerChargeNotificationContent(
-        title,
-        'Tạm mất kết nối với ổ · vẫn sạc, ổ tự tắt muộn nhất '
-        '${formatClock(session.effectiveStopAt)}',
-      );
-    }
-    if (failedReads >= 3) {
-      final ceiling = session.effectiveStopAt;
-      return ServerChargeNotificationContent(
-        title,
-        'Chưa đọc được trạng thái · Shelly vẫn tự tắt muộn nhất '
-        '${formatClock(ceiling)}',
-      );
-    }
-    final power = status?.powerW;
-    if (power != null && power < 15) {
-      return ServerChargeNotificationContent(
-        title,
-        'Xe chưa nhận điện · máy chủ tự tắt nếu kéo dài 3 phút',
-      );
-    }
     final left = remaining(session: session, status: status, now: now);
-    final parts = <String>[
-      if (power != null) '${power.round()} W',
-      if (left != null && left > Duration.zero)
-        'còn khoảng ${formatChargeDuration(left)}',
-      if (left != null && left > Duration.zero)
-        'xong khoảng ${formatClock(now.add(left))}',
-    ];
     return ServerChargeNotificationContent(
-      title,
-      parts.isEmpty ? 'Đang cập nhật số liệu…' : parts.join(' · '),
+      ChargeProgressContent.charging(
+        soc: session.estimatedSoc,
+        target: session.targetSoc,
+        targetMode: session.isTargetMode,
+        powerW: status?.powerW,
+        endsAt: left == null || left <= Duration.zero ? null : now.add(left),
+        ceilingAt: session.effectiveStopAt,
+        now: now,
+        linkLost: linkLost,
+        unreadable: failedReads >= 3,
+      ),
     );
   }
 
@@ -252,10 +251,23 @@ class _ServerChargeMonitorHandler extends TaskHandler {
       failedReads: _failedReads,
       linkLost: _linkLost,
     );
-    await FlutterForegroundTask.updateService(
-      notificationTitle: content.title,
-      notificationText: content.text,
-    );
+    try {
+      // The service's own notification has only a title and a line; this
+      // posts the full one (bar, countdown, Dừng sạc) into its slot.
+      await ChargeProgressNotification.show(
+        content.view,
+        notificationId: ServerChargeMonitor.notificationId,
+        channel: ServerChargeMonitor.channelId,
+        channelTitle: ServerChargeMonitor.channelName,
+        expires: false,
+      );
+    } on Object {
+      await FlutterForegroundTask.updateService(
+        notificationTitle: content.title,
+        notificationText: content.text,
+        notificationIcon: ServerChargeMonitor.icon,
+      );
+    }
   }
 
   @override

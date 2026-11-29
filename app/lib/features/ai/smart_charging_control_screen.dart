@@ -736,7 +736,7 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
       note = ceiling == null
           ? _cutoffNote(currentTarget.round())
           : '${_cutoffNote(currentTarget.round())} · '
-                'Shelly tự tắt muộn nhất ${formatClock(ceiling)}';
+                'ổ tự tắt muộn nhất ${formatClock(ceiling)}';
     } else if (canStart) {
       label = 'SẠC THEO DỰ ĐOÁN';
       note = null;
@@ -1197,7 +1197,7 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
     if (targetMode) {
       estimateNote =
           '${_cutoffNote(targetSoc)}'
-          '${ceilingAt == null ? '' : ' · Shelly tự tắt muộn nhất ${formatClock(ceilingAt)}'}';
+          '${ceilingAt == null ? '' : ' · ổ tự tắt muộn nhất ${formatClock(ceilingAt)}'}';
     } else {
       estimateNote = estimate == null || targetSoc <= estimatedSoc.round()
           ? null
@@ -1221,13 +1221,17 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
       completionTime: _time(
         waitingForFull && ceilingAt != null ? ceilingAt : stopAt,
       ),
+      // 29/11/2026: the line under the countdown names a clock time ("Đạt
+      // 100% sau · khoảng 03:09" read as a second duration).
       countdownLabel: waitingForFull
-          ? 'Chờ bộ sạc báo đầy · Shelly tự tắt muộn nhất'
+          ? 'Chờ bộ sạc báo đầy · ổ tự tắt muộn nhất'
           : targetMode
           ? (estimate == null
-                ? 'Đạt $targetSoc% theo kế hoạch · khoảng'
-                : 'Đạt $targetSoc% sau · khoảng')
-          : 'Shelly tự ngắt sau · lúc',
+                ? 'Theo kế hoạch đạt $targetSoc% khoảng'
+                : targetSoc >= 100
+                ? 'Đầy khoảng'
+                : 'Đạt $targetSoc% khoảng')
+          : 'Ổ tự ngắt lúc',
       socCaption: targetMode ? null : 'ước tính · sạc theo giờ',
       endsOnTimer: !targetMode,
       sessionEnergyWh: session?.energyUsedWh ?? 0,
@@ -1771,9 +1775,13 @@ class _LuxeChargeHeaderState extends State<_LuxeChargeHeader>
                   ),
                 ),
                 // Same realtime readout as Settings/BatteryBot (Task108).
+                // While a charge runs its card shows W, V and A: each number
+                // once (29/11/2026), so this line only says when it read.
                 if (connection?.metricsLine != null)
                   Text(
-                    connection!.metricsLine!,
+                    widget.state.hasActiveSession
+                        ? connection!.readLine!
+                        : connection!.metricsLine!,
                     key: const ValueKey('shelly-metrics-line'),
                     // QA 170 R-08: wraps at large text ("230 V · 0.…").
                     maxLines: 3,

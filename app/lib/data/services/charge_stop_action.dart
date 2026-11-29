@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart'
+    show FlutterForegroundTask;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/services/firebase_bootstrap_coordinator.dart';
 import 'charge_progress_notification.dart';
+import 'server_charge_monitor.dart';
 import 'server_smart_charger_service.dart';
 
 /// "Dừng sạc" on the pushed charging notification (QA 140): it works on the
@@ -50,12 +53,16 @@ abstract final class ChargeStopAction {
     } on Object {
       // Fall through: the server refuses a stop it cannot place.
     }
-    await ChargeProgressNotification.showStopping();
+    // The live monitor's notification is the one the owner pressed: say
+    // "stopping" there, not in a second notification (29/11/2026).
+    final live = await _monitorRunning();
+    await ChargeProgressNotification.showStopping(inMonitor: live);
     ServerSmartChargerService? service;
     try {
       await FirebaseBootstrapCoordinator.ensureInitialized();
       service = ServerSmartChargerService();
       await service.off(sessionId: sessionId, vehicleId: vehicleId);
+      if (live) await ServerChargeMonitor.stop();
       await ChargeProgressNotification.showStopped();
       await remember(null, null);
     } on Object catch (error) {
@@ -63,6 +70,14 @@ abstract final class ChargeStopAction {
       await ChargeProgressNotification.showStopFailed();
     } finally {
       service?.close();
+    }
+  }
+
+  static Future<bool> _monitorRunning() async {
+    try {
+      return await FlutterForegroundTask.isRunningService;
+    } on Object {
+      return false;
     }
   }
 }

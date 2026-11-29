@@ -36,7 +36,7 @@ void main() {
     expect(find.text('XE CHƯA NHẬN ĐIỆN'), findsOneWidget);
     expect(find.text('ĐANG SẠC'), findsNothing);
     // R-24: kWh with 2 decimals, as in History.
-    expect(find.text('0.43 kWh'), findsOneWidget);
+    expect(find.text('0.43 kWh'), findsOneWidget);
   });
 
   testWidgets('R-44: no reading yet is not "no power"', (tester) async {

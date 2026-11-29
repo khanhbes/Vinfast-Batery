@@ -108,17 +108,27 @@ abstract final class ChargeProgressNotification {
     }
   }
 
-  static Future<void> show(ChargeProgressContent content) async {
+  /// Shows [content] as the ongoing "charging" notification. The live
+  /// monitor passes its foreground-service id and channel so this replaces
+  /// the service's own plain notification (29/11/2026): both ways look the
+  /// same, with the Pinova glyph, a battery bar and a countdown.
+  static Future<void> show(
+    ChargeProgressContent content, {
+    int notificationId = id,
+    String channel = channelId,
+    String channelTitle = channelName,
+    bool expires = true,
+  }) async {
     final plugin = await _ready();
     final finish = content.finishAt;
     await plugin.show(
-      id,
+      notificationId,
       content.title,
       content.body,
       NotificationDetails(
         android: AndroidNotificationDetails(
-          channelId,
-          channelName,
+          channel,
+          channelTitle,
           importance: Importance.defaultImportance,
           priority: Priority.defaultPriority,
           ongoing: true,
@@ -138,11 +148,15 @@ abstract final class ChargeProgressNotification {
           showProgress: content.progress != null,
           maxProgress: 100,
           progress: content.progress ?? 0,
+          // The header counts down to the finish by itself between updates.
           showWhen: finish != null,
           when: finish?.millisecondsSinceEpoch,
           usesChronometer: finish != null,
           chronometerCountDown: finish != null,
-          timeoutAfter: expiry.inMilliseconds,
+          subText: content.subText,
+          // Full text when expanded; one line on the collapsed card.
+          styleInformation: BigTextStyleInformation(content.body),
+          timeoutAfter: expires ? expiry.inMilliseconds : null,
           color: NotificationAccent.current,
         ),
       ),
@@ -151,11 +165,20 @@ abstract final class ChargeProgressNotification {
   }
 
   /// "Dừng sạc" pressed: the OFF is on its way (no second tap needed).
-  static Future<void> showStopping() => _status(
+  /// [inMonitor]: written into the live monitor's notification.
+  static Future<void> showStopping({bool inMonitor = false}) => _status(
     'Đang dừng sạc',
     'Đã gửi lệnh tắt, chờ ổ Shelly xác nhận…',
     ongoing: true,
+    notificationId: inMonitor ? monitorId : id,
+    channel: inMonitor ? monitorChannelId : channelId,
+    channelTitle: inMonitor ? monitorChannelName : channelName,
   );
+
+  /// The live monitor's foreground-service slot (ServerChargeMonitor).
+  static const int monitorId = 24072;
+  static const String monitorChannelId = 'smart_charge_monitoring_v2';
+  static const String monitorChannelName = 'Đang sạc';
 
   static Future<void> showStopped() =>
       _status('Đã dừng sạc', 'Ổ Shelly đã tắt.', ongoing: false);
@@ -170,18 +193,21 @@ abstract final class ChargeProgressNotification {
     String title,
     String body, {
     required bool ongoing,
+    int notificationId = id,
+    String channel = channelId,
+    String channelTitle = channelName,
   }) async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
     try {
       final plugin = await _ready();
       await plugin.show(
-        id,
+        notificationId,
         title,
         body,
         NotificationDetails(
           android: AndroidNotificationDetails(
-            channelId,
-            channelName,
+            channel,
+            channelTitle,
             importance: Importance.defaultImportance,
             priority: Priority.defaultPriority,
             ongoing: ongoing,
@@ -272,10 +298,14 @@ class ChargeProgressContent {
     required this.body,
     this.progress,
     this.finishAt,
+    this.subText,
   });
 
   final String title;
   final String body;
+
+  /// Next to the app name in the header ("Pin ước tính").
+  final String? subText;
 
   /// Battery % for the progress bar (null when unknown).
   final int? progress;
@@ -297,38 +327,99 @@ class ChargeProgressContent {
     final finish = remaining == null
         ? null
         : base.add(Duration(seconds: remaining.round()));
-    // The % is an estimate (no BMS): "khoảng" (QA 137, was "~").
-    final socText = soc == null ? '—' : 'khoảng ${soc.round()}%';
-    final targetMode = data['stopMode'] == 'target' && target != null;
-    final title = targetMode
-        ? 'Đang sạc $socText → ${target.round()}%'
-        : 'Đang sạc $socText';
-    if (data['link'] == 'lost') {
+    return charging(
+      soc: soc,
+      target: target,
+      targetMode: data['stopMode'] == 'target' && target != null,
+      powerW: power,
+      endsAt: finish,
+      ceilingAt: ceiling,
+      now: now,
+      linkLost: data['link'] == 'lost',
+      // Pushes can wait in a queue: say how old the numbers are.
+      readAt: base,
+    );
+  }
+
+  /// One wording for every "charging" notification (the live monitor and
+  /// the server push). [endsAt]: when the target is reached (Sạc AI) or the
+  /// plug's timer ends (Theo giờ); the header counts down to it.
+  static ChargeProgressContent charging({
+    required double? soc,
+    required double? target,
+    required bool targetMode,
+    double? powerW,
+    DateTime? endsAt,
+    DateTime? ceilingAt,
+    required DateTime now,
+    bool linkLost = false,
+    bool unreadable = false,
+    DateTime? readAt,
+  }) {
+    final pct = soc?.round().clamp(0, 100);
+    final goal = target?.round().clamp(0, 100);
+    // 29/11/2026: "Đang sạc · 11% → 100%" (was "Đang sạc khoảng 11% →
+    // 100%"); the % is an estimate (no BMS), which the header says.
+    final title = pct == null
+        ? 'Đang sạc'
+        : targetMode && goal != null
+        ? 'Đang sạc · $pct% → $goal%'
+        : 'Đang sạc · $pct%';
+    final subText = pct == null ? null : 'Pin ước tính';
+    if (linkLost) {
       // The server cannot reach the Shelly; it keeps charging on its timer.
       return ChargeProgressContent(
         title: title,
-        body: ceiling == null
+        body: ceilingAt == null
             ? 'Tạm mất kết nối với ổ · vẫn sạc theo hẹn giờ trên ổ'
             : 'Tạm mất kết nối với ổ · vẫn sạc, ổ tự tắt muộn nhất '
-                  '${formatClock(ceiling)}',
-        progress: soc?.round().clamp(0, 100),
+                  '${formatClock(ceilingAt)}',
+        progress: pct,
+        subText: subText,
       );
     }
+    if (unreadable) {
+      return ChargeProgressContent(
+        title: title,
+        body: ceilingAt == null
+            ? 'Chưa đọc được trạng thái · ổ Shelly vẫn tự tắt theo hẹn giờ'
+            : 'Chưa đọc được trạng thái · ổ Shelly vẫn tự tắt muộn nhất '
+                  '${formatClock(ceilingAt)}',
+        progress: pct,
+        subText: subText,
+      );
+    }
+    final idle = powerW != null && powerW < 15;
+    final ends = endsAt != null && endsAt.isAfter(now) ? endsAt : null;
+    final String? when;
+    if (idle) {
+      when = 'máy chủ tự tắt nếu kéo dài 3 phút';
+    } else if (targetMode && goal != null) {
+      when = goal >= 100 && (pct ?? 0) >= 99
+          ? 'chờ bộ sạc báo đầy'
+          : ends == null
+          ? null
+          : goal >= 100
+          ? 'đầy khoảng ${formatClock(ends)}'
+          : 'đạt $goal% khoảng ${formatClock(ends)}';
+    } else {
+      final off = ends ?? ceilingAt;
+      when = off == null ? null : 'tự ngắt lúc ${formatClock(off)}';
+    }
     final parts = <String>[
-      if (power != null && power < 15)
+      if (idle)
         'Xe chưa nhận điện'
-      else if (power != null)
-        '${power.round()} W',
-      if (finish != null && finish.isAfter(now))
-        'xong khoảng ${formatClock(finish)}',
-      if (ceiling != null && !targetMode) 'tự tắt ${formatClock(ceiling)}',
-      'cập nhật ${formatClock(base)}',
+      else if (powerW != null)
+        '${powerW.round()} W',
+      ?when,
+      if (readAt != null) 'cập nhật ${formatClock(readAt)}',
     ];
     return ChargeProgressContent(
       title: title,
-      body: parts.join(' · '),
-      progress: soc?.round().clamp(0, 100),
-      finishAt: finish != null && finish.isAfter(now) ? finish : null,
+      body: parts.isEmpty ? 'Đang cập nhật số liệu…' : parts.join(' · '),
+      progress: pct,
+      finishAt: idle ? null : ends,
+      subText: subText,
     );
   }
 }
