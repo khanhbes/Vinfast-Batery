@@ -8,6 +8,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import 'charge_progress_notification.dart';
 import 'charge_stop_action.dart';
 import 'notification_accent.dart';
 
@@ -280,16 +281,34 @@ class NotificationService {
       body = 'Ổ Shelly đã tắt trước giờ dự kiến. Mở tab Sạc pin để kiểm tra.';
     } else {
       title = 'Đã sạc xong theo hẹn giờ';
-      body = 'Shelly đã tự ngắt đúng giờ và được đọc lại xác nhận.';
+      body = 'Ổ Shelly đã tự ngắt đúng giờ và được đọc lại xác nhận.';
     }
+    // 29/11/2026: the user's own Stop needs no sound or heads-up (it popped
+    // over the screen they were already looking at); it stays in the shade
+    // on the quiet charging channel.
     await _plugin.show(
       idSmartChargeState,
       title,
       body,
-      NotificationDetails(android: _smartChargeDetails(), iOS: _iosDetails()),
+      NotificationDetails(
+        android: userStopped ? _quietChargeDetails() : _smartChargeDetails(),
+        iOS: _iosDetails(presentSound: !userStopped),
+      ),
       payload: _smartChargeSessionPayload(vehicleId, sessionId),
     );
   }
+
+  AndroidNotificationDetails _quietChargeDetails() =>
+      AndroidNotificationDetails(
+        ChargeProgressNotification.monitorChannelId,
+        ChargeProgressNotification.monitorChannelName,
+        importance: Importance.defaultImportance,
+        priority: Priority.defaultPriority,
+        playSound: false,
+        enableVibration: false,
+        icon: '@drawable/ic_stat_pinova',
+        color: NotificationAccent.current,
+      );
 
   Future<void> notifySmartChargeUnsafe({
     required String sessionId,

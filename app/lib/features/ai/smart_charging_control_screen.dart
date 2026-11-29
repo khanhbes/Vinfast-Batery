@@ -1506,6 +1506,24 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
     // clock (QA 128: "Tự ngắt lúc 02:53" shown at 02:40 for 30 minutes).
     final chosenStop = stopAt;
     stopAt ??= DateTime.now().add(duration);
+    // 29/11/2026 (owner): like Sạc AI, a % not read in the last 2 hours is
+    // asked again first; the sheet's "pin khoảng X% lúc ngắt" comes from it
+    // (Tổng quan showed 100% while Theo giờ started from an older 49%).
+    if (_startNeedsConfirm) {
+      var confirmedSoc = false;
+      await _editStartSoc(
+        controller,
+        state.draft.currentSoc,
+        savedNote: StartSocFreshness.staleNote(
+          widget.startSocSavedAt,
+          widget.startSocSource,
+          DateTime.now(),
+        ),
+        onSaved: () => confirmedSoc = true,
+      );
+      if (!confirmedSoc || !mounted) return;
+      state = ref.read(smartChargingControllerProvider(args));
+    }
     // QA 170 R-32: a full battery (Sạc AI is locked then) asks once more
     // before a charge of hours.
     if (widget.hasBatteryReading && state.draft.currentSoc >= 99) {
@@ -1555,8 +1573,8 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
       AppPopup.showSuccess(
         'Đã bắt đầu sạc',
         detail: chosenStop == null
-            ? 'Shelly sẽ tự ngắt sau ${_duration(duration.inMinutes)}.'
-            : 'Shelly sẽ tự ngắt lúc ${_time(chosenStop)}.',
+            ? 'Ổ sẽ tự ngắt sau ${_duration(duration.inMinutes)}.'
+            : 'Ổ sẽ tự ngắt lúc ${_time(chosenStop)}.',
       );
     }
   }

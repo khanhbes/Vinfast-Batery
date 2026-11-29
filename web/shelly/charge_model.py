@@ -40,6 +40,14 @@ CEILING_EXTRA_SECONDS = 1200
 # (battery full or not plugged in): switch the outlet off.
 IDLE_POWER_W = 15.0
 IDLE_CUTOFF_SECONDS = 180
+# A timed charge keeps the outlet on longer before calling it idle: the user
+# may switch the plug on first and plug the scooter in a few minutes later.
+TIMED_IDLE_CUTOFF_SECONDS = 600
+
+
+def idle_cutoff_seconds(stop_mode: str | None) -> int:
+    """How long under IDLE_POWER_W ends a charge as ``charger_idle``."""
+    return IDLE_CUTOFF_SECONDS if stop_mode == "target" else TIMED_IDLE_CUTOFF_SECONDS
 # Full-battery signature (owner's observation, Task 127): the scooter charger
 # draws ~400 W, then near full falls to ~30 W, ~20 W and lower while it
 # balances. After real charging (peak >= FULL_MIN_PEAK_W), wall power staying

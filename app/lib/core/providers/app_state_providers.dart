@@ -77,6 +77,25 @@ final chargingSessionActiveProvider = Provider.family<bool, String>((
   return ref.watch(activeChargingSessionProvider).forVehicle(vehicleId) != null;
 });
 
+/// What the running charge of a vehicle is doing, for the one-line status
+/// on Tổng quan, the charging pill and Pinova Bot (29/11/2026: the plug was
+/// on at 3 W with no scooter and every screen said "Đang sạc").
+enum ChargePhase { none, starting, charging, notDrawing }
+
+final chargePhaseProvider = Provider.family<ChargePhase, String>((
+  ref,
+  vehicleId,
+) {
+  if (Firebase.apps.isEmpty) return ChargePhase.none;
+  final session = ref
+      .watch(activeChargingSessionProvider)
+      .forVehicle(vehicleId);
+  if (session == null) return ChargePhase.none;
+  if (session.isStarting) return ChargePhase.starting;
+  if (session.notDrawing) return ChargePhase.notDrawing;
+  return ChargePhase.charging;
+});
+
 /// App refresh coordinator - quản lý pull-to-refresh toàn app
 class AppRefreshCoordinator {
   final Ref ref;

@@ -43,6 +43,8 @@ void main() {
 
   test('telemetry warning allows bounded numeric templates only', () {
     expect(AppNoticeCopy.approved('Shelly sẽ tự ngắt sau 1 giờ.'), isNotNull);
+    expect(AppNoticeCopy.approved('Ổ sẽ tự ngắt sau 1 giờ.'), isNotNull);
+    expect(AppNoticeCopy.approved('Ổ sẽ tự ngắt lúc 11:55.'), isNotNull);
     expect(AppNoticeCopy.approved('Hẹn giờ 30 phút.'), isNotNull);
     expect(AppNoticeCopy.approved('Dòng điện đang cao (11.5 A).'), isNotNull);
     expect(

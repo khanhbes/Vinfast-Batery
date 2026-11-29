@@ -88,7 +88,7 @@ void main() {
     expect(timed.body, '440 W · tự ngắt lúc ${formatClock(timed.finishAt!)}');
   });
 
-  test('idle: only Sạc AI promises the 3-minute cut', () {
+  test('idle: Sạc AI is cut after 3 minutes, timed after 10', () {
     final ends = now.add(const Duration(minutes: 15));
     final timed = ChargeProgressContent.charging(
       soc: 49,
@@ -98,8 +98,7 @@ void main() {
       endsAt: ends,
       now: now,
     );
-    expect(timed.body, contains('ổ vẫn bật tới ${formatClock(ends)}'));
-    expect(timed.body, isNot(contains('3 phút')));
+    expect(timed.body, contains('máy chủ tự tắt nếu kéo dài 10 phút'));
     final ai = ChargeProgressContent.charging(
       soc: 49,
       target: 80,

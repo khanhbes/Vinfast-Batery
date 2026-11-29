@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'luxe_vehicle_hero.dart';
+import '../../../core/providers/app_state_providers.dart';
 
 import '../../../core/theme/luxe_theme.dart';
 import '../../../core/utils/number_text.dart';
@@ -64,7 +65,11 @@ class LcdClusterHero extends StatelessWidget {
     this.rangePending = false,
     this.charging = false,
     this.onCharge,
+    this.chargePhase = ChargePhase.charging,
   });
+
+  /// `chargePhaseProvider` of this vehicle.
+  final ChargePhase chargePhase;
 
   /// QA 170 R-61: the charge state and "Sạc ngay" / "Xem phiên sạc" as on
   /// the Luxe style (this style had neither).
@@ -204,7 +209,11 @@ class LcdClusterHero extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 14),
-            HeroChargeStatusRow(charging: charging, onCharge: onCharge),
+            HeroChargeStatusRow(
+              charging: charging,
+              onCharge: onCharge,
+              phase: chargePhase,
+            ),
           ],
         ),
       ),
@@ -273,7 +282,11 @@ class CompactMetricsHero extends StatelessWidget {
     this.rangePending = false,
     this.charging = false,
     this.onCharge,
+    this.chargePhase = ChargePhase.charging,
   });
+
+  /// `chargePhaseProvider` of this vehicle.
+  final ChargePhase chargePhase;
 
   /// QA 149: a charge is running; the % is the charge's estimate.
   final bool charging;
@@ -292,7 +305,9 @@ class CompactMetricsHero extends StatelessWidget {
     final f = HeroFigures(vehicle, learned, rangePending: rangePending);
     final cells = [
       (
-        charging ? 'Đang sạc · ước tính' : 'Pin hiện tại',
+        charging
+            ? HeroChargeStatusRow.estimateLabel(chargePhase)
+            : 'Pin hiện tại',
         f.percent == null ? '—' : '${f.percent}%',
         true,
       ),
@@ -355,7 +370,11 @@ class CompactMetricsHero extends StatelessWidget {
             },
           ),
           const SizedBox(height: 14),
-          HeroChargeStatusRow(charging: charging, onCharge: onCharge),
+          HeroChargeStatusRow(
+            charging: charging,
+            onCharge: onCharge,
+            phase: chargePhase,
+          ),
         ],
       ),
     );

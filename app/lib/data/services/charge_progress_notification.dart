@@ -409,15 +409,9 @@ class ChargeProgressContent {
     final ends = endsAt != null && endsAt.isAfter(now) ? endsAt : null;
     final String? when;
     if (idle) {
-      // Only a Sạc AI charge is cut after 3 idle minutes (server
-      // `_target_outcome`); a timed one keeps the plug on to its end
-      // (29/11/2026: the timed notification promised a cut that never came).
-      final off = ends ?? ceilingAt;
-      when = targetMode
-          ? 'máy chủ tự tắt nếu kéo dài 3 phút'
-          : off == null
-          ? 'kiểm tra dây sạc'
-          : 'ổ vẫn bật tới ${formatClock(off)}';
+      // The server cuts an idle charge (`_idle_outcome`): Sạc AI after 3
+      // minutes, a timed one after 10 (owner, 29/11/2026).
+      when = 'máy chủ tự tắt nếu kéo dài ${targetMode ? 3 : 10} phút';
     } else if (targetMode && goal != null) {
       when = goal >= 100 && (pct ?? 0) >= 99
           ? 'chờ bộ sạc báo đầy'

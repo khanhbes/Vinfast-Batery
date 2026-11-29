@@ -735,8 +735,8 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
             return "battery_full"
         if reached:
             return "target_reached"
-        if (session.stop_mode == "target" and session.idle_since is not None
-                and (now - session.idle_since).total_seconds() >= charge_model.IDLE_CUTOFF_SECONDS):
+        if (session.idle_since is not None
+                and (now - session.idle_since).total_seconds() >= charge_model.idle_cutoff_seconds(session.stop_mode)):
             return "charger_idle"
         return None
 
@@ -782,14 +782,21 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
                 and charge_model.target_reached(session.energy_used_wh, session.target_energy_wh,
                                                 power, TARGET_LEAD_SECONDS)):
             return "target_reached"
+        return self._idle_outcome(uid, session, power, now)
+
+    def _idle_outcome(self, uid: str, session: ChargingSession, power: float, now) -> str | None:
+        """``charger_idle`` once the scooter drew under IDLE_POWER_W for the
+        mode's hold (Sạc AI 3 minutes; a timed charge 10 minutes, chosen by the
+        owner 29/11/2026 so a scooter plugged in a little late still charges)."""
         if power < charge_model.IDLE_POWER_W:
             if session.idle_since is None:
                 session.idle_since = now
                 # Persist at once: the next poll may run in another process.
                 self._checkpoint_session(uid, session, force=True)
+            hold = charge_model.idle_cutoff_seconds(session.stop_mode)
             idle = (now - session.idle_since).total_seconds()
             charged_for = (now - session.created_at).total_seconds()
-            if idle >= charge_model.IDLE_CUTOFF_SECONDS and charged_for >= charge_model.IDLE_CUTOFF_SECONDS:
+            if idle >= hold and charged_for >= hold:
                 # The scooter charger stopped drawing power: full, or never
                 # plugged in. Keeping the outlet on serves nothing.
                 return "charger_idle"
@@ -2734,7 +2741,8 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
             if session.state == "active":
                 full = self._full_outcome(uid, session, status, now)
                 outcome = (self._target_outcome(uid, session, status, now)
-                           if session.stop_mode == "target" else None)
+                           if session.stop_mode == "target"
+                           else self._idle_outcome(uid, session, max(0.0, float(status.power_w or 0)), now))
                 if outcome in (None, "charger_idle") and full:
                     outcome = full
                 elif (outcome == "charger_idle" and session.tail_since is not None

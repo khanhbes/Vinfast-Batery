@@ -117,10 +117,12 @@ class _FloatingBatteryBotState extends ConsumerState<FloatingBatteryBot>
     // QA 149: off the screen while the user scrolls down (tiles slid under
     // the tucked-in button), back tucked in when the scroll stops.
     final away = coordinator.isScrollingAway && !isBubbleVisible;
+    // On Sạc pin while charging it tucks 4 dp further in: at -16 its edge
+    // met the right tiles of the charging card (device check 29/11/2026).
     final effectiveRight = away
         ? -80.0
         : isDocked
-        ? -16.0
+        ? (onChargingTab && !coordinator.isDocked ? -20.0 : -16.0)
         : _right;
     final effectiveOpacity = away
         ? 0.0

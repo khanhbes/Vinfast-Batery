@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import '../../../core/providers/app_state_providers.dart';
 
 import '../../../data/services/range_estimator.dart';
 import '../../../data/services/trip_energy_model.dart';
@@ -26,7 +27,11 @@ class LuxeVehicleHero extends StatefulWidget {
     this.sessionActive = false,
     this.onOpenVehicle,
     this.onCharge,
+    this.chargePhase = ChargePhase.charging,
   });
+
+  /// `chargePhaseProvider` of this vehicle (Đang bật ổ… / xe chưa nhận điện).
+  final ChargePhase chargePhase;
   final VehicleModel? vehicle;
 
   /// QA 169: opens the Charge tab from the hero ("Sạc ngay" / "Xem phiên sạc").
@@ -336,7 +341,9 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
                     const SizedBox(height: 2),
                     Text(
                       widget.charging
-                          ? 'Đang sạc · ước tính'
+                          ? HeroChargeStatusRow.estimateLabel(
+                              widget.chargePhase,
+                            )
                           : widget.sessionActive
                           ? 'Đang sạc · số trước khi cắm'
                           : updated == null
@@ -414,6 +421,7 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
             HeroChargeStatusRow(
               charging: widget.charging || widget.sessionActive,
               onCharge: widget.onCharge,
+              phase: widget.chargePhase,
             ),
           ],
         ),
@@ -765,10 +773,25 @@ String? _ago(DateTime? at, [DateTime? now]) {
 /// so a new owner sees at once whether the scooter can charge. QA 170 R-61:
 /// shared by every Overview style.
 class HeroChargeStatusRow extends StatelessWidget {
-  const HeroChargeStatusRow({super.key, required this.charging, this.onCharge});
+  const HeroChargeStatusRow({
+    super.key,
+    required this.charging,
+    this.onCharge,
+    this.phase = ChargePhase.charging,
+  });
 
   final bool charging;
   final VoidCallback? onCharge;
+
+  /// What the running charge does (`chargePhaseProvider`): starting, or the
+  /// scooter takes no power (29/11/2026: "Đang sạc" at 3 W with no scooter).
+  final ChargePhase phase;
+
+  /// The caption under the % while a charge runs.
+  static String estimateLabel(ChargePhase phase) =>
+      phase == ChargePhase.notDrawing
+      ? 'Xe chưa nhận điện · ước tính'
+      : 'Đang sạc · ước tính';
 
   @override
   Widget build(BuildContext context) {
@@ -780,13 +803,17 @@ class HeroChargeStatusRow extends StatelessWidget {
         final s = snapshot.data;
         final connected = s?.state == ShellyConnectionFlowState.connected;
         final linked = s?.isLinked == true || connected;
-        final (text, dot) = charging
-            ? ('Đang sạc', LuxeColors.emerald)
-            : connected
-            ? ('Ổ Shelly đã kết nối', LuxeColors.emerald)
-            : linked
-            ? ('Ổ Shelly đang mất kết nối', LuxeColors.champagne)
-            : ('Chưa kết nối ổ Shelly', LuxeColors.muted);
+        final (text, dot) = !charging
+            ? connected
+                  ? ('Ổ Shelly đã kết nối', LuxeColors.emerald)
+                  : linked
+                  ? ('Ổ Shelly đang mất kết nối', LuxeColors.champagne)
+                  : ('Chưa kết nối ổ Shelly', LuxeColors.muted)
+            : phase == ChargePhase.starting
+            ? ('Đang bật ổ…', LuxeColors.muted)
+            : phase == ChargePhase.notDrawing
+            ? ('Ổ bật · xe chưa nhận điện', LuxeColors.champagne)
+            : ('Đang sạc', LuxeColors.emerald);
         final status = Row(
           children: [
             Container(

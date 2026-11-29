@@ -36,6 +36,7 @@ class ActiveChargingSessionSnapshot {
     this.session,
     this.revision = 0,
     this.controlState = CrossDeviceControlState.displayOnly,
+    this.idleSince,
   });
 
   final String uid;
@@ -56,6 +57,16 @@ class ActiveChargingSessionSnapshot {
   final SmartChargingSession? session;
   final int revision;
   final CrossDeviceControlState controlState;
+
+  /// Since when the server reads the scooter drawing under 15 W (its
+  /// `idle_since`): the plug is on but nothing charges. Server sessions only.
+  final DateTime? idleSince;
+
+  /// The plug is being switched on (not yet read back ON).
+  bool get isStarting => state == 'arming' || state == 'starting';
+
+  /// On, but the scooter takes no power (unplugged, or its charger is done).
+  bool get notDrawing => state == 'active' && idleSince != null;
 
   bool get isActive => const {
     'arming',
@@ -135,6 +146,7 @@ class ActiveChargingSessionSnapshot {
       // "unknown" carries no trustworthy estimate (same rule as ChargeLogs).
       session: state == 'unknown' ? null : session,
       revision: (data['version'] as num?)?.toInt() ?? 0,
+      idleSince: DateTime.tryParse(data['idle_since']?.toString() ?? ''),
     );
   }
 

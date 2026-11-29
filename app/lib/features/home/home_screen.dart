@@ -228,6 +228,11 @@ class HomeScreen extends ConsumerWidget {
                                   );
                                   final charging =
                                       live != null && stored != null;
+                                  // The caption under % and the status line
+                                  // follow the phase (scooter not drawing).
+                                  final phase = ref.watch(
+                                    chargePhaseProvider(vehicleId),
+                                  );
                                   // QA 170 R-42: the session, not the
                                   // estimate, decides "Sạc ngay".
                                   final sessionActive =
@@ -260,6 +265,7 @@ class HomeScreen extends ConsumerWidget {
                                         rangePending: pending,
                                         charging: charging,
                                         sessionActive: sessionActive,
+                                        chargePhase: phase,
                                         onCharge: () => openChargeControl(ref),
                                         onOpenVehicle: () => Navigator.push(
                                           context,
@@ -274,6 +280,7 @@ class HomeScreen extends ConsumerWidget {
                                         learned: learned,
                                         rangePending: pending,
                                         charging: charging || sessionActive,
+                                        chargePhase: phase,
                                         onCharge: () => openChargeControl(ref),
                                       ),
                                       DashboardStyle.compact =>
@@ -282,6 +289,7 @@ class HomeScreen extends ConsumerWidget {
                                           learned: learned,
                                           rangePending: pending,
                                           charging: charging,
+                                          chargePhase: phase,
                                           onCharge: () =>
                                               openChargeControl(ref),
                                         ),

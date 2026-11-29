@@ -480,3 +480,33 @@ def test_identity_or_auth_failures_still_escalate():
     service, _repo, _provider, _clock, session, _events, _ready = _offline_service()
     result = service.note_read_failure("owner", session, "needsReauthentication")
     assert result.state == "unknown"
+
+
+def test_idle_timed_charge_waits_ten_minutes_then_switches_off():
+    """29/11/2026 (owner): a timed charge the scooter never draws from ends as
+    charger_idle after 10 minutes, not 3, so plugging in late still charges."""
+    from datetime import timedelta as _td
+    service, _repo, provider, clock = _service()
+    service.manual_on("owner", 0, "t-idle", vehicle_id="car", current_soc=40,
+                      stop_at=clock() + _td(minutes=60))
+    provider.status.power_w = 3
+    clock.advance(seconds=60)
+    assert service.current("owner", vehicle_id="car").state == "active"
+    clock.advance(seconds=300)  # 6 minutes: a Sạc AI charge would have ended
+    assert service.current("owner", vehicle_id="car").state == "active"
+    provider.status.power_w = 300  # plugged in late: the idle clock resets
+    clock.advance(seconds=30)
+    assert service.current("owner", vehicle_id="car").idle_since is None
+    provider.status.power_w = 2
+    clock.advance(seconds=30)
+    service.current("owner", vehicle_id="car")
+    clock.advance(seconds=605)
+    done = service.current("owner", vehicle_id="car")
+    assert done.state == "completed" and done.stop_reason == "charger_idle"
+    assert provider.status.relay is False
+
+
+def test_idle_cutoff_by_mode():
+    assert charge_model.idle_cutoff_seconds("target") == 180
+    assert charge_model.idle_cutoff_seconds("timer") == 600
+    assert charge_model.idle_cutoff_seconds(None) == 600

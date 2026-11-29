@@ -1417,7 +1417,14 @@ class _InteractiveAssistantSheetState
                                     ),
                                     battery: Text(
                                       vehicle != null && chargingNow != null
-                                          ? 'Đang sạc · ước tính $chargingNow%'
+                                          ? ref.watch(
+                                                      chargePhaseProvider(
+                                                        vehicle.vehicleId,
+                                                      ),
+                                                    ) ==
+                                                    ChargePhase.notDrawing
+                                                ? 'Xe chưa nhận điện · ước tính $chargingNow%'
+                                                : 'Đang sạc · ước tính $chargingNow%'
                                           : vehicle == null ||
                                                 !vehicle.hasBatteryData
                                           ? 'Chưa có dữ liệu pin'

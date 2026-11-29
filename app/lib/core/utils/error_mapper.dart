@@ -169,7 +169,10 @@ class AppNoticeCopy {
     RegExp(r'^Điện áp đang ngoài vùng khuyến nghị \(\d{1,4}\.\d V\)\.$'),
     RegExp(r'^Tự động tắt lúc \d{2}:\d{2}$'),
     RegExp(r'^Hẹn giờ \d{1,2} (?:giờ|phút)(?: \d{1,2} phút)?\.$'),
-    RegExp(r'^Shelly sẽ tự ngắt sau \d{1,2} (?:giờ|phút)(?: \d{1,2} phút)?\.$'),
+    RegExp(
+      r'^(?:Shelly|Ổ) sẽ tự ngắt sau \d{1,2} (?:giờ|phút)(?: \d{1,2} phút)?\.$',
+    ),
+    RegExp(r'^Ổ sẽ tự ngắt lúc \d{2}:\d{2}\.$'),
     RegExp(r'^\d{1,5} phiên · đã mở bảng chia sẻ Android\.$'),
     RegExp(r'^Chạm thêm [1-9] lần để mở Developer Mode$'),
     RegExp(r'^Đã tìm thấy \d{1,3} thiết bị Shelly$'),

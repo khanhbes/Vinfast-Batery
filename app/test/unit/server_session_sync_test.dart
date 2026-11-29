@@ -95,4 +95,26 @@ void main() {
     expect(merged.map((s) => s.sessionId), ['s-new', 's-old']);
     expect(merged.first.session, isNotNull);
   });
+
+  test('idle_since means the plug is on but the scooter takes no power', () {
+    final idle = ActiveChargingSessionSnapshot.fromServerSession('u1', 's', {
+      ...serverDoc(),
+      'idle_since': now.toIso8601String(),
+    })!;
+    expect(idle.notDrawing, isTrue);
+    expect(idle.isStarting, isFalse);
+    final drawing = ActiveChargingSessionSnapshot.fromServerSession(
+      'u1',
+      's',
+      serverDoc(),
+    )!;
+    expect(drawing.notDrawing, isFalse);
+    final arming = ActiveChargingSessionSnapshot.fromServerSession(
+      'u1',
+      's',
+      serverDoc(state: 'arming'),
+    )!;
+    expect(arming.isStarting, isTrue);
+    expect(arming.notDrawing, isFalse);
+  });
 }

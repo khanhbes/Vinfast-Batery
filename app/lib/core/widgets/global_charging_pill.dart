@@ -39,6 +39,7 @@ class GlobalChargingPill extends ConsumerWidget {
           remote.vehicleId,
           synced: true,
           stale: remote.isStale,
+          phase: remote,
         );
       }
       if (coordinator.sessions.length > 1) {
@@ -71,10 +72,17 @@ class GlobalChargingPill extends ConsumerWidget {
             state.displayRemaining,
             value.vehicleName,
             synced: false,
+            phase: coordinator.forVehicle(vehicleId),
           );
         }
         final remote = coordinator.forVehicle(vehicleId);
         if (remote != null) {
+          // While the plug is being switched on the controller has no
+          // session yet; the Charge tab shows that start itself (device
+          // check 29/11: "ĐANG SẠC · ĐỒNG BỘ" sat over it).
+          if (ref.watch(currentTabProvider) == AppTab.charge) {
+            return const SizedBox.shrink();
+          }
           return _pill(
             context,
             ref,
@@ -84,6 +92,7 @@ class GlobalChargingPill extends ConsumerWidget {
             value.vehicleName,
             synced: true,
             stale: remote.isStale,
+            phase: remote,
           );
         }
         final others = coordinator.sessions
@@ -107,6 +116,7 @@ class GlobalChargingPill extends ConsumerWidget {
             name,
             synced: true,
             stale: other.isStale,
+            phase: other,
           );
         }
         return _multiPill(context, ref, others);
@@ -123,13 +133,20 @@ class GlobalChargingPill extends ConsumerWidget {
     String vehicleName, {
     required bool synced,
     bool stale = false,
+    ActiveChargingSessionSnapshot? phase,
   }) {
-    final prefix = !synced
-        ? 'ĐANG SẠC'
-        : stale
+    // 29/11/2026: the server session says whether the plug is still being
+    // switched on or the scooter takes no power; "ĐỒNG BỘ" said nothing.
+    final starting = phase?.isStarting == true;
+    final idle = phase?.notDrawing == true;
+    final prefix = starting
+        ? 'ĐANG BẬT Ổ…'
+        : idle
+        ? 'Ổ BẬT · XE CHƯA NHẬN ĐIỆN'
+        : synced && stale
         ? 'ĐANG SẠC · DỮ LIỆU CŨ'
-        : 'ĐANG SẠC · ĐỒNG BỘ';
-    final label = remaining == null
+        : 'ĐANG SẠC';
+    final label = remaining == null || starting || idle
         ? prefix
         // QA 170 R-44: "00:17" read as 17 seconds; say minutes.
         : '$prefix · còn ${formatChargeDurationShort(remaining)}';
