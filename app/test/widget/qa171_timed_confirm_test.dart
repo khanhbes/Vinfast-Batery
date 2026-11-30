@@ -10,7 +10,10 @@ import 'package:vinfast_battery/features/ai/widgets/timed_charging_section_v2.da
 
 /// QA 171: the Theo giờ confirmation follows the clock.
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    TimedChargingSectionV2.forgetRememberedLength();
+  });
 
   testWidgets('the sheet minutes follow the clock', (tester) async {
     var left = const Duration(minutes: 11);
@@ -97,6 +100,66 @@ void main() {
       // The end follows the clock (rounded up to 5 minutes): still two hours.
       expect(find.textContaining('Sạc 2 giờ'), findsOneWidget);
       expect(find.textContaining('ít nhất 5 phút'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  group('a picked stop time that has passed', () {
+    late DateTime now;
+
+    Future<void> pump(WidgetTester tester, DateTime start) async {
+      now = start;
+      await tester.binding.setSurfaceSize(const Size(412, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: LuxeTheme.data(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: TimedChargingSectionV2(
+                onStart: (stopAt, sending) async {},
+                onOff: () {},
+                readyForControl: true,
+                clock: () => now,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    Future<void> earlier(WidgetTester tester, int times) async {
+      for (var i = 0; i < times; i++) {
+        await tester.tap(find.byKey(const ValueKey('timed-end-minus')));
+        await tester.pump();
+      }
+    }
+
+    testWidgets('goes back to the default, not to "ngày mai"', (tester) async {
+      await pump(tester, DateTime(2026, 11, 30, 20, 43));
+      await earlier(tester, 12); // down to the soonest the section allows
+      expect(find.textContaining('ngày mai'), findsNothing);
+      expect(find.text('20:50'), findsOneWidget);
+      now = DateTime(2026, 11, 30, 20, 51);
+      await tester.pump(const Duration(seconds: 31));
+      expect(find.textContaining('ngày mai'), findsNothing);
+      expect(find.textContaining('tối đa 7 giờ'), findsNothing);
+      // The default again (the remembered length from now), valid.
+      expect(find.textContaining('ít nhất 5 phút'), findsNothing);
+      expect(find.textContaining('Sạc '), findsWidgets);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a pick after midnight keeps "ngày mai"', (tester) async {
+      await pump(tester, DateTime(2026, 11, 30, 23, 40));
+      await earlier(tester, 6); // 01:40 → 00:10
+      expect(find.textContaining('00:10'), findsWidgets);
+      expect(find.textContaining('ngày mai'), findsWidgets);
+      now = DateTime(2026, 11, 30, 23, 41);
+      await tester.pump(const Duration(seconds: 31));
+      expect(find.textContaining('00:10'), findsWidgets);
+      expect(find.textContaining('ngày mai'), findsWidgets);
       await tester.pumpWidget(const SizedBox());
     });
   });

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -85,6 +85,11 @@ class TimedChargingSectionV2 extends StatefulWidget {
     return end;
   }
 
+  /// Tests: the remembered length is shared by every section.
+  @visibleForTesting
+  static void forgetRememberedLength() =>
+      _TimedChargingSectionV2State._lastMinutes = null;
+
   @override
   State<TimedChargingSectionV2> createState() => _TimedChargingSectionV2State();
 }
@@ -137,6 +142,11 @@ class _TimedChargingSectionV2State extends State<TimedChargingSectionV2>
   /// default lead (QA 171).
   bool _userPicked = false;
 
+  /// The moment the picked stop time falls on. Once it has passed the pick
+  /// is dropped; keeping only the clock time rolled it to "ngày mai" (about
+  /// 22 hours away, over the 7 hour maximum).
+  DateTime? _pickedStop;
+
   /// The confirmation sheet is open: a second tap does nothing, but nothing
   /// says "Đang bật sạc…" yet.
   bool _opening = false;
@@ -155,7 +165,12 @@ class _TimedChargingSectionV2State extends State<TimedChargingSectionV2>
   }
 
   void _rederiveDefault() {
-    if (_userPicked) return;
+    if (_userPicked) {
+      final stop = _pickedStop;
+      if (stop == null || widget.clock().isBefore(stop)) return;
+      _userPicked = false;
+      _pickedStop = null;
+    }
     _end = TimedChargingSectionV2.defaultEnd(
       _lastMinutes ?? 120,
       widget.clock(),
@@ -188,6 +203,7 @@ class _TimedChargingSectionV2State extends State<TimedChargingSectionV2>
 
   void _setEnd(TimeOfDay end) {
     _userPicked = true;
+    _pickedStop = TimedChargingSectionV2.stopAtFor(end, widget.clock());
     setState(() => _end = end);
     final minutes = (_length.inSeconds / 60).round();
     if (minutes < 5 || minutes > TimedChargingSectionV2.maxLength.inMinutes) {

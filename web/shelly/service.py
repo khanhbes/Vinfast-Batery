@@ -40,6 +40,13 @@ class SmartChargeError(RuntimeError):
 
 
 IDLE_STATUS_CACHE_SECONDS = 10
+# Reads that verify an ON command before giving up on the plug. The reads come
+# about 1-2.4 s apart, so four of them cover only about 5 s: a real timed start
+# (15:36 UTC, 30/11/2026) was declared `timerNotArmed` after four reads that
+# all showed the relay off, and a retry minutes later worked. Whether Cloud
+# status lagged or the plug never switched is not known; ten reads cover about
+# 15 s, as the target start already did.
+ON_READBACK_ATTEMPTS = 10
 # A failed *read* with these codes says nothing about the relay: the shared
 # Cloud slot was busy or rate limited. Marking the session unknown made the
 # next reconcile run recovery_off and cut a healthy charge (Task108).
@@ -1210,7 +1217,7 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
                 binding,
                 lambda current: (self._status_matches_device(current, binding.device_id)
                                  and current.relay is True and current.timer_remaining > 0),
-                10,
+                ON_READBACK_ATTEMPTS,
             )
             if verified is not None:
                 if verified.temperature_c is not None and verified.temperature_c >= self.safety_policy.cutoff_temperature_c:
@@ -2614,13 +2621,15 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
             session.relay_on_at = self.clock()
             timer.mark("on")
             # The dispatch gate already spaces the readback >=1.1s after ON.
-            # Cloud status from East Asia can lag a few seconds: read again
-            # (never resend ON) before declaring the timer unverified.
+            # Cloud status from East Asia can lag several seconds and the
+            # reads are about 1-2.4 s apart (four cover only about 5 s, and
+            # a real start failed that way): read again, as the target start
+            # does (never resend ON) before declaring the timer unverified.
             status = self._read_until(
                 binding,
                 lambda current: (self._status_matches_device(current, binding.device_id)
                                  and current.relay is True and current.timer_remaining > 0),
-                4,
+                ON_READBACK_ATTEMPTS,
             )
             if status is None:
                 raise ProviderError("timerNotArmed", "Không xác minh được safety timer")
