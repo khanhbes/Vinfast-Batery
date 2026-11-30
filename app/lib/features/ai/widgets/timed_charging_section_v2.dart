@@ -132,6 +132,11 @@ class _TimedChargingSectionV2State extends State<TimedChargingSectionV2>
   bool _pressed = false;
   bool _submitting = false;
 
+  /// The owner chose the stop time (−, +, picker); until then it is the
+  /// default, kept derived from the clock so it never drops under the
+  /// default lead (QA 171).
+  bool _userPicked = false;
+
   /// The confirmation sheet is open: a second tap does nothing, but nothing
   /// says "Đang bật sạc…" yet.
   bool _opening = false;
@@ -145,8 +150,16 @@ class _TimedChargingSectionV2State extends State<TimedChargingSectionV2>
     WidgetsBinding.instance.addObserver(this);
     if (_lastMinutes == null) _restoreLength();
     _tick = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() {});
+      if (mounted) setState(_rederiveDefault);
     });
+  }
+
+  void _rederiveDefault() {
+    if (_userPicked) return;
+    _end = TimedChargingSectionV2.defaultEnd(
+      _lastMinutes ?? 120,
+      widget.clock(),
+    );
   }
 
   Future<void> _restoreLength() async {
@@ -174,6 +187,7 @@ class _TimedChargingSectionV2State extends State<TimedChargingSectionV2>
       _length <= TimedChargingSectionV2.maxLength;
 
   void _setEnd(TimeOfDay end) {
+    _userPicked = true;
     setState(() => _end = end);
     final minutes = (_length.inSeconds / 60).round();
     if (minutes < 5 || minutes > TimedChargingSectionV2.maxLength.inMinutes) {
@@ -227,7 +241,7 @@ class _TimedChargingSectionV2State extends State<TimedChargingSectionV2>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _syncPulse();
-      if (mounted) setState(() {});
+      if (mounted) setState(_rederiveDefault);
     } else if (_pulse.isAnimating) {
       _pulse.stop();
     }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -371,6 +373,7 @@ Future<bool?> showLuxeConfirm(
   required String message,
   required String confirmLabel,
   bool danger = true,
+  String Function()? liveMessage,
 }) => showDialog<bool>(
   context: context,
   builder: (ctx) => Theme(
@@ -382,7 +385,9 @@ Future<bool?> showLuxeConfirm(
         side: const BorderSide(color: LuxeColors.hairline),
       ),
       title: Text(title, style: LuxeText.item.copyWith(fontSize: 19)),
-      content: Text(message, style: LuxeText.body),
+      content: liveMessage == null
+          ? Text(message, style: LuxeText.body)
+          : _LiveMessage(builder: liveMessage),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx, false),
@@ -399,6 +404,38 @@ Future<bool?> showLuxeConfirm(
     ),
   ),
 );
+
+/// Dialog text that is computed again every 15 seconds (QA 171: minutes that
+/// follow the clock while the dialog stays open).
+class _LiveMessage extends StatefulWidget {
+  const _LiveMessage({required this.builder});
+  final String Function() builder;
+
+  @override
+  State<_LiveMessage> createState() => _LiveMessageState();
+}
+
+class _LiveMessageState extends State<_LiveMessage> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(widget.builder(), style: LuxeText.body);
+}
 
 /// Page title block for pushed luxe pages: glass back button, eyebrow,
 /// title and an optional caption.

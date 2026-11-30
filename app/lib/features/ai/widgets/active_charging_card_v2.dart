@@ -46,6 +46,8 @@ class ActiveChargingCardV2 extends StatefulWidget {
     this.readAt,
     this.stale = false,
     this.stopUnsentNote,
+    this.stopUnsentCutoff,
+    this.clock = DateTime.now,
   });
 
   /// QA 170 R-44: [powerW] is a real reading (not the 0 used when the plug
@@ -64,6 +66,13 @@ class ActiveChargingCardV2 extends StatefulWidget {
 
   /// QA 171 A3: a stop that could not be sent for lack of a connection.
   final String? stopUnsentNote;
+
+  /// The plug's own cut-off time; from then on the unsent-stop line says the
+  /// plug has cut by itself (QA 171).
+  final DateTime? stopUnsentCutoff;
+
+  /// Injectable for tests.
+  final DateTime Function() clock;
 
   /// The bike draws under 15 W from a plug that is ON.
   bool get notDrawing => powerMeasured && powerW.isFinite && powerW < 15;
@@ -155,6 +164,30 @@ class _ActiveChargingCardV2State extends State<ActiveChargingCardV2>
 
   /// Rebuilds the status once the countdown reaches zero.
   Timer? _endTimer;
+  Timer? _cutoffTimer;
+
+  void _armCutoffTimer() {
+    _cutoffTimer?.cancel();
+    final cutoff = widget.stopUnsentCutoff;
+    if (widget.stopUnsentNote == null || cutoff == null) return;
+    final left = cutoff.difference(widget.clock());
+    if (left > Duration.zero) {
+      _cutoffTimer = Timer(left, () {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  String? get _stopUnsentText {
+    final note = widget.stopUnsentNote;
+    final cutoff = widget.stopUnsentCutoff;
+    if (note == null) return null;
+    if (cutoff != null && !widget.clock().isBefore(cutoff)) {
+      return 'Chưa gửi được lệnh dừng. Theo hẹn giờ, ổ đã tự ngắt lúc '
+          '${formatClock(cutoff)}. App sẽ đọc lại ổ khi có mạng.';
+    }
+    return note;
+  }
 
   void _armEndTimer() {
     _endTimer?.cancel();
@@ -191,12 +224,14 @@ class _ActiveChargingCardV2State extends State<ActiveChargingCardV2>
     if (old.remaining != widget.remaining) _anchor = DateTime.now();
     if (old.powerW != widget.powerW) _syncFlow();
     _armEndTimer();
+    _armCutoffTimer();
   }
 
   @override
   void initState() {
     super.initState();
     _armEndTimer();
+    _armCutoffTimer();
     // QA 170 R-41: keep the offline card off this card's Stop button. In a
     // microtask, so the dock never rebuilds while this tree is building.
     scheduleMicrotask(() {
@@ -215,6 +250,7 @@ class _ActiveChargingCardV2State extends State<ActiveChargingCardV2>
       scheduleMicrotask(() => OfflineDock.stopButtons.value--);
     }
     _endTimer?.cancel();
+    _cutoffTimer?.cancel();
     _flow.dispose();
     _enter.dispose();
     super.dispose();
@@ -410,10 +446,10 @@ class _ActiveChargingCardV2State extends State<ActiveChargingCardV2>
               style: const TextStyle(color: LuxeColors.muted, fontSize: 12.5),
             ),
           ],
-          if (widget.stopUnsentNote != null) ...[
+          if (_stopUnsentText != null) ...[
             const SizedBox(height: 8),
             Text(
-              widget.stopUnsentNote!,
+              _stopUnsentText!,
               key: const ValueKey('session-stop-unsent'),
               textAlign: TextAlign.center,
               style: const TextStyle(

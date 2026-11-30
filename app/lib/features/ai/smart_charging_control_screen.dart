@@ -1298,6 +1298,9 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
       hasReading: status != null,
       readAt: state.statusSyncedAt,
       stale: state.statusStale,
+      stopUnsentCutoff: !state.stopUnsent
+          ? null
+          : (targetMode ? ceilingAt : stopAt),
       stopUnsentNote: !state.stopUnsent
           ? null
           : () {
@@ -1596,6 +1599,17 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
     }
     // QA 170 R-32: a full battery (Sạc AI is locked then) asks once more
     // before a charge of hours.
+    // QA 171: with a chosen stop time the minutes follow the clock, and a
+    // stop time that has come closer than the picker's minimum starts nothing.
+    Duration remaining() =>
+        chosenStop == null ? duration : chosenStop.difference(DateTime.now());
+    bool tooShort() =>
+        chosenStop != null && remaining() < TimedChargingSectionV2.minLength;
+    void warnTooShort() => AppPopup.showWarning(
+      'Giờ ngắt ${_time(chosenStop!)} còn dưới '
+      '${TimedChargingSectionV2.minLength.inMinutes} phút. '
+      'Chọn giờ ngắt muộn hơn.',
+    );
     if (widget.hasBatteryReading && state.draft.currentSoc >= 99) {
       final again = await showLuxeConfirm(
         context,
@@ -1604,10 +1618,18 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
             'Pin xe đang ${state.draft.currentSoc.round()}%. Vẫn bật sạc '
             '${formatChargeDuration(duration)}? Ổ Shelly tự tắt muộn nhất lúc '
             '${_time(stopAt)}.',
+        liveMessage: () =>
+            'Pin xe đang ${state.draft.currentSoc.round()}%. Vẫn bật sạc '
+            '${formatChargeDuration(remaining())}? Ổ Shelly tự tắt muộn nhất '
+            'lúc ${_time(stopAt!)}.',
         confirmLabel: 'Vẫn sạc',
         danger: false,
       );
       if (again != true || !mounted) return;
+      if (tooShort()) {
+        warnTooShort();
+        return;
+      }
     }
     final endSoc = _timedEndSoc(state, duration);
     final confirmed = await StartChargeConfirmationSheet.show(
@@ -1616,11 +1638,19 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
       // A timed charge has no target: show where the battery should be when
       // the timer ends (QA 130 showed "79% → 100%" for 30 minutes).
       targetSoc: endSoc,
-      estimatedMinutes: duration.inMinutes,
+      estimatedMinutes: (duration.inSeconds / 60).ceil(),
       stopTime: _time(stopAt),
       isAiMode: false,
+      remainingNow: chosenStop == null ? null : remaining,
+      endSocFor: chosenStop == null
+          ? null
+          : (left) => _timedEndSoc(state, left),
     );
     if (confirmed != true || !mounted) return;
+    if (tooShort()) {
+      warnTooShort();
+      return;
+    }
     // The link may change while the confirmation sheet is open. Presentation
     // never grants authority; the repository still performs fresh backend checks.
     if (!_sharedConnectionReady(ShellyConnectionCoordinator.shared.current)) {
@@ -1634,8 +1664,10 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
     // The confirmation took time: the length is taken again from the chosen
     // clock time (the server takes it once more right before ON).
     final ok = await controller.manualOn(
-      chosenStop == null ? duration : chosenStop.difference(DateTime.now()),
-      targetSoc: endSoc.toDouble(),
+      remaining(),
+      targetSoc:
+          (chosenStop == null ? endSoc : _timedEndSoc(state, remaining()))
+              .toDouble(),
       stopAt: chosenStop,
     );
     if (!mounted) return;

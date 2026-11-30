@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -21,7 +22,16 @@ class StartChargeConfirmationSheet extends StatefulWidget {
     required this.isAiMode,
     this.personalizationLabel,
     this.safetyCeiling,
+    this.remainingNow,
+    this.endSocFor,
   });
+
+  /// Timed charge: the time left to the stop time, read again every 15 s so
+  /// the minutes shown follow the clock (QA 171).
+  final Duration Function()? remainingNow;
+
+  /// The % expected at the stop time for a given remaining time.
+  final int Function(Duration remaining)? endSocFor;
 
   final int currentSoc;
   final int targetSoc;
@@ -43,6 +53,8 @@ class StartChargeConfirmationSheet extends StatefulWidget {
     required bool isAiMode,
     String? personalizationLabel,
     String? safetyCeiling,
+    Duration Function()? remainingNow,
+    int Function(Duration remaining)? endSocFor,
   }) => showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
@@ -56,6 +68,8 @@ class StartChargeConfirmationSheet extends StatefulWidget {
       isAiMode: isAiMode,
       personalizationLabel: personalizationLabel,
       safetyCeiling: safetyCeiling,
+      remainingNow: remainingNow,
+      endSocFor: endSocFor,
     ),
   );
 
@@ -67,6 +81,36 @@ class StartChargeConfirmationSheet extends StatefulWidget {
 class _StartChargeConfirmationSheetState
     extends State<StartChargeConfirmationSheet> {
   bool _acknowledged = false;
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.remainingNow != null) {
+      _tick = Timer.periodic(const Duration(seconds: 15), (_) {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  int get _minutes {
+    final remaining = widget.remainingNow?.call();
+    if (remaining == null) return widget.estimatedMinutes;
+    return (remaining.inSeconds / 60).ceil().clamp(0, 100000);
+  }
+
+  int get _endSoc {
+    final remaining = widget.remainingNow?.call();
+    final compute = widget.endSocFor;
+    if (remaining == null || compute == null) return widget.targetSoc;
+    return compute(remaining);
+  }
 
   /// Task 126 target charge: the server cuts at the %, Shelly at the ceiling.
   bool get _targetMode => widget.safetyCeiling != null;
@@ -116,7 +160,7 @@ class _StartChargeConfirmationSheetState
             index: 1,
             child: _SocJourney(
               from: widget.currentSoc,
-              to: widget.targetSoc,
+              to: _endSoc,
               label: widget.isAiMode ? 'Mục tiêu' : 'Ước tính khi tự ngắt',
               approximate: !widget.isAiMode,
             ),
@@ -132,7 +176,7 @@ class _StartChargeConfirmationSheetState
                   LuxeInfoRow(
                     icon: Icons.schedule_rounded,
                     label: 'Thời gian dự kiến',
-                    value: _formatDuration(widget.estimatedMinutes),
+                    value: _formatDuration(_minutes),
                   ),
                   const Divider(height: 1),
                   LuxeInfoRow(
