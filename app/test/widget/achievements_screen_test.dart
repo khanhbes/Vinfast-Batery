@@ -65,7 +65,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('THÀNH TỰU MỚI'), findsNothing);
-    expect(find.text('Thành tựu'), findsOneWidget);
+    expect(find.text('Thành tựu'), findsWidgets);
     await tester.scrollUntilVisible(
       find.text('SẮP MỞ KHÓA'),
       200,
@@ -117,51 +117,55 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('QA 171 B3: the header with "Quay lại" stays pinned', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(412 * 3, 915 * 3);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
-    final c = await seeded(tester);
-    await tester.pumpWidget(
-      host(
-        c,
-        Builder(
-          builder: (context) => TextButton(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const AchievementsScreen(),
+  testWidgets(
+    'QA 171 B3: "Quay lại" and the page name stay in the bar when the title scrolls away',
+    (tester) async {
+      tester.view.physicalSize = const Size(412 * 3, 915 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final c = await seeded(tester);
+      await tester.pumpWidget(
+        host(
+          c,
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const AchievementsScreen(),
+                ),
               ),
+              child: const Text('mở'),
             ),
-            child: const Text('mở'),
           ),
         ),
-      ),
-    );
-    await tester.tap(find.text('mở'));
-    await tester.pump();
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 50)),
-    );
-    await tester.pump(const Duration(seconds: 3));
-    while (find.text('Tuyệt vời').evaluate().isNotEmpty) {
-      await tester.tap(find.text('Tuyệt vời'));
+      );
+      await tester.tap(find.text('mở'));
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(seconds: 3));
+      while (find.text('Tuyệt vời').evaluate().isNotEmpty) {
+        await tester.tap(find.text('Tuyệt vời'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(find.byTooltip('Quay lại'), findsOneWidget);
+      expect(find.text('Bộ sưu tập huy hiệu'), findsOneWidget);
+      final outer = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+      outer.jumpTo(outer.maxScrollExtent);
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-    }
-    expect(find.byTooltip('Quay lại'), findsOneWidget);
-    final outer = tester
-        .state<ScrollableState>(find.byType(Scrollable).first)
-        .position;
-    outer.jumpTo(outer.maxScrollExtent);
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    expect(outer.pixels, greaterThan(0));
-    expect(find.byTooltip('Quay lại'), findsOneWidget);
-    expect(find.text('Thành tựu'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox());
-  });
+      expect(outer.pixels, greaterThan(0));
+      expect(find.byTooltip('Quay lại'), findsOneWidget);
+      // The large title and caption are gone; the bar names the page.
+      expect(find.text('Bộ sưu tập huy hiệu'), findsNothing);
+      expect(find.text('Thành tựu'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('a large batch plays one summary ceremony', (tester) async {
     await tester.pumpWidget(

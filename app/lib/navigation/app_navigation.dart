@@ -360,6 +360,9 @@ class _AppNavigationState extends ConsumerState<AppNavigation> {
               ),
               const FloatingBatteryBot(),
               const NightNudgeHost(),
+              FirstReadingGuideTrigger(
+                onTrigger: () => _maybeScreenTour(AppTab.charge),
+              ),
             ],
           ),
         ),
@@ -634,5 +637,30 @@ class NotificationBell extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// QA 171 A7: the first reading saved from inside the Sạc pin tab brings the
+/// guide's targets in; the guide starts then, not on the next visit.
+class FirstReadingGuideTrigger extends ConsumerWidget {
+  const FirstReadingGuideTrigger({super.key, required this.onTrigger});
+
+  final VoidCallback onTrigger;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen<bool>(
+      vehicleContextProvider.select(
+        (context) => context.vehicle?.hasBatteryData == true,
+      ),
+      (previous, next) {
+        if (previous == false &&
+            next &&
+            ref.read(currentTabProvider) == AppTab.charge) {
+          onTrigger();
+        }
+      },
+    );
+    return const SizedBox.shrink();
   }
 }

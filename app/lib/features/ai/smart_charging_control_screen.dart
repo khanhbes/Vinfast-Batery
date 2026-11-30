@@ -819,9 +819,12 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
                 const SizedBox(height: 4),
                 // QA 170: which knob is which, drawn like the knobs (the
                 // two on one ring needed the guide to be understood).
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 6),
-                  child: _DialLegend(key: ValueKey('dial-legend')),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: _DialLegend(
+                    key: const ValueKey('dial-legend'),
+                    full: full,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 // QA 131: the owner's Charge layout (Cài đặt → Giao diện).
@@ -1987,7 +1990,10 @@ class _PulseDotPainter extends CustomPainter {
 /// "Kéo núm: ● pin trên xe ● mức muốn sạc", the swatches in the knobs'
 /// colours (graphite for the battery, the plan's accent for the target).
 class _DialLegend extends StatelessWidget {
-  const _DialLegend({super.key});
+  const _DialLegend({super.key, this.full = false});
+
+  /// A full battery has no target knob (QA 171 C9).
+  final bool full;
 
   @override
   Widget build(BuildContext context) {
@@ -2016,7 +2022,7 @@ class _DialLegend extends StatelessWidget {
       children: [
         const Text('Kéo núm:', style: LuxeText.caption),
         item(LuxeColors.platinumLow, LuxeColors.platinumMid, 'pin trên xe'),
-        item(accent, accent, 'mức muốn sạc'),
+        if (!full) item(accent, accent, 'mức muốn sạc'),
       ],
     );
   }

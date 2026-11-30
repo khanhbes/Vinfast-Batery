@@ -367,6 +367,11 @@ class OnboardingSyncCoordinator {
   final OnboardingService _service;
   bool _running = false;
 
+  /// QA 171: the wizard is committing the draft itself (the tap on "Hoàn
+  /// tất"). The shell rebuilds while it waits and used to start a second
+  /// commit from the same finalized draft.
+  bool manualCommitInFlight = false;
+
   bool _isCurrentUid(String uid) =>
       FirebaseAuth.instance.currentUser?.uid == uid;
 
@@ -374,11 +379,12 @@ class OnboardingSyncCoordinator {
     String uid, {
     bool force = false,
   }) async {
-    if (_running) return null;
+    if (_running || manualCommitInFlight) return null;
     _running = true;
     try {
       if (!_isCurrentUid(uid)) return null;
       final draft = await _service.loadDraft(uid);
+      if (manualCommitInFlight) return null;
       if (!_isCurrentUid(uid) ||
           draft == null ||
           !draft.isEligibleForCommit ||

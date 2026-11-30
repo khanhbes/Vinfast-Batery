@@ -851,6 +851,7 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
   Future<void> _finishOnboarding() async {
     if (_isSubmitting) return;
     setState(() => _isSubmitting = true);
+    OnboardingSyncCoordinator.shared.manualCommitInFlight = true;
     try {
       await _pendingDraftWrite;
       if (!mounted) return;
@@ -891,6 +892,7 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
         );
       }
     } finally {
+      OnboardingSyncCoordinator.shared.manualCommitInFlight = false;
       if (mounted) setState(() => _isSubmitting = false);
     }
   }

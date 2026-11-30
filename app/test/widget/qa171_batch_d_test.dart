@@ -85,6 +85,19 @@ void main() {
       );
     });
 
+    test(
+      'the vehicle card and the spec rows print the chemistry through the helper',
+      () {
+        final garage = _src('lib/features/settings/vehicle_garage_screen.dart');
+        expect(garage, contains('batteryChemistryLabel(batteryType)'));
+        expect(garage, isNot(contains('?batteryType,')));
+        expect(
+          _src('lib/features/settings/catalog_spec_rows.dart'),
+          contains('batteryChemistryLabel(chemistry)'),
+        );
+      },
+    );
+
     test('one name for a session stopped before its target', () {
       final widgets = _src('lib/features/ai/widgets/history_luxe_widgets.dart');
       expect(

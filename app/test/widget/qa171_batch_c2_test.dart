@@ -14,6 +14,9 @@ import 'package:vinfast_battery/data/models/vehicle_learning_status.dart';
 import 'package:vinfast_battery/data/services/server_smart_charger_service.dart';
 import 'package:vinfast_battery/features/settings/personal_ai_settings_screen.dart';
 import 'package:vinfast_battery/features/utilities/utilities_screen.dart';
+import 'package:vinfast_battery/core/models/vehicle_context.dart';
+import 'package:vinfast_battery/data/models/vehicle_model.dart';
+import 'package:vinfast_battery/navigation/app_navigation.dart';
 import 'package:vinfast_battery/core/widgets/floating_battery_bot.dart';
 import 'package:vinfast_battery/core/theme/luxe_theme.dart';
 import 'package:vinfast_battery/data/models/smart_charger_binding.dart';
@@ -52,8 +55,13 @@ bool _dialFull(WidgetTester tester) => tester
     .full;
 
 class _Learning implements ServerSmartChargerService {
-  _Learning({this.pending = 0, this.decision = 'promoted'});
+  _Learning({
+    this.pending = 0,
+    this.decision = 'promoted',
+    this.startUp = false,
+  });
   final int pending;
+  final bool startUp;
   final String decision;
   bool _done = false;
 
@@ -84,6 +92,8 @@ class _Learning implements ServerSmartChargerService {
         'charge': {
           'pending': _done ? 0 : pending,
           'required': 3,
+          if (startUp)
+            'learning': {'state': 'learning', 'charges': 0, 'needCharges': 5},
           if (_done)
             'report': {
               'decision': decision,
@@ -666,11 +676,95 @@ void main() {
       });
     }
 
+    testWidgets(
+      'start-up phase: one requirement line with the start-up threshold',
+      (tester) async {
+        DevView.instance.debugSet(unlocked: false, on: false);
+        await pumpAi(tester, service: _Learning(startUp: true));
+        expect(
+          find.text('Cần 5 lần sạc qua ổ Shelly · đã có 0'),
+          findsOneWidget,
+        );
+        expect(find.byKey(const ValueKey('model-learning-tag')), findsNothing);
+        expect(find.textContaining('Cần '), findsOneWidget);
+      },
+    );
+
+    testWidgets('after the start-up phase the pending line applies', (
+      tester,
+    ) async {
+      DevView.instance.debugSet(unlocked: false, on: false);
+      await pumpAi(tester);
+      expect(find.text('Cần 3 lần sạc qua ổ Shelly · đã có 0'), findsOneWidget);
+      expect(find.textContaining('Đang học'), findsNothing);
+    });
+
     testWidgets('the technical figures only in develop mode', (tester) async {
       DevView.instance.debugSet(unlocked: false, on: false);
       await pumpAi(tester);
       expect(find.textContaining('Wh'), findsNothing);
       expect(find.textContaining('km cho 1%'), findsNothing);
+    });
+  });
+
+  group('A7 and C9 details', () {
+    testWidgets(
+      'the guide starts when the first reading arrives on the Charge tab',
+      (tester) async {
+        final reading = StateProvider<bool>((ref) => false);
+        var triggers = 0;
+        final container = ProviderContainer(
+          overrides: [
+            vehicleContextProvider.overrideWith(
+              (ref) => VehicleContext(
+                vehicleId: 'v1',
+                vehicle: VehicleModel(
+                  vehicleId: 'v1',
+                  currentOdo: 10,
+                  currentBattery: 50,
+                  hasBatteryData: ref.watch(reading),
+                  stateOfHealth: 100,
+                  defaultEfficiency: 0.9,
+                  batteryCapacityWh: 2600,
+                ),
+              ),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        container.read(currentTabProvider.notifier).state = AppTab.charge;
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              home: FirstReadingGuideTrigger(onTrigger: () => triggers++),
+            ),
+          ),
+        );
+        expect(triggers, 0);
+        container.read(reading.notifier).state = true;
+        await tester.pump();
+        expect(triggers, 1);
+        // Another tab in front: no trigger.
+        container.read(reading.notifier).state = false;
+        await tester.pump();
+        container.read(currentTabProvider.notifier).state = AppTab.overview;
+        container.read(reading.notifier).state = true;
+        await tester.pump();
+        expect(triggers, 1);
+      },
+    );
+
+    testWidgets('the legend of a full battery has no target knob', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(412, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final controller = harness()..syncCurrentSoc(100);
+      await tester.pumpWidget(_screen(controller, 100));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('pin trên xe'), findsOneWidget);
+      expect(find.text('mức muốn sạc'), findsNothing);
     });
   });
 }

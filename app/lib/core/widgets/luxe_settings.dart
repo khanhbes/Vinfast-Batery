@@ -15,13 +15,21 @@ Duration _motion(BuildContext context, int ms) =>
 
 /// Spaced uppercase label above a group.
 class LuxeSectionLabel extends StatelessWidget {
-  const LuxeSectionLabel(this.text, {super.key, this.trailing});
+  const LuxeSectionLabel(
+    this.text, {
+    super.key,
+    this.trailing,
+    this.dense = false,
+  });
   final String text;
   final Widget? trailing;
 
+  /// Less air above and below (QA 171: nine tiles on one screen).
+  final bool dense;
+
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(6, 26, 6, 10),
+    padding: EdgeInsets.fromLTRB(6, dense ? 14 : 26, 6, dense ? 6 : 10),
     child: Row(
       children: [
         Expanded(

@@ -342,7 +342,14 @@ class _LuxeSocDialState extends State<LuxeSocDial>
           240.0,
           MediaQuery.sizeOf(context).height * 0.30,
         );
-        final size = math.min(math.min(constraints.maxWidth, 340.0), byHeight);
+        // QA 171 B1: the ring grows with the (clamped) text scale so the
+        // larger text really is larger, never beyond the available width.
+        final grow = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(
+          1.0,
+          1.3,
+        );
+        final base = math.min(math.min(constraints.maxWidth, 340.0), byHeight);
+        final size = math.min(base * grow, constraints.maxWidth);
         return Center(
           child: SizedBox.square(
             dimension: size,

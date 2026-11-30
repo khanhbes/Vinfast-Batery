@@ -204,7 +204,7 @@ class UtilitiesScreen extends ConsumerWidget {
               FloatingBatteryBot.clearance,
             ),
             children: [
-              const LuxeSectionLabel('PIN & SẠC'),
+              const LuxeSectionLabel('PIN & SẠC', dense: true),
               LuxeReveal(
                 child: LuxeTileGrid(
                   compact: true,
@@ -271,7 +271,7 @@ class UtilitiesScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-              const LuxeSectionLabel('XE, AI & MẸO'),
+              const LuxeSectionLabel('XE, AI & MẸO', dense: true),
               LuxeReveal(
                 index: 1,
                 // The tip of the day arrives with the tip library.

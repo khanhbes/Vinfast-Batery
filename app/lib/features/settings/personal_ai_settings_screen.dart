@@ -698,7 +698,12 @@ class _ModelCard extends StatelessWidget {
     final learnedCount = count?.done ?? status.trained;
     final develop = DevViewScope.on(context);
     final missing = status.required - status.pending;
-    final pendingLine = !canTrain && missing > 0
+    // QA 171: in the start-up phase (`count` set) one line with the start-up
+    // threshold, and no pill; afterwards the pending line.
+    final startUp = count != null;
+    final pendingLine = startUp
+        ? chargesNeeded(count!.need, count!.done)
+        : !canTrain && missing > 0
         ? (unit == 'lần sạc'
               ? chargesNeeded(status.required, status.pending)
               : 'Cần thêm $missing $unit để cập nhật')
@@ -709,7 +714,7 @@ class _ModelCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (tag != null) ...[
+          if (tag != null && !startUp) ...[
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: LuxeTag(

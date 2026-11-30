@@ -1,4 +1,5 @@
 import '../../core/utils/number_text.dart';
+import '../../data/models/vehicle_model.dart' show batteryChemistryLabel;
 import '../../data/models/vinfast_model_spec.dart';
 import '../../data/services/charge_estimator.dart' show formatChargeDuration;
 
@@ -19,7 +20,8 @@ List<(String, String)> catalogSpecRows(VinFastModelSpec spec) {
     ('Dung lượng (Wh)', n(spec.nominalCapacityWh)),
     ('Dung lượng (Ah)', published(spec.nominalCapacityAh)),
     ('Điện áp (V)', published(spec.nominalVoltageV)),
-    if (spec.batteryChemistry case final chemistry?) ('Loại pin', chemistry),
+    if (spec.batteryChemistry case final chemistry?)
+      ('Loại pin', batteryChemistryLabel(chemistry)),
     if (spec.rangeKm case final range?)
       ('Quãng đường công bố', '${n(range)} km'),
     if (spec.topSpeedKmh case final speed?)

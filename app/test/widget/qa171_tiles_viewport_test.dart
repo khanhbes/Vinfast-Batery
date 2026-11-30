@@ -90,17 +90,21 @@ Future<void> _pumpUtilities(
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('C4: the last tile is inside 411x914 above an 80 dp bar', (
-    tester,
-  ) async {
-    if (!await _loadRoboto(tester)) {
-      markTestSkipped('Roboto is not in the Flutter SDK cache');
-      return;
-    }
-    await _pumpUtilities(tester);
-    final bottom = tester
-        .getRect(find.byKey(const ValueKey('utilities-tips')))
-        .bottom;
-    expect(bottom, lessThanOrEqualTo(914 - 80));
-  });
+  // Device (Xiaomi, 411x914): a 91 dp top bar and an 82 dp bottom bar leave
+  // 741 dp for the list.
+  testWidgets(
+    'C4: the last tile is fully visible in the 741 dp the phone gives',
+    (tester) async {
+      if (!await _loadRoboto(tester)) {
+        markTestSkipped('Roboto is not in the Flutter SDK cache');
+        return;
+      }
+      const available = 914.0 - 91 - 82;
+      await _pumpUtilities(tester, height: available);
+      final bottom = tester
+          .getRect(find.byKey(const ValueKey('utilities-tips')))
+          .bottom;
+    expect(bottom, lessThanOrEqualTo(available - 8));
+    },
+  );
 }

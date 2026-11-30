@@ -359,7 +359,8 @@ class _VehicleCard extends StatelessWidget {
       battery == null || battery! <= 0
           ? 'Pin —'
           : '${groupThousands(battery!.round())} Wh',
-      ?batteryType,
+      if (batteryType != null && batteryType!.trim().isNotEmpty)
+        batteryChemistryLabel(batteryType),
     ].join(' · ');
     final sohColor = soh == null
         ? LuxeColors.platinumMid

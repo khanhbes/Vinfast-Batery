@@ -245,8 +245,9 @@ void main() {
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 200));
       }
-      expect(find.byKey(const ValueKey('model-learning-tag')), findsOneWidget);
-      expect(find.text('Đang học · 2/5 lần sạc'), findsOneWidget);
+      // QA 171: in the start-up phase the card has one requirement line, no pill.
+      expect(find.byKey(const ValueKey('model-learning-tag')), findsNothing);
+      expect(find.text('Cần 5 lần sạc qua ổ Shelly · đã có 2'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

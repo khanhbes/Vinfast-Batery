@@ -112,7 +112,11 @@ class _TileCard extends StatelessWidget {
       children: [
         Row(
           children: [
-            LuxeMedallion(icon: tile.icon, accent: tile.accent, size: 38),
+            LuxeMedallion(
+              icon: tile.icon,
+              accent: tile.accent,
+              size: compact ? 34 : 38,
+            ),
             const Spacer(),
             if (dot != null)
               Container(
@@ -128,7 +132,7 @@ class _TileCard extends StatelessWidget {
               ),
           ],
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: compact ? 12 : 16),
         Text(
           tile.title,
           maxLines: 2,
@@ -170,7 +174,7 @@ class _TileCard extends StatelessWidget {
       child: LuxeGlass(
         radius: 22,
         padding: compact
-            ? const EdgeInsets.fromLTRB(14, 11, 14, 12)
+            ? const EdgeInsets.fromLTRB(14, 9, 14, 10)
             : const EdgeInsets.fromLTRB(14, 14, 14, 16),
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: compact ? 82 : 124),

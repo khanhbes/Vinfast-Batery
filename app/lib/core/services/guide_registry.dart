@@ -197,8 +197,8 @@ class GuideRegistry {
     _step(
       'charge_soc',
       'Nhập mức pin',
-      'Kéo núm tối theo số % trên đồng hồ xe, núm sáng tới mức muốn sạc. '
-          'Nhập đúng % giúp dự đoán thời gian chính xác hơn.',
+      'Chạm vào số để nhập % trên đồng hồ xe, hoặc kéo núm tối. Núm sáng là '
+          'mức muốn sạc. Nhập đúng % giúp dự đoán thời gian chính xác hơn.',
       keyChargeSocInput,
     ),
     _step(

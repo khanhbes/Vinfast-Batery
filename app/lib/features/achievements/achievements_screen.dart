@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/utils/number_text.dart';
 import '../../core/theme/luxe_theme.dart';
 import '../../core/widgets/luxe_kit.dart';
-import '../../core/widgets/luxe_settings.dart';
 import 'controllers/achievements_controller.dart';
 import 'models/achievement.dart';
 import 'services/achievement_engine.dart';
@@ -70,122 +69,102 @@ class _AchievementsScreenState extends ConsumerState<AchievementsScreen> {
 
     return Theme(
       data: LuxeTheme.of(context),
-      child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.light.copyWith(
-          statusBarColor: Colors.transparent,
-        ),
-        child: Scaffold(
-          backgroundColor: LuxeColors.background,
-          body: Stack(
-            fit: StackFit.expand,
-            children: [
-              const LuxeBackdrop(),
-              SafeArea(
-                // QA 171 B3: the header with "Quay lại" is pinned above the
-                // scrolling page.
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-                      child: LuxePageHeader(
-                        title: 'Thành tựu',
-                        caption: 'Bộ sưu tập huy hiệu',
-                        trailing: state.syncing
-                            ? const SizedBox.square(
-                                dimension: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 1.6,
-                                  color: LuxeColors.platinumMid,
-                                ),
-                              )
-                            : null,
+      // QA 171: the large title scrolls away; the bar with "Quay lại" and the
+      // page name stays (as in Xe của tôi and Lộ trình).
+      child: LuxeScaffold(
+        scrollTitle: 'Thành tựu',
+        actions: state.syncing
+            ? const [
+                Padding(
+                  padding: EdgeInsets.only(right: 16),
+                  child: Center(
+                    child: SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 1.6,
+                        color: LuxeColors.platinumMid,
                       ),
                     ),
-                    Expanded(
-                      child: RefreshIndicator(
-                        color: context.planAccent,
-                        backgroundColor: LuxeColors.raised,
-                        onRefresh: () => ref
-                            .read(achievementsControllerProvider.notifier)
-                            .sync(force: true),
-                        child: CustomScrollView(
-                          slivers: [
-                            // QA 170 R-12: most badges count charges on the plug.
-                            const SliverPadding(
-                              padding: EdgeInsets.fromLTRB(16, 6, 16, 0),
-                              sliver: SliverToBoxAdapter(
-                                child: ShellyNeeded(what: 'Phần lớn thành tựu'),
-                              ),
-                            ),
-                            SliverPadding(
-                              padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-                              sliver: SliverToBoxAdapter(
-                                child: LuxeReveal(
-                                  child: _RankHero(state: state),
-                                ),
-                              ),
-                            ),
-                            SliverPadding(
-                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                              sliver: SliverToBoxAdapter(
-                                child: LuxeReveal(
-                                  index: 1,
-                                  child: _StatsStrip(stats: state.stats),
-                                ),
-                              ),
-                            ),
-                            if (state.upNext.isNotEmpty)
-                              SliverToBoxAdapter(
-                                child: LuxeReveal(
-                                  index: 2,
-                                  child: _UpNext(items: state.upNext),
-                                ),
-                              ),
-                            SliverToBoxAdapter(
-                              child: LuxeReveal(
-                                index: 3,
-                                child: _CategoryFilter(
-                                  selected: _filter,
-                                  state: state,
-                                  onSelected: (c) =>
-                                      setState(() => _filter = c),
-                                ),
-                              ),
-                            ),
-                            SliverPadding(
-                              padding: const EdgeInsets.fromLTRB(12, 4, 12, 40),
-                              sliver: SliverGrid(
-                                // QA 138 (QA-08): tiles grow with the text.
-                                gridDelegate:
-                                    SliverGridDelegateWithMaxCrossAxisExtent(
-                                      maxCrossAxisExtent: 130,
-                                      mainAxisExtent:
-                                          168 +
-                                          (MediaQuery.textScalerOf(
-                                                    context,
-                                                  ).scale(1) -
-                                                  1) *
-                                              40,
-                                      crossAxisSpacing: 6,
-                                      mainAxisSpacing: 6,
-                                    ),
-                                delegate: SliverChildBuilderDelegate(
-                                  (context, i) => LuxeReveal(
-                                    key: ValueKey(
-                                      '${_filter?.name}-${items[i].def.id}',
-                                    ),
-                                    index: 4 + (i % 9),
-                                    child: _MedalTile(progress: items[i]),
-                                  ),
-                                  childCount: items.length,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                  ),
+                ),
+              ]
+            : null,
+        body: RefreshIndicator(
+          color: context.planAccent,
+          backgroundColor: LuxeColors.raised,
+          onRefresh: () => ref
+              .read(achievementsControllerProvider.notifier)
+              .sync(force: true),
+          child: CustomScrollView(
+            slivers: [
+              const SliverPadding(
+                padding: EdgeInsets.fromLTRB(16, 8, 16, 6),
+                sliver: SliverToBoxAdapter(
+                  child: LuxePageHeaderText(
+                    title: 'Thành tựu',
+                    caption: 'Bộ sưu tập huy hiệu',
+                  ),
+                ),
+              ),
+              // QA 170 R-12: most badges count charges on the plug.
+              const SliverPadding(
+                padding: EdgeInsets.fromLTRB(16, 6, 16, 0),
+                sliver: SliverToBoxAdapter(
+                  child: ShellyNeeded(what: 'Phần lớn thành tựu'),
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                sliver: SliverToBoxAdapter(
+                  child: LuxeReveal(child: _RankHero(state: state)),
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                sliver: SliverToBoxAdapter(
+                  child: LuxeReveal(
+                    index: 1,
+                    child: _StatsStrip(stats: state.stats),
+                  ),
+                ),
+              ),
+              if (state.upNext.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: LuxeReveal(
+                    index: 2,
+                    child: _UpNext(items: state.upNext),
+                  ),
+                ),
+              SliverToBoxAdapter(
+                child: LuxeReveal(
+                  index: 3,
+                  child: _CategoryFilter(
+                    selected: _filter,
+                    state: state,
+                    onSelected: (c) => setState(() => _filter = c),
+                  ),
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 40),
+                sliver: SliverGrid(
+                  // QA 138 (QA-08): tiles grow with the text.
+                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 130,
+                    mainAxisExtent:
+                        168 +
+                        (MediaQuery.textScalerOf(context).scale(1) - 1) * 40,
+                    crossAxisSpacing: 6,
+                    mainAxisSpacing: 6,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (context, i) => LuxeReveal(
+                      key: ValueKey('${_filter?.name}-${items[i].def.id}'),
+                      index: 4 + (i % 9),
+                      child: _MedalTile(progress: items[i]),
                     ),
-                  ],
+                    childCount: items.length,
+                  ),
                 ),
               ),
             ],

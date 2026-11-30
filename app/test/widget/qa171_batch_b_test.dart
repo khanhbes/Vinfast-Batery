@@ -248,6 +248,43 @@ void main() {
         expect(dial.contains(rendered.center), isTrue);
       });
 
+      testWidgets(
+        'the ring and its numbers grow with the text, ${width.toInt()} dp',
+        (tester) async {
+          await tester.binding.setSurfaceSize(Size(width, 1200));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          Future<double> numberHeight(double scale) async {
+            await tester.pumpWidget(
+              _app(
+                SingleChildScrollView(
+                  child: LuxeSocDial(
+                    current: 31,
+                    target: 85,
+                    onCurrentChanged: (_) {},
+                    onTargetChanged: (_) {},
+                  ),
+                ),
+                scale: scale,
+                width: width,
+              ),
+            );
+            await tester.pump(const Duration(milliseconds: 600));
+            expect(tester.takeException(), isNull);
+            final ring = tester.getRect(find.byType(LuxeSocDial));
+            expect(ring.width, lessThanOrEqualTo(width));
+            return tester.getRect(find.text('31').first).height;
+          }
+
+          final normal = await numberHeight(1.0);
+          final large = await numberHeight(2.0);
+          if (width >= 400) {
+            expect(large / normal, greaterThanOrEqualTo(1.25));
+          } else {
+            expect(large, greaterThanOrEqualTo(normal));
+          }
+        },
+      );
+
       testWidgets('day header wraps, not truncated, x2, ${width.toInt()} dp', (
         tester,
       ) async {
