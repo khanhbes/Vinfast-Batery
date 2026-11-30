@@ -631,6 +631,20 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
         else:
             self.provider.turn_on_with_timer(binding, duration_seconds)
 
+    @staticmethod
+    def _log_readback(attempt: int, attempts: int, status=None, error=None) -> None:
+        """Diagnostics only: one console line per readback that was not accepted."""
+        try:
+            if error is not None:
+                print(f"[shelly-readback] attempt={attempt + 1}/{attempts} error={error}", flush=True)
+                return
+            print(f"[shelly-readback] attempt={attempt + 1}/{attempts} "
+                  f"relay={getattr(status, 'relay', None)} "
+                  f"timer={getattr(status, 'timer_remaining', None)} "
+                  f"power={getattr(status, 'power_w', None)}", flush=True)
+        except Exception:
+            pass
+
     def _read_until(self, binding: DeviceBinding, accept, attempts: int):
         """Readback that tolerates Cloud lag and transient read errors.
 
@@ -643,11 +657,13 @@ class SmartChargeService(VehicleLearningMixin, NightChargingMixin):
                 current = self.provider.get_status(binding)
             except ProviderError as error:
                 if error.code in TRANSIENT_READ_CODES and not last:
+                    self._log_readback(attempt, attempts, error=error.code)
                     self.sleep(1)
                     continue
                 raise
             if accept(current):
                 return current
+            self._log_readback(attempt, attempts, status=current)
             if not last:
                 self.sleep(1)
         return None
