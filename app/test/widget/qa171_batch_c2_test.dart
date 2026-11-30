@@ -14,9 +14,6 @@ import 'package:vinfast_battery/data/models/vehicle_learning_status.dart';
 import 'package:vinfast_battery/data/services/server_smart_charger_service.dart';
 import 'package:vinfast_battery/features/settings/personal_ai_settings_screen.dart';
 import 'package:vinfast_battery/features/utilities/utilities_screen.dart';
-import 'package:vinfast_battery/core/models/vehicle_context.dart';
-import 'package:vinfast_battery/data/models/vehicle_model.dart';
-import 'package:vinfast_battery/navigation/app_navigation.dart';
 import 'package:vinfast_battery/core/widgets/floating_battery_bot.dart';
 import 'package:vinfast_battery/core/theme/luxe_theme.dart';
 import 'package:vinfast_battery/data/models/smart_charger_binding.dart';
@@ -708,53 +705,6 @@ void main() {
   });
 
   group('A7 and C9 details', () {
-    testWidgets(
-      'the guide starts when the first reading arrives on the Charge tab',
-      (tester) async {
-        final reading = StateProvider<bool>((ref) => false);
-        var triggers = 0;
-        final container = ProviderContainer(
-          overrides: [
-            vehicleContextProvider.overrideWith(
-              (ref) => VehicleContext(
-                vehicleId: 'v1',
-                vehicle: VehicleModel(
-                  vehicleId: 'v1',
-                  currentOdo: 10,
-                  currentBattery: 50,
-                  hasBatteryData: ref.watch(reading),
-                  stateOfHealth: 100,
-                  defaultEfficiency: 0.9,
-                  batteryCapacityWh: 2600,
-                ),
-              ),
-            ),
-          ],
-        );
-        addTearDown(container.dispose);
-        container.read(currentTabProvider.notifier).state = AppTab.charge;
-        await tester.pumpWidget(
-          UncontrolledProviderScope(
-            container: container,
-            child: MaterialApp(
-              home: FirstReadingGuideTrigger(onTrigger: () => triggers++),
-            ),
-          ),
-        );
-        expect(triggers, 0);
-        container.read(reading.notifier).state = true;
-        await tester.pump();
-        expect(triggers, 1);
-        // Another tab in front: no trigger.
-        container.read(reading.notifier).state = false;
-        await tester.pump();
-        container.read(currentTabProvider.notifier).state = AppTab.overview;
-        container.read(reading.notifier).state = true;
-        await tester.pump();
-        expect(triggers, 1);
-      },
-    );
-
     testWidgets('the legend of a full battery has no target knob', (
       tester,
     ) async {

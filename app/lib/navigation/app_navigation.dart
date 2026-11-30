@@ -361,7 +361,9 @@ class _AppNavigationState extends ConsumerState<AppNavigation> {
               const FloatingBatteryBot(),
               const NightNudgeHost(),
               FirstReadingGuideTrigger(
-                onTrigger: () => _maybeScreenTour(AppTab.charge),
+                onReady: (steps) => unawaited(
+                  ScreenTour.maybeShow(context, ScreenTour.charge, steps),
+                ),
               ),
             ],
           ),
@@ -642,13 +644,60 @@ class NotificationBell extends StatelessWidget {
 
 /// QA 171 A7: the first reading saved from inside the Sạc pin tab brings the
 /// guide's targets in; the guide starts then, not on the next visit.
-class FirstReadingGuideTrigger extends ConsumerWidget {
-  const FirstReadingGuideTrigger({super.key, required this.onTrigger});
+///
+/// The vehicle changes while the reading sheet is still on top and before the
+/// dial is laid out, so a single check right then found a route above the tab
+/// or missing targets and gave up. From the change on this waits (about 3
+/// seconds, every 250 ms) until no route covers the shell and every target of
+/// the Charge guide is laid out, then calls [onReady] once. It stops when the
+/// owner leaves the tab; the entry check covers the next visit.
+class FirstReadingGuideTrigger extends ConsumerStatefulWidget {
+  const FirstReadingGuideTrigger({super.key, required this.onReady});
 
-  final VoidCallback onTrigger;
+  final void Function(List<CoachMarkStep> steps) onReady;
+
+  static const interval = Duration(milliseconds: 250);
+  static const maxTicks = 12;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FirstReadingGuideTrigger> createState() =>
+      _FirstReadingGuideTriggerState();
+}
+
+class _FirstReadingGuideTriggerState
+    extends ConsumerState<FirstReadingGuideTrigger> {
+  Timer? _retry;
+
+  void _start() {
+    _retry?.cancel();
+    var ticks = 0;
+    _retry = Timer.periodic(FirstReadingGuideTrigger.interval, (timer) {
+      if (!mounted ||
+          ref.read(currentTabProvider) != AppTab.charge ||
+          ++ticks > FirstReadingGuideTrigger.maxTicks) {
+        timer.cancel();
+        return;
+      }
+      if (ModalRoute.of(context)?.isCurrent == false) return;
+      final steps = GuideRegistry.chargeTourSteps();
+      final laidOut = steps.every((step) {
+        final box = step.anchorKey.currentContext?.findRenderObject();
+        return box is RenderBox && box.hasSize;
+      });
+      if (!laidOut) return;
+      timer.cancel();
+      widget.onReady(steps);
+    });
+  }
+
+  @override
+  void dispose() {
+    _retry?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     ref.listen<bool>(
       vehicleContextProvider.select(
         (context) => context.vehicle?.hasBatteryData == true,
@@ -657,7 +706,7 @@ class FirstReadingGuideTrigger extends ConsumerWidget {
         if (previous == false &&
             next &&
             ref.read(currentTabProvider) == AppTab.charge) {
-          onTrigger();
+          _start();
         }
       },
     );
