@@ -7,7 +7,7 @@ import '../../core/widgets/app_popup.dart';
 import '../../core/widgets/luxe_settings.dart';
 
 /// QA 170 R-20: the push switch sits on the Settings tab itself (it was two
-/// levels down, in "Cài đặt hệ thống").
+/// levels down, in the Cài đặt tab).
 class PushNotificationsRow extends StatefulWidget {
   const PushNotificationsRow({super.key});
 

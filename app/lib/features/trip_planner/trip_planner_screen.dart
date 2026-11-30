@@ -1,3 +1,4 @@
+import '../../core/utils/number_text.dart';
 import '../../core/services/dev_view.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -43,9 +44,14 @@ class TripPlannerScreen extends ConsumerStatefulWidget {
     this.initialDistanceKm,
     this.initialConditions,
     this.learningService,
+    this.initialRoutes = const [],
   });
 
   final VehicleModel vehicle;
+
+  /// Routes already chosen; for tests.
+  @visibleForTesting
+  final List<PlannedRoute> initialRoutes;
 
   /// Server learning API (Task 127); injectable for tests.
   final ServerSmartChargerService? learningService;
@@ -62,6 +68,7 @@ class TripPlannerScreen extends ConsumerStatefulWidget {
 class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
   final _mapController = MapController();
   final _distanceController = TextEditingController();
+  final _distanceFocus = FocusNode();
 
   LatLng? _origin;
   String _originName = '';
@@ -116,7 +123,44 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
     return value != null && value > 0 && value <= 1000 ? value : null;
   }
 
+  /// QA 171 E4: something is typed but not accepted (over 1 000 km, zero,
+  /// negative or not a number).
+  bool get _manualRejected =>
+      _distanceController.text.trim().isNotEmpty && _manualKm == null;
+
   double? get _distanceKm => _route?.distanceKm ?? _manualKm;
+
+  /// QA 171 E4: back to typing a distance.
+  void _typeDistance() {
+    setState(() {
+      _routes = const [];
+      _routeIndex = 0;
+      _distanceController.clear();
+    });
+    _recompute();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _distanceFocus.requestFocus();
+    });
+  }
+
+  /// QA 171 E4: the map starts at the phone's last position when the
+  /// location permission is already granted; it never asks from here.
+  Future<void> _startAtGrantedPosition() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return;
+      final permission = await Geolocator.checkPermission();
+      if (permission != LocationPermission.whileInUse &&
+          permission != LocationPermission.always) {
+        return;
+      }
+      final position = await Geolocator.getLastKnownPosition();
+      if (position == null || !mounted) return;
+      if (_origin != null || _destination != null) return;
+      _mapController.move(LatLng(position.latitude, position.longitude), 13);
+    } on Object {
+      // Keep the default centre.
+    }
+  }
 
   /// QA 152: how far this battery goes under the chosen conditions (km by
   /// road), or null while the % or the km per 1% is unknown.
@@ -180,12 +224,16 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
   void initState() {
     super.initState();
     _conditions = widget.initialConditions ?? const TripConditions();
+    _routes = widget.initialRoutes;
     _soc = widget.vehicle.currentBattery.toDouble().clamp(0, 100);
     _socKnown = widget.vehicle.hasBatteryData;
     if (widget.initialDistanceKm != null) {
       _distanceController.text = widget.initialDistanceKm!.toStringAsFixed(1);
     }
     unawaited(_loadTileAuth());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => unawaited(_startAtGrantedPosition()),
+    );
     unawaited(_loadLearning());
     unawaited(_loadTrainedModel());
     unawaited(_loadSaved());
@@ -201,6 +249,7 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
   @override
   void dispose() {
     _distanceController.dispose();
+    _distanceFocus.dispose();
     super.dispose();
   }
 
@@ -739,9 +788,11 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
   Widget _screen(BuildContext context) {
     final center = _destination ?? _origin ?? const LatLng(21.0285, 105.8542);
     return LuxeScaffold(
-      appBar: Navigator.canPop(context) ? const LuxeAppBar() : null,
+      // QA 171 C14: the bar names the page once the big title has scrolled off.
+      scrollTitle: 'Lộ trình',
+      // The bar is always there now, so no top inset of its own.
       body: SafeArea(
-        top: !Navigator.canPop(context),
+        top: false,
         child: CustomScrollView(
           physics: const BouncingScrollPhysics(),
           slivers: [
@@ -1053,18 +1104,37 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
                   value: '${_route!.durationMin.round()} phút',
                 ),
               ),
+              TextButton(
+                key: const ValueKey('trip-type-km'),
+                onPressed: _typeDistance,
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                child: const Text('Nhập km'),
+              ),
             ],
           )
         : TextField(
             key: const ValueKey('trip-manual-km'),
             controller: _distanceController,
+            focusNode: _distanceFocus,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            onChanged: (_) => _recompute(),
+            onChanged: (_) {
+              setState(() {});
+              _recompute();
+            },
             style: const TextStyle(color: LuxeColors.text),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Hoặc nhập quãng đường',
               suffixText: 'km',
-              prefixIcon: Icon(Icons.straighten_rounded, size: 20),
+              prefixIcon: const Icon(Icons.straighten_rounded, size: 20),
+              error: _manualRejected
+                  ? Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        'Nhập quãng đường từ 1 đến ${groupThousands(1000)} km.',
+                        key: const ValueKey('trip-km-error'),
+                      ),
+                    )
+                  : null,
             ),
           ),
   );

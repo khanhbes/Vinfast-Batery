@@ -35,6 +35,7 @@ import '../achievements/services/achievement_signals.dart';
 import '../home/widgets/luxe_dashboard_cards.dart';
 import 'services/learning_flow.dart';
 import '../achievements/widgets/achievement_unlock_ceremony.dart';
+import '../smart_charging/shelly_needed.dart';
 import '../smart_charging/smart_charger_setup_hub_screen.dart';
 import 'controllers/smart_charging_controller.dart';
 import 'smart_charge_history_screen.dart';
@@ -225,6 +226,13 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      // QA 171 A1: the per-vehicle controller outlives this screen (the
+      // Lịch sử section unmounts it); catch it up with the level shown now.
+      if (widget.hasBatteryReading) {
+        ref
+            .read(smartChargingControllerProvider(args).notifier)
+            .syncCurrentSoc(widget.currentSoc);
+      }
       _consumeChargeTarget(ref.read(pendingChargeTargetSocProvider));
       final achievements = ref.read(achievementsControllerProvider.notifier);
       achievements.ingest(
@@ -449,7 +457,12 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
                       ),
                     ),
                     const SizedBox(height: 16),
-                    const PushOffNotice(),
+                    // QA 171 N-07: nothing to push without a plug.
+                    const ShellyNeeded(
+                      what: 'Sạc AI',
+                      quiet: true,
+                      child: PushOffNotice(),
+                    ),
                     // QA 142: a hot battery from the last scan (2 hours).
                     if (_recentHotBattery(ref) case final temp?) ...[
                       BatteryTempLine(
@@ -709,7 +722,8 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
         state.capabilities.readyForControl &&
         _sharedConnectionReady(connection) &&
         state.connectionState.shellyReachable;
-    final full = draft.currentSoc >= 100;
+    // QA 171 C9: from 99% the plan is not offered; the number is edited.
+    final full = draft.currentSoc >= 99;
     final currentTarget = draft.targetSoc.clamp(
       (draft.currentSoc.ceil() + 1).clamp(1, 99).toDouble(),
       100.0,
@@ -794,7 +808,6 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
         LuxeReveal(
           index: 2,
           child: LuxeGlass(
-            key: GuideRegistry.keyChargeSocInput,
             padding: const EdgeInsets.fromLTRB(12, 18, 12, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -812,43 +825,55 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
                 ),
                 const SizedBox(height: 6),
                 // QA 131: the owner's Charge layout (Cài đặt → Giao diện).
-                if (ref.watch(effectiveAppearanceProvider).charge ==
-                    ChargeStyle.dial)
-                  LuxeSocDial(
-                    key: const ValueKey('target-battery-selector'),
-                    current: draft.currentSoc,
-                    target: currentTarget,
-                    enabled: !busy,
-                    etaLabel: preview == null
-                        ? null
-                        : _shortDuration(preview.predictedMinutes),
-                    onCurrentChanged: (value) =>
-                        _setStartSoc(controller, value),
-                    onTargetChanged: (value) =>
-                        controller.updateDraft(targetSoc: value),
-                    onEditCurrent: () =>
-                        _editStartSoc(controller, draft.currentSoc),
-                  )
-                else
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
-                    child: SocRangeInput(
-                      key: const ValueKey('target-battery-selector'),
-                      style: ref.watch(effectiveAppearanceProvider).charge,
-                      current: draft.currentSoc,
-                      target: currentTarget,
-                      enabled: !busy,
-                      etaLabel: preview == null
-                          ? null
-                          : _shortDuration(preview.predictedMinutes),
-                      onCurrentChanged: (value) =>
-                          _setStartSoc(controller, value),
-                      onTargetChanged: (value) =>
-                          controller.updateDraft(targetSoc: value),
-                      onEditCurrent: () =>
-                          _editStartSoc(controller, draft.currentSoc),
-                    ),
-                  ),
+                // QA 171 A7: the guide points at the dial's current-reading
+                // readout; the whole dial was too tall for its tooltip.
+                KeyedSubtree(
+                  key:
+                      ref.watch(effectiveAppearanceProvider).charge ==
+                          ChargeStyle.dial
+                      ? null
+                      : GuideRegistry.keyChargeSocInput,
+                  child:
+                      ref.watch(effectiveAppearanceProvider).charge ==
+                          ChargeStyle.dial
+                      ? LuxeSocDial(
+                          key: const ValueKey('target-battery-selector'),
+                          currentReadoutKey: GuideRegistry.keyChargeSocInput,
+                          current: draft.currentSoc,
+                          target: currentTarget,
+                          enabled: !busy,
+                          etaLabel: preview == null
+                              ? null
+                              : _shortDuration(preview.predictedMinutes),
+                          onCurrentChanged: (value) =>
+                              _setStartSoc(controller, value),
+                          onTargetChanged: (value) =>
+                              controller.updateDraft(targetSoc: value),
+                          onEditCurrent: () =>
+                              _editStartSoc(controller, draft.currentSoc),
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+                          child: SocRangeInput(
+                            key: const ValueKey('target-battery-selector'),
+                            style: ref
+                                .watch(effectiveAppearanceProvider)
+                                .charge,
+                            current: draft.currentSoc,
+                            target: currentTarget,
+                            enabled: !busy,
+                            etaLabel: preview == null
+                                ? null
+                                : _shortDuration(preview.predictedMinutes),
+                            onCurrentChanged: (value) =>
+                                _setStartSoc(controller, value),
+                            onTargetChanged: (value) =>
+                                controller.updateDraft(targetSoc: value),
+                            onEditCurrent: () =>
+                                _editStartSoc(controller, draft.currentSoc),
+                          ),
+                        ),
+                ),
                 // QA 170 R-08: the stale-% note sits under the dial it is
                 // about; above it, at large text it pushed the dial off the
                 // first screen.
@@ -869,20 +894,21 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
                     ),
                   ),
                 ],
-                const SizedBox(height: 6),
-                _TargetPresets(
-                  target: currentTarget,
-                  leadAcid: isLeadAcidChemistry(
-                    ref
-                        .watch(vehicleProvider(widget.vehicleId))
-                        .valueOrNull
-                        ?.batteryType,
+                if (!full) const SizedBox(height: 6),
+                if (!full)
+                  _TargetPresets(
+                    target: currentTarget,
+                    leadAcid: isLeadAcidChemistry(
+                      ref
+                          .watch(vehicleProvider(widget.vehicleId))
+                          .valueOrNull
+                          ?.batteryType,
+                    ),
+                    enabled: !busy && !full,
+                    minimum: draft.currentSoc,
+                    onSelected: (value) =>
+                        controller.updateDraft(targetSoc: value),
                   ),
-                  enabled: !busy && !full,
-                  minimum: draft.currentSoc,
-                  onSelected: (value) =>
-                      controller.updateDraft(targetSoc: value),
-                ),
               ],
             ),
           ),
@@ -935,27 +961,30 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
                   ),
                 ),
         ),
-        const SizedBox(height: 18),
-        LuxeReveal(
-          index: 3,
-          key: GuideRegistry.keyChargeStart,
-          child: AIChargeButton(
-            key: preview == null
-                ? const ValueKey('create-plan-button')
-                : const ValueKey('confirm-plan-button'),
-            label: label,
-            emphasis: canStart,
-            enabled: !busy && !full,
-            busy: state.phase == SmartChargingViewPhase.loading,
-            onPressed: preview == null
-                ? () => _requestForecast(state, controller)
-                : canStart
-                ? () => _aiStart(state, controller)
-                : timedFromForecast
-                ? () => _startTimedCharge(state, controller, forecastDuration!)
-                : () => _requestForecast(state, controller),
+        if (!full) ...[
+          const SizedBox(height: 18),
+          LuxeReveal(
+            index: 3,
+            key: GuideRegistry.keyChargeStart,
+            child: AIChargeButton(
+              key: preview == null
+                  ? const ValueKey('create-plan-button')
+                  : const ValueKey('confirm-plan-button'),
+              label: label,
+              emphasis: canStart,
+              enabled: !busy && !full,
+              busy: state.phase == SmartChargingViewPhase.loading,
+              onPressed: preview == null
+                  ? () => _requestForecast(state, controller)
+                  : canStart
+                  ? () => _aiStart(state, controller)
+                  : timedFromForecast
+                  ? () =>
+                        _startTimedCharge(state, controller, forecastDuration!)
+                  : () => _requestForecast(state, controller),
+            ),
           ),
-        ),
+        ],
         if (targetLocked)
           Center(
             child: TextButton.icon(
@@ -979,12 +1008,22 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
               label: const Text('Dự đoán lại'),
             ),
           ),
-        if (note != null || full) ...[
+        if (full) ...[
+          const SizedBox(height: 10),
+          const Text(
+            'Số chưa đúng? Chạm vào số để sửa.',
+            key: ValueKey('full-edit-hint'),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: LuxeColors.muted,
+              fontSize: 12.5,
+              height: 1.4,
+            ),
+          ),
+        ] else if (note != null) ...[
           const SizedBox(height: 10),
           Text(
-            full
-                ? 'Pin đang đầy. Nhập lại mức pin thực tế trên xe để lên kế hoạch.'
-                : note!,
+            note,
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: LuxeColors.champagne,
@@ -1250,9 +1289,23 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
       endsOnTimer: !targetMode,
       sessionEnergyWh: session?.energyUsedWh ?? 0,
       powerW: status?.powerW ?? 0,
-      powerMeasured: status?.powerW != null,
+      powerMeasured: status != null,
       voltageV: status?.voltageV ?? 0,
       currentA: status?.currentA ?? 0,
+      hasReading: status != null,
+      readAt: state.statusSyncedAt,
+      stale: state.statusStale,
+      stopUnsentNote: !state.stopUnsent
+          ? null
+          : () {
+              // The cut-off time the card shows: the timer for a timed
+              // charge, the Shelly ceiling for a target charge.
+              final cutoff = targetMode ? ceilingAt : stopAt;
+              return cutoff == null
+                  ? 'Chưa gửi được lệnh dừng. Ổ vẫn bật.'
+                  : 'Chưa gửi được lệnh dừng. Ổ vẫn bật và tự ngắt lúc '
+                        '${formatClock(cutoff)}.';
+            }(),
       temperatureC: status?.temperatureC,
       timerVerified:
           session?.timerVerified == true || status?.timerRemaining != null,
@@ -1546,7 +1599,7 @@ class _ScreenState extends ConsumerState<SmartChargingControlScreen>
         title: 'Pin đang đầy',
         message:
             'Pin xe đang ${state.draft.currentSoc.round()}%. Vẫn bật sạc '
-            '${_duration(duration.inMinutes)}? Ổ Shelly tự tắt muộn nhất lúc '
+            '${formatChargeDuration(duration)}? Ổ Shelly tự tắt muộn nhất lúc '
             '${_time(stopAt)}.',
         confirmLabel: 'Vẫn sạc',
         danger: false,

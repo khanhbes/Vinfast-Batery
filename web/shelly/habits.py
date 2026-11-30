@@ -10,7 +10,19 @@ from __future__ import annotations
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
+from .charge_model import HEALTH_TEST_MAX_START_PCT
+
 VN = timezone(timedelta(hours=7))
+
+# QA 171 D3: "night" is 21:00 to 06:00 Vietnam time, as in the app.
+NIGHT_START_HOUR = 21
+NIGHT_END_HOUR = 6
+
+
+def is_night(moment: datetime) -> bool:
+    return moment.hour >= NIGHT_START_HOUR or moment.hour < NIGHT_END_HOUR
+
+
 WINDOW_DAYS = 60
 MIN_SESSIONS = 3
 MIN_ENERGY_WH = 30  # below: plugged in and out, not a charge
@@ -50,13 +62,19 @@ def charge_habits(sessions, *, now: datetime, wh_per_pct: float | None = None,
         if not _usable(s) or start < since:
             continue
         end_pct = _end_pct(s)
+        full = s.stop_reason == "battery_full" or (end_pct is not None and end_pct >= FULL_PCT)
         rows.append({
             "start": start.astimezone(VN),
             "end": s.stopped_at.astimezone(VN),
             "startPct": max(0.0, min(100.0, float(s.start_soc))),
             "endPct": end_pct,
             "energyWh": float(s.energy_used_wh or 0),
-            "full": s.stop_reason == "battery_full" or (end_pct is not None and end_pct >= FULL_PCT),
+            "full": full,
+            # QA 171 A8: a low start charged to full on a trusted gauge is the
+            # battery test (same rule as charge_model), not a deep discharge.
+            "healthTest": (not lead_acid and full
+                           and float(s.start_soc) <= HEALTH_TEST_MAX_START_PCT
+                           and getattr(s, "gauge_trust_level", None) == "high"),
             # QA 167: the session's highest plug temperature (was its last).
             "tempC": (getattr(s, "shelly_temperature_max_c", None) if getattr(s, "shelly_temperature_max_c", None)
                       is not None else s.shelly_temperature_c),
@@ -81,8 +99,9 @@ def charge_habits(sessions, *, now: datetime, wh_per_pct: float | None = None,
     depths = [r["endPct"] - r["startPct"] for r in rows if r["endPct"] is not None]
     full = sum(1 for r in rows if r["full"])
     calibration = sum(1 for r in rows if r["full"] and r["calibration"])
-    low = sum(1 for r in rows if r["startPct"] < LOW_PCT)
-    night = sum(1 for r in rows if r["start"].hour >= 22 or r["start"].hour < 6)
+    low = sum(1 for r in rows if r["startPct"] < LOW_PCT and not r["healthTest"])
+    health_tests = sum(1 for r in rows if r["healthTest"])
+    night = sum(1 for r in rows if is_night(r["start"]))
     temps = [float(r["tempC"]) for r in rows if r["tempC"] is not None]
     stats = {
         "perWeek": round(n / weeks, 1),
@@ -94,6 +113,7 @@ def charge_habits(sessions, *, now: datetime, wh_per_pct: float | None = None,
         "calibrationFulls": calibration,
         "extraFullShare": round((full - calibration) / n, 2),
         "lowStartShare": round(low / n, 2),
+        "healthTests": health_tests,
         "nightShare": round(night / n, 2),
         "maxOutletTempC": round(max(temps)) if temps else None,
         "kWh": round(sum(r["energyWh"] for r in rows) / 1000, 2),
@@ -152,6 +172,9 @@ def charge_habits(sessions, *, now: datetime, wh_per_pct: float | None = None,
     if not lead_acid and calibration:
         comments.append({"level": "good", "text":
             f"{calibration} lần sạc đầy để đồng hồ xe chính xác lại, không tính là sạc đầy quá nhiều."})
+    if health_tests:
+        comments.append({"level": "good", "text":
+            f"{health_tests} lần đi xuống thấp rồi sạc đầy là bài kiểm tra pin, không tính là xả sâu."})
     if stats["lowStartShare"] > 0.3:
         score -= 25
         comments.append({"level": "warn", "stat": "lowStartShare", "text":

@@ -28,6 +28,7 @@ import '../../../data/models/vinfast_model_spec.dart';
 import '../../../data/repositories/vehicle_spec_repository.dart';
 import '../../../core/services/notification_center_service.dart';
 import '../../../core/services/app_error_reporter.dart';
+import '../../../core/widgets/app_popup.dart';
 import '../../achievements/services/achievement_signals.dart';
 import '../../../core/services/connection_coordinator.dart';
 import '../../../data/services/charging_training_sync_service.dart';
@@ -80,6 +81,8 @@ class SmartChargingUiState {
     this.livePowerSamples = const [],
     this.statusSyncedAt,
     this.linkLostSince,
+    this.statusStale = false,
+    this.stopUnsent = false,
   });
 
   final SmartChargingViewPhase phase;
@@ -112,6 +115,15 @@ class SmartChargingUiState {
   /// charge continues on the device timer; [chargerStatus] keeps the last
   /// verified reading.
   final DateTime? linkLostSince;
+
+  /// QA 171 A3: the last poll failed, so [chargerStatus] is the last good
+  /// readback (from [statusSyncedAt]). Display only: it never raises a safety
+  /// warning or drives a decision.
+  final bool statusStale;
+
+  /// QA 171 A3: a stop could not be sent for lack of a connection; the plug
+  /// stays on until its own timer. Cleared by a good poll or a stop.
+  final bool stopUnsent;
 
   /// Pure hardware-derived charger status for UI representation
   ChargerDisplayState get displayState {
@@ -235,6 +247,8 @@ class SmartChargingUiState {
     Object? statusSyncedAt = _unset,
     DateTime? now,
     Object? linkLostSince = _unset,
+    bool? statusStale,
+    bool? stopUnsent,
   }) => SmartChargingUiState(
     phase: phase ?? this.phase,
     draft: draft ?? this.draft,
@@ -282,6 +296,8 @@ class SmartChargingUiState {
     linkLostSince: identical(linkLostSince, _unset)
         ? this.linkLostSince
         : linkLostSince as DateTime?,
+    statusStale: statusStale ?? this.statusStale,
+    stopUnsent: stopUnsent ?? this.stopUnsent,
   );
 }
 
@@ -346,13 +362,7 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
            draft: SmartChargingPlanDraft(
              vehicleId: vehicleId,
              currentSoc: currentSoc,
-             targetSoc: (() {
-               final raw = (currentSoc + 30).clamp(1, 100).toDouble();
-               // Ensure at least 5% delta to generate a meaningful prediction
-               return raw < currentSoc + 5
-                   ? (currentSoc + 5).clamp(1, 100).toDouble()
-                   : raw;
-             })(),
+             targetSoc: _defaultTargetSoc(currentSoc),
              hardDeadlineAt: (clock ?? DateTime.now)().add(
                SmartChargerService.maxSessionDuration,
              ),
@@ -540,18 +550,7 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
             100.0,
           ].firstWhere((stop) => stop > current, orElse: () => 100.0);
     if (target <= current || target == state.draft.targetSoc) return;
-    state = state.copyWith(
-      draft: SmartChargingPlanDraft(
-        vehicleId: state.draft.vehicleId,
-        currentSoc: current,
-        targetSoc: target,
-        hardDeadlineAt: state.draft.hardDeadlineAt,
-        strategy: state.draft.strategy,
-        timeMode: state.draft.timeMode,
-        chargingMode: state.draft.chargingMode,
-        estimatedCapacityWh: state.draft.estimatedCapacityWh,
-      ),
-    );
+    state = state.copyWith(draft: state.draft.copyWith(targetSoc: target));
   }
 
   Future<void> _loadLastTargetSoc() async {
@@ -919,6 +918,8 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
           statusSyncedAt: _clock(),
           gatewayError: null,
           safetyWarning: _safetyWarning(status),
+          statusStale: false,
+          stopUnsent: false,
         );
         final session = state.session;
         if (session != null && !session.state.isTerminal) {
@@ -967,7 +968,8 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
         // Keep the last metrics on screen; control stays blocked until fresh.
         state = state.copyWith(
           gatewayError: error.message,
-          chargerStatus: _keepIdleStatus(),
+          chargerStatus: state.chargerStatus,
+          statusStale: true,
           capabilities: SmartChargerCapabilities.unavailable,
         );
       }
@@ -986,7 +988,8 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
       if (!_disposed) {
         state = state.copyWith(
           gatewayError: 'Không thể đọc trạng thái Shelly. Hãy thử lại.',
-          chargerStatus: _keepIdleStatus(),
+          chargerStatus: state.chargerStatus,
+          statusStale: true,
           capabilities: SmartChargerCapabilities.unavailable,
         );
       }
@@ -1084,7 +1087,30 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
       return;
     }
     if ((state.draft.currentSoc - soc).abs() < 0.5) return;
-    updateDraft(currentSoc: soc.clamp(0, 100).toDouble());
+    // QA 171 A1: a target the owner did not touch follows the new level
+    // exactly as a fresh controller would pick it (default, then saved).
+    final current = soc.clamp(0, 100).toDouble();
+    _showDraft(
+      state.draft.copyWith(
+        currentSoc: current,
+        targetSoc: _targetEditedHere ? null : _defaultTargetSoc(current),
+      ),
+    );
+    if (_targetEditedHere) return;
+    final synced = state.preferences?.targetSocByVehicle[state.draft.vehicleId];
+    if (synced != null) {
+      _applySavedTarget(synced);
+    } else {
+      unawaited(_loadLastTargetSoc());
+    }
+  }
+
+  static double _defaultTargetSoc(double currentSoc) {
+    final raw = (currentSoc + 30).clamp(1, 100).toDouble();
+    // At least 5% above the level, so the prediction is meaningful.
+    return raw < currentSoc + 5
+        ? (currentSoc + 5).clamp(1, 100).toDouble()
+        : raw;
   }
 
   /// Present a server-verified relay change on every surface immediately.
@@ -1101,13 +1127,6 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
       uid: ShellyConnectionCoordinator.shared.accountUid,
       vehicleId: state.draft.vehicleId,
     );
-  }
-
-  /// Last readback stays visible after a failed poll only while idle.
-  SmartChargerStatus? _keepIdleStatus() {
-    final session = state.session;
-    final charging = session != null && !session.state.isTerminal;
-    return charging ? null : state.chargerStatus;
   }
 
   String? _safetyWarning(SmartChargerStatus status) {
@@ -1380,20 +1399,15 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
     ChargingTimeMode? timeMode,
     String? chargingMode,
   }) {
-    final old = state.draft;
-    final draft = SmartChargingPlanDraft(
-      vehicleId: old.vehicleId,
-      currentSoc: currentSoc ?? old.currentSoc,
-      targetSoc: targetSoc ?? old.targetSoc,
-      hardDeadlineAt: hardDeadlineAt ?? old.hardDeadlineAt,
-      strategy: strategy ?? old.strategy,
-      timeMode: timeMode ?? old.timeMode,
-      chargingMode: chargingMode ?? old.chargingMode,
-      estimatedCapacityWh: old.estimatedCapacityWh,
-      currentOdoKm: currentOdoKm ?? old.currentOdoKm,
+    final draft = state.draft.copyWith(
+      currentSoc: currentSoc,
+      targetSoc: targetSoc,
+      hardDeadlineAt: hardDeadlineAt,
+      strategy: strategy,
+      timeMode: timeMode,
+      chargingMode: chargingMode,
+      currentOdoKm: currentOdoKm,
     );
-    _idempotencyKey = null;
-
     if (targetSoc != null) {
       _targetEditedHere = true;
       unawaited(
@@ -1416,6 +1430,11 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
       });
     }
 
+    _showDraft(draft);
+  }
+
+  void _showDraft(SmartChargingPlanDraft draft) {
+    _idempotencyKey = null;
     state = state.copyWith(
       draft: draft,
       preview: null,
@@ -1787,10 +1806,11 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
         stack,
         source: 'SmartChargingController.start',
       );
+      final message = await _failedStartMessage(error.message);
       if (!_disposed) {
         state = state.copyWith(
           phase: SmartChargingViewPhase.preview,
-          actionError: error.message,
+          actionError: message,
         );
       }
       return false;
@@ -1800,12 +1820,15 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
         stack,
         source: 'SmartChargingController.start',
       );
+      final message = await _failedStartMessage(
+        'Không thể bật sạc. Hãy kiểm tra kết nối và thử lại.',
+      );
       if (!_disposed) {
         // Unknown outcome: leave "starting" so Stop stays reachable, and
         // read back at once instead of waiting for the next poll (Task 125).
         state = state.copyWith(
           phase: SmartChargingViewPhase.preview,
-          actionError: 'Không thể bật sạc. Hãy kiểm tra kết nối và thử lại.',
+          actionError: message,
         );
         _startConfirmationBurst();
       }
@@ -1831,7 +1854,9 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
     final directMode =
         _repository?.telemetryOwner == SmartChargeTelemetryOwner.clientDirect;
     if (directMode &&
-        (state.chargerStatus == null || state.chargerStatus!.online != true)) {
+        (state.chargerStatus == null ||
+            state.chargerStatus!.online != true ||
+            state.statusStale)) {
       if (!_disposed) {
         state = state.copyWith(
           actionError:
@@ -1861,6 +1886,7 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
           session: result.session ?? session,
           phase: SmartChargingViewPhase.stopping,
           actionError: null,
+          stopUnsent: false,
         );
         _startConfirmationBurst();
         return true;
@@ -1884,6 +1910,7 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
         session: stopped,
         phase: SmartChargingViewPhase.editing,
         actionError: null,
+        stopUnsent: false,
         history: stopped == null
             ? state.history
             : [
@@ -1912,6 +1939,8 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
         state = state.copyWith(
           phase: SmartChargingViewPhase.active,
           actionError: error.message,
+          stopUnsent:
+              error.code == 'connection_failed' || error.code == 'tls_failed',
         );
       }
       return false;
@@ -1927,6 +1956,38 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
     } finally {
       _pendingRelayCommand = false;
     }
+  }
+
+  /// QA 171 A2: after a failed start, one fresh status read. A failure with
+  /// no approved copy says what that read shows instead of the generic line;
+  /// with the relay ON nothing is claimed (the confirmation burst follows).
+  Future<String> _failedStartMessage(String message) async {
+    final repository = _repository;
+    SmartChargerStatus? readback;
+    if (repository != null) {
+      try {
+        readback = await repository.status(vehicleId: state.draft.vehicleId);
+      } catch (_) {}
+    }
+    if (_disposed) return message;
+    if (readback != null) {
+      // The plug card shows the real state at once, as a good poll would.
+      state = state.copyWith(
+        chargerStatus: readback,
+        statusSyncedAt: _clock(),
+        statusStale: false,
+        gatewayError: null,
+        safetyWarning: _safetyWarning(readback),
+      );
+    }
+    if (!AppPopup.showsFallback(message)) return message;
+    if (readback == null) {
+      return 'Chưa bật được ổ và chưa đọc lại được trạng thái. '
+          'Xem thẻ ổ Shelly rồi thử lại.';
+    }
+    return readback.relay
+        ? message
+        : 'Chưa bật được ổ, ổ vẫn đang tắt. Thử lại sau ít phút.';
   }
 
   /// [targetSoc] is the % shown on the timed confirmation (display only;
@@ -2023,10 +2084,11 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
         stack,
         source: 'SmartChargingController.manualOn',
       );
+      final message = await _failedStartMessage(error.message);
       if (!_disposed) {
         state = state.copyWith(
           phase: SmartChargingViewPhase.editing,
-          actionError: error.message,
+          actionError: message,
         );
       }
       return false;
@@ -2036,12 +2098,15 @@ class SmartChargingController extends StateNotifier<SmartChargingUiState> {
         stack,
         source: 'SmartChargingController.manualOn',
       );
+      final message = await _failedStartMessage(
+        'Không thể bật sạc. Hãy kiểm tra kết nối và thử lại.',
+      );
       if (!_disposed) {
         // QA 170 R-71: Vietnamese like Sạc AI, and read the plug back at
         // once: the outcome is unknown, the relay may be on.
         state = state.copyWith(
           phase: SmartChargingViewPhase.editing,
-          actionError: 'Không thể bật sạc. Hãy kiểm tra kết nối và thử lại.',
+          actionError: message,
         );
         _startConfirmationBurst();
       }

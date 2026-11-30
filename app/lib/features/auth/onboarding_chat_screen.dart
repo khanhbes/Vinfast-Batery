@@ -61,6 +61,9 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
   static const _skippedSteps = {3, 4};
   static const visibleSteps = [0, 1, 2, 5, 6, 7, 8];
   int _currentStep = 0;
+
+  /// QA 171 E3: a step opened from the summary returns to the summary.
+  final _summaryEdit = OnboardingSummaryEdit();
   bool _movingForward = true;
   final int _totalSteps = 9;
   int? _socNow;
@@ -245,7 +248,7 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
       case 4:
         return 'Di chuyển quanh phố thường tầm 15-30km. Bạn kéo thanh trượt ước lượng nhé! 🛣️';
       case 5:
-        return 'Mẹo vàng từ Pinova Bot: Sạc trong khoảng 20% - 80% là bí quyết giúp pin LFP bền bỉ suốt 10 năm đấy! ✨';
+        return 'Mẹo vàng từ Pinova Bot: Sạc trong khoảng 20% - 80% là bí quyết giúp pin lithium sắt bền bỉ suốt 10 năm đấy! ✨';
       case 6:
         return 'Chưa có sẵn cục sạc Shelly ở đây? Đừng ngại bấm "Bỏ qua", bạn có thể ghép nối bất cứ lúc nào trong Cài đặt! 🔌';
       case 7:
@@ -530,6 +533,16 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
   void _prevStep() {
     if (_currentStep <= 0) return;
     FocusManager.instance.primaryFocus?.unfocus();
+    if (_summaryEdit.editing &&
+        _currentStep != OnboardingSummaryEdit.summaryStep) {
+      _summaryEdit.end();
+      _updateBotForStep(OnboardingSummaryEdit.summaryStep);
+      setState(() {
+        _movingForward = true;
+        _currentStep = OnboardingSummaryEdit.summaryStep;
+      });
+      return;
+    }
     int prev = _currentStep - 1;
     // Bỏ qua các bước đã có dữ liệu khi back
     while (_skippedSteps.contains(prev)) {
@@ -548,9 +561,19 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
     });
   }
 
+  void _editFromSummary(int step) {
+    HapticFeedback.selectionClick();
+    _summaryEdit.begin();
+    _updateBotForStep(step);
+    setState(() {
+      _movingForward = false;
+      _currentStep = step;
+    });
+  }
+
   void _goToStepOrSkip(int targetStep) {
     if (!mounted) return;
-    int next = targetStep;
+    int next = _summaryEdit.redirect(_currentStep, targetStep);
     // Bỏ qua ngày sinh nếu đã có sẵn
     if (next == 3 && _hadExistingDob) {
       next = 4;
@@ -1012,6 +1035,11 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
       botMood: _botMood,
       botSpeech: _botSpeech,
       onBotTap: _onBotTapped,
+      continueLabel:
+          _summaryEdit.editing &&
+              _currentStep != OnboardingSummaryEdit.summaryStep
+          ? 'Lưu và quay lại'
+          : null,
       onBack: _currentStep > 0 && !_isSubmitting ? _prevStep : null,
       onContinue: !_isSubmitting && _canContinueCurrentStep()
           ? _nextStep
@@ -1712,6 +1740,7 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
           child: _summaryGroup('Xe', [
             _buildSummaryRow(
               label: 'Mẫu xe',
+              editStep: 1,
               value:
                   spec?.modelName ??
                   (_createdVehicleId != null
@@ -1720,24 +1749,28 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
             ),
             _buildSummaryRow(
               label: 'Dung lượng theo danh mục',
+              editStep: 1,
               value: spec == null
                   ? 'Chưa có dữ liệu'
                   : '${(spec.nominalCapacityWh / 1000).toStringAsFixed(1)} kWh',
             ),
             _buildSummaryRow(
               label: 'Tên gợi nhớ',
+              editStep: 2,
               value: _provided(
                 _draft != null ? _draft!.nickname : _nicknameCtrl.text,
               ),
             ),
             _buildSummaryRow(
               label: 'Biển số',
+              editStep: 2,
               value: _provided(
                 _draft != null ? _draft!.licensePlate : _plateCtrl.text,
               ),
             ),
             _buildSummaryRow(
               label: 'Số km đã đi',
+              editStep: 2,
               value: _draft?.initialOdo == null
                   ? 'Chưa cung cấp'
                   : '${groupThousands(_draft!.initialOdo!)} km',
@@ -1750,6 +1783,7 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
           child: _summaryGroup('Pin', [
             _buildSummaryRow(
               label: 'Pin trên đồng hồ xe',
+              editStep: 5,
               value: _socNow == null ? 'Để sau' : '$_socNow%',
             ),
           ]),
@@ -1760,12 +1794,14 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
           child: _summaryGroup('Kết nối và thông báo', [
             _buildSummaryRow(
               label: 'Ổ Shelly',
+              editStep: 6,
               value: _shellyStatus == 'connected'
                   ? 'Đã xác minh trong thiết lập'
                   : 'Chưa thiết lập',
             ),
             _buildSummaryRow(
               label: 'Thông báo',
+              editStep: 7,
               value: _notificationOptIn == true ? 'Đã cho phép' : 'Để sau',
             ),
           ]),
@@ -1800,33 +1836,22 @@ class _OnboardingChatScreenState extends ConsumerState<OnboardingChatScreen> {
     ),
   );
 
-  Widget _buildSummaryRow({required String label, required String value}) {
+  Widget _buildSummaryRow({
+    required String label,
+    required String value,
+    required int editStep,
+  }) {
     final missing =
         value == 'Chưa cung cấp' ||
         value == 'Chưa thiết lập' ||
         value == 'Chưa chọn' ||
         value == 'Chưa có dữ liệu' ||
         value == 'Để sau';
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 11),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 12,
-        runSpacing: 4,
-        children: [
-          Text(label, style: LuxeText.caption),
-          Text(
-            value,
-            textAlign: TextAlign.end,
-            style: TextStyle(
-              color: missing ? LuxeColors.dim : LuxeColors.text,
-              fontSize: 14,
-              fontWeight: missing ? FontWeight.w400 : FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
+    return OnboardingSummaryRow(
+      label: label,
+      value: value,
+      missing: missing,
+      onEdit: () => _editFromSummary(editStep),
     );
   }
 
@@ -1942,6 +1967,91 @@ class _MiniCellPainter extends CustomPainter {
 }
 
 /// Content metadata only: validation and persistence stay in the screen state.
+/// QA 171 E3: edits started from the summary. The step opened that way
+/// returns to the summary instead of going on to the next step; the other
+/// answers stay as they were.
+class OnboardingSummaryEdit {
+  static const summaryStep = 8;
+
+  bool _editing = false;
+  bool get editing => _editing;
+
+  void begin() => _editing = true;
+  void end() => _editing = false;
+
+  /// The step to open when [target] is asked from [current].
+  int redirect(int current, int target) {
+    if (!_editing || current >= summaryStep) return target;
+    // The model step still has the details step after it.
+    if (current == 1 && target == 2) return target;
+    if (target > current) {
+      _editing = false;
+      return summaryStep;
+    }
+    return target;
+  }
+}
+
+/// One line of the summary as a 48 dp button that opens its step.
+class OnboardingSummaryRow extends StatelessWidget {
+  const OnboardingSummaryRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.missing,
+    required this.onEdit,
+  });
+
+  final String label;
+  final String value;
+  final bool missing;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: 'Sửa $label',
+    value: value,
+    excludeSemantics: true,
+    onTap: onEdit,
+    child: InkWell(
+      onTap: onEdit,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          child: Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    Text(label, style: LuxeText.caption),
+                    Text(
+                      value,
+                      textAlign: TextAlign.end,
+                      style: TextStyle(
+                        color: missing ? LuxeColors.dim : LuxeColors.text,
+                        fontSize: 14,
+                        fontWeight: missing ? FontWeight.w400 : FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              const Icon(Icons.edit_rounded, size: 16, color: LuxeColors.dim),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class OnboardingStepCopy {
   final String title;
   final String description;
@@ -2011,7 +2121,11 @@ class OnboardingStepFrame extends StatelessWidget {
     this.botMood,
     this.botSpeech,
     this.onBotTap,
+    this.continueLabel,
   });
+
+  /// Replaces the primary button's wording (QA 171 E3).
+  final String? continueLabel;
 
   final int step;
   final Widget child;
@@ -2252,11 +2366,12 @@ class OnboardingStepFrame extends StatelessWidget {
                                             children: [
                                               Flexible(
                                                 child: Text(
-                                                  step == 8
-                                                      ? 'Hoàn tất'
-                                                      : step == 0
-                                                      ? 'Bắt đầu thiết lập'
-                                                      : 'Tiếp tục',
+                                                  continueLabel ??
+                                                      (step == 8
+                                                          ? 'Hoàn tất'
+                                                          : step == 0
+                                                          ? 'Bắt đầu thiết lập'
+                                                          : 'Tiếp tục'),
                                                   textAlign: TextAlign.center,
                                                 ),
                                               ),

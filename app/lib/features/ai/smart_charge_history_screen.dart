@@ -16,6 +16,7 @@ import '../../core/utils/app_error_formatter.dart';
 import '../../core/utils/number_text.dart';
 import '../../core/widgets/adaptive_detail_rows.dart';
 import '../../core/widgets/app_popup.dart';
+import '../../core/widgets/floating_battery_bot.dart';
 import '../../core/widgets/luxe_kit.dart';
 import '../../core/widgets/luxe_skeleton.dart';
 import '../../core/widgets/responsive_card_grid.dart';
@@ -409,18 +410,23 @@ class _HistoryScreenState extends State<SmartChargeHistoryScreen> {
                 child: CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(20, 14, 16, 14),
-                      sliver: SliverToBoxAdapter(
-                        child: LuxeReveal(
-                          key: GuideRegistry.keyHistoryHeader,
-                          child: _HistoryHeader(
-                            onExport: _export,
-                            exportAllowed: _exportAllowed,
+                    // QA 171 C6: embedded in the Sạc pin tab the heading block is
+                    // gone and the export button sits in the month card.
+                    if (widget.embedded)
+                      const SliverToBoxAdapter(child: SizedBox(height: 8))
+                    else
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(20, 14, 16, 14),
+                        sliver: SliverToBoxAdapter(
+                          child: LuxeReveal(
+                            key: GuideRegistry.keyHistoryHeader,
+                            child: _HistoryHeader(
+                              onExport: _export,
+                              exportAllowed: _exportAllowed,
+                            ),
                           ),
                         ),
                       ),
-                    ),
                     if (active != null)
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
@@ -531,6 +537,10 @@ class _HistoryScreenState extends State<SmartChargeHistoryScreen> {
                         SliverToBoxAdapter(child: _footer(shown, visible)),
                       ],
                     ],
+                    if (widget.embedded)
+                      const SliverToBoxAdapter(
+                        child: SizedBox(height: FloatingBatteryBot.clearance),
+                      ),
                   ],
                 ),
               ),
@@ -609,6 +619,12 @@ class _HistoryScreenState extends State<SmartChargeHistoryScreen> {
                   size: 38,
                   onPressed: _canGoNext ? () => _changeMonth(1) : null,
                 ),
+                if (widget.embedded)
+                  _ExportAction(
+                    onExport: _export,
+                    exportAllowed: _exportAllowed,
+                    size: 48,
+                  ),
               ],
             ),
             const SizedBox(height: 10),
@@ -773,177 +789,259 @@ class _HistoryScreenState extends State<SmartChargeHistoryScreen> {
 
   // ─────────────── Filters ───────────────
 
-  /// "Sạc AI · Dừng sớm"-style summary of the active filters, or null.
-  String? get _activeFilterLabel {
-    final parts = <String>[
-      if (_filter == ChargingStrategy.aiTarget) 'Sạc AI',
-      if (_filter == ChargingStrategy.manualTimed) 'Theo giờ',
-      if (_filter != null &&
-          _filter != ChargingStrategy.aiTarget &&
-          _filter != ChargingStrategy.manualTimed)
-        'Một chế độ sạc',
-      if (_statusFilter == SmartChargeHistorySessionFilter.completed)
-        'Hoàn thành',
-      if (_statusFilter == SmartChargeHistorySessionFilter.stoppedEarly)
-        'Dừng sớm',
-      if (_statusFilter == SmartChargeHistorySessionFilter.partial)
-        'Thiếu số đo',
-    ];
-    return parts.isEmpty ? null : parts.join(' · ');
+  int get _filterCount =>
+      (_customRange != null ? 1 : 0) +
+      (_filter != null ? 1 : 0) +
+      (_statusFilter != SmartChargeHistorySessionFilter.all ? 1 : 0);
+
+  String get _kindLabel => switch (_filter) {
+    ChargingStrategy.aiTarget => 'Sạc AI',
+    ChargingStrategy.manualTimed => 'Theo giờ',
+    _ => 'Một chế độ sạc',
+  };
+
+  String get _statusLabel => switch (_statusFilter) {
+    SmartChargeHistorySessionFilter.completed => 'Hoàn thành',
+    SmartChargeHistorySessionFilter.stoppedEarly => 'Dừng sớm',
+    SmartChargeHistorySessionFilter.partial => 'Thiếu số đo',
+    _ => '',
+  };
+
+  String get _rangeLabel => _customRange == null
+      ? ''
+      : '${DateFormat('dd/MM').format(_customRange!.start)} – ${DateFormat('dd/MM/yyyy').format(_customRange!.end)}';
+
+  void _clearRange() => setState(() {
+    _customRange = null;
+    _monthDirection = 0;
+    _visibleCount = 20;
+  });
+
+  void _clearStatus() => setState(() {
+    _visibleCount = 20;
+    _statusFilter = SmartChargeHistorySessionFilter.all;
+  });
+
+  void _clearAllFilters() {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _filter = null;
+      _statusFilter = SmartChargeHistorySessionFilter.all;
+      _customRange = null;
+      _monthDirection = 0;
+      _visibleCount = 20;
+    });
+    _load(reset: true, clearItems: true);
   }
 
+  /// QA 171 C6: one row (scope + "Lọc"); the options live in a sheet and the
+  /// active ones show as removable chips.
   Widget _filters() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (_activeFilterLabel != null)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-          child: LuxeNotice(
-            key: const ValueKey('history-active-filter'),
-            icon: Icons.filter_alt_rounded,
-            color: LuxeColors.champagne,
-            message:
-                'Đang lọc: $_activeFilterLabel. Các phiên khác đang bị ẩn.',
-            action: TextButton(
-              key: const ValueKey('history-clear-filter'),
-              onPressed: () {
-                HapticFeedback.selectionClick();
-                setState(() {
-                  _filter = null;
-                  _statusFilter = SmartChargeHistorySessionFilter.all;
-                  _visibleCount = 20;
-                });
-                _load(reset: true, clearItems: true);
-              },
-              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-              child: const Text('Bỏ lọc'),
-            ),
-          ),
-        ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: HistoryScopeToggle(
-          allVehicles: _allVehicles,
-          onChanged: (value) {
-            HapticFeedback.selectionClick();
-            _allVehicles = value;
-            _cursor = null;
-            _load(reset: true, clearItems: true);
-          },
-        ),
-      ),
-      const SizedBox(height: 10),
-      // Wrapped, not a horizontal scroller: chips beyond the right edge hid
-      // an active filter (QA 128).
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Wrap(
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        child: Row(
           children: [
-            HistoryChip(
-              icon: Icons.date_range_rounded,
-              label: _customRange == null
-                  ? 'Chọn khoảng ngày'
-                  : '${DateFormat('dd/MM').format(_customRange!.start)} – ${DateFormat('dd/MM/yyyy').format(_customRange!.end)}',
-              selected: _customRange != null,
-              onTap: _pickDateRange,
-            ),
-            if (_customRange != null) ...[
-              const SizedBox(width: 6),
-              HistoryGlassButton(
-                icon: Icons.close_rounded,
-                tooltip: 'Trở về tháng hiện tại',
-                size: 38,
-                onPressed: () => setState(() {
-                  _customRange = null;
-                  _monthDirection = 0;
-                  _visibleCount = 20;
-                }),
+            Expanded(
+              child: HistoryScopeToggle(
+                allVehicles: _allVehicles,
+                onChanged: (value) {
+                  HapticFeedback.selectionClick();
+                  _allVehicles = value;
+                  _cursor = null;
+                  _load(reset: true, clearItems: true);
+                },
               ),
-            ],
+            ),
+            const SizedBox(width: 10),
+            LuxeFilterChip(
+              key: const ValueKey('history-filter-button'),
+              icon: Icons.tune_rounded,
+              label: _filterCount == 0 ? 'Lọc' : 'Lọc · $_filterCount',
+              selected: _filterCount > 0,
+              onTap: _openFilterSheet,
+            ),
           ],
         ),
       ),
-      // QA 170 R-39 (owner's choice): two labelled rows, each with its own
-      // "Tất cả": the kind of charge (pick one) and the outcome (pick one).
-      // "Bỏ lọc" above still clears both.
-      const SizedBox(height: 10),
-      _filterRow('Kiểu sạc', const ValueKey('history-filter-kind'), [
-        _chip('Tất cả', _filter == null, () => _setStrategy(null)),
-        _chip(
-          'Sạc AI',
-          _filter == ChargingStrategy.aiTarget,
-          () => _setStrategy(ChargingStrategy.aiTarget),
+      if (_filterCount > 0)
+        SizedBox(
+          height: 56,
+          child: ListView(
+            key: const ValueKey('history-active-filters'),
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            children: [
+              if (_customRange != null) _activeChip(_rangeLabel, _clearRange),
+              if (_filter != null)
+                _activeChip(_kindLabel, () {
+                  setState(() => _visibleCount = 20);
+                  _setStrategy(null);
+                }),
+              if (_statusFilter != SmartChargeHistorySessionFilter.all)
+                _activeChip(_statusLabel, _clearStatus),
+            ],
+          ),
         ),
-        _chip(
-          'Theo giờ',
-          _filter == ChargingStrategy.manualTimed,
-          () => _setStrategy(ChargingStrategy.manualTimed),
-        ),
-      ]),
-      const SizedBox(height: 8),
-      _filterRow('Kết quả', const ValueKey('history-filter-outcome'), [
-        _chip(
-          'Tất cả',
-          _statusFilter == SmartChargeHistorySessionFilter.all,
-          () => setState(() {
-            _visibleCount = 20;
-            _statusFilter = SmartChargeHistorySessionFilter.all;
-          }),
-        ),
-        _chip(
-          'Hoàn thành',
-          _statusFilter == SmartChargeHistorySessionFilter.completed,
-          () => _setStatus(SmartChargeHistorySessionFilter.completed),
-          dot: LuxeColors.emerald,
-        ),
-        _chip(
-          'Dừng sớm',
-          _statusFilter == SmartChargeHistorySessionFilter.stoppedEarly,
-          () => _setStatus(SmartChargeHistorySessionFilter.stoppedEarly),
-          dot: historyAmber,
-        ),
-        _chip(
-          'Thiếu số đo',
-          _statusFilter == SmartChargeHistorySessionFilter.partial,
-          () => _setStatus(SmartChargeHistorySessionFilter.partial),
-          dot: LuxeColors.platinumMid,
-        ),
-      ]),
       const SizedBox(height: 6),
     ],
   );
 
-  Widget _filterRow(String label, Key key, List<Widget> chips) => Padding(
-    key: key,
-    padding: const EdgeInsets.symmetric(horizontal: 16),
-    child: Wrap(
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(right: 10),
-          child: Text(label.toUpperCase(), style: LuxeText.eyebrow),
-        ),
-        ...chips,
-      ],
+  Widget _activeChip(String label, VoidCallback onRemove) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: Semantics(
+      button: true,
+      label: 'Bỏ lọc $label',
+      excludeSemantics: true,
+      onTap: onRemove,
+      child: LuxeFilterChip(
+        key: ValueKey('history-active-$label'),
+        icon: Icons.close_rounded,
+        label: label,
+        selected: true,
+        check: false,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onRemove();
+        },
+      ),
     ),
   );
 
-  Widget _chip(String label, bool selected, VoidCallback onTap, {Color? dot}) =>
-      Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: HistoryChip(
-          label: label,
-          selected: selected,
-          dot: dot,
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onTap();
-          },
-        ),
-      );
+  Future<void> _openFilterSheet() => showLuxeSheet<void>(
+    context,
+    builder: (sheetContext) => StatefulBuilder(
+      builder: (sheetContext, setSheet) {
+        Widget chip(
+          String label,
+          bool selected,
+          VoidCallback onTap, {
+          Color? dot,
+        }) => Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: LuxeFilterChip(
+            label: label,
+            selected: selected,
+            dot: dot,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onTap();
+              setSheet(() {});
+            },
+          ),
+        );
+        Widget section(String title, Key key, List<Widget> chips) => Column(
+          key: key,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 14, bottom: 6),
+              child: Text(title, style: LuxeText.eyebrow),
+            ),
+            Wrap(runSpacing: 8, children: chips),
+          ],
+        );
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Lọc lịch sử', style: LuxeText.title),
+                section('Khoảng ngày', const ValueKey('history-filter-range'), [
+                  LuxeFilterChip(
+                    icon: Icons.date_range_rounded,
+                    label: _customRange == null
+                        ? 'Chọn khoảng ngày'
+                        : _rangeLabel,
+                    selected: _customRange != null,
+                    onTap: () async {
+                      await _pickDateRange();
+                      setSheet(() {});
+                    },
+                  ),
+                ]),
+                section('Kiểu sạc', const ValueKey('history-filter-kind'), [
+                  chip(
+                    'Sạc AI',
+                    _filter == ChargingStrategy.aiTarget,
+                    () => _setStrategy(
+                      _filter == ChargingStrategy.aiTarget
+                          ? null
+                          : ChargingStrategy.aiTarget,
+                    ),
+                  ),
+                  chip(
+                    'Theo giờ',
+                    _filter == ChargingStrategy.manualTimed,
+                    () => _setStrategy(
+                      _filter == ChargingStrategy.manualTimed
+                          ? null
+                          : ChargingStrategy.manualTimed,
+                    ),
+                  ),
+                ]),
+                section('Kết quả', const ValueKey('history-filter-outcome'), [
+                  chip(
+                    'Hoàn thành',
+                    _statusFilter == SmartChargeHistorySessionFilter.completed,
+                    () => _setStatus(SmartChargeHistorySessionFilter.completed),
+                    dot: LuxeColors.emerald,
+                  ),
+                  chip(
+                    'Dừng sớm',
+                    _statusFilter ==
+                        SmartChargeHistorySessionFilter.stoppedEarly,
+                    () => _setStatus(
+                      SmartChargeHistorySessionFilter.stoppedEarly,
+                    ),
+                    dot: historyAmber,
+                  ),
+                  chip(
+                    'Thiếu số đo',
+                    _statusFilter == SmartChargeHistorySessionFilter.partial,
+                    () => _setStatus(SmartChargeHistorySessionFilter.partial),
+                    dot: LuxeColors.platinumMid,
+                  ),
+                ]),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        key: const ValueKey('history-clear-filter'),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed: () {
+                          _clearAllFilters();
+                          setSheet(() {});
+                        },
+                        child: const Text('Xóa lọc'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        key: const ValueKey('history-filter-done'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed: () => Navigator.of(sheetContext).pop(),
+                        child: const Text('Xong'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
 
   // ─────────────── Timeline ───────────────
 
@@ -1261,7 +1359,7 @@ class _HistoryScreenState extends State<SmartChargeHistoryScreen> {
               OutlinedButton.icon(
                 onPressed: () => Navigator.pop(context, ChargeReportFormat.csv),
                 icon: const Icon(Icons.table_view_rounded),
-                label: const Text('Xuất CSV'),
+                label: const Text('Xuất tệp bảng tính'),
               ),
             ],
           ),
@@ -1408,34 +1506,50 @@ class _HistoryHeader extends StatelessWidget {
         ),
       ),
       const SizedBox(width: 12),
+      _ExportAction(onExport: onExport, exportAllowed: exportAllowed),
+    ],
+  );
+}
+
+/// The export button; the PRO pill and its caption when the plan lacks it.
+class _ExportAction extends StatelessWidget {
+  const _ExportAction({
+    required this.onExport,
+    required this.exportAllowed,
+    this.size = 44,
+  });
+  final VoidCallback onExport;
+  final bool exportAllowed;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
       // QA 150: a lone PRO pill over the button read as "History is Pro".
       // The button stays visible; the caption says what the pill is for.
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          PremiumLocked(
-            feature: PremiumFeature.historyExport,
-            allowed: exportAllowed,
-            tagAlignment: AlignmentDirectional.topEnd,
-            tagPadding: EdgeInsets.zero,
-            child: HistoryGlassButton(
-              icon: Icons.ios_share_rounded,
-              tooltip: 'Xuất báo cáo',
-              onPressed: onExport,
-            ),
-          ),
-          if (!exportAllowed) ...[
-            const SizedBox(height: 4),
-            const ExcludeSemantics(
-              child: Text(
-                'Xuất tệp',
-                key: ValueKey('history-export-caption'),
-                style: LuxeText.caption,
-              ),
-            ),
-          ],
-        ],
+      PremiumLocked(
+        feature: PremiumFeature.historyExport,
+        allowed: exportAllowed,
+        tagAlignment: AlignmentDirectional.topEnd,
+        tagPadding: EdgeInsets.zero,
+        child: HistoryGlassButton(
+          icon: Icons.ios_share_rounded,
+          tooltip: 'Xuất báo cáo',
+          size: size,
+          onPressed: onExport,
+        ),
       ),
+      if (!exportAllowed) ...[
+        const SizedBox(height: 4),
+        const ExcludeSemantics(
+          child: Text(
+            'Xuất tệp',
+            key: ValueKey('history-export-caption'),
+            style: LuxeText.caption,
+          ),
+        ),
+      ],
     ],
   );
 }
@@ -2058,7 +2172,7 @@ class _DetailState extends State<SmartChargeSessionDetailScreen> {
         ])
           Padding(
             padding: const EdgeInsets.only(right: 8),
-            child: HistoryChip(
+            child: LuxeFilterChip(
               label: label,
               selected: _metric == metric,
               onTap: () {

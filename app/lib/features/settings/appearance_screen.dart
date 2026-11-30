@@ -93,8 +93,9 @@ class AppearanceScreen extends ConsumerWidget {
                         'đứng yên và tiết kiệm pin. Luôn đứng yên khi điện '
                         'thoại bật Giảm chuyển động.',
                   ),
-                  trailing: Switch(
+                  trailing: LuxeSwitch(
                     value: effects,
+                    semanticLabel: 'Màu Aurora chuyển động',
                     onChanged: notifier.setUltraEffects,
                   ),
                   onTap: () => notifier.setUltraEffects(!effects),

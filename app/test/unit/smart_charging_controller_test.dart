@@ -93,7 +93,7 @@ void main() {
   });
 
   test(
-    'failed status refresh removes stale telemetry but preserves session',
+    'failed status refresh keeps the last readback as stale and the session',
     () async {
       final service = FakeSmartChargerService()..current = session();
       final controller = build(service);
@@ -102,11 +102,12 @@ void main() {
       expect(controller.state.session?.sessionId, 'session-1');
       service.offline = true;
       await controller.refresh();
-      expect(controller.state.chargerStatus, isNull);
+      // QA 171 A3: the last readback stays (marked stale), display only.
+      expect(controller.state.chargerStatus?.online, true);
+      expect(controller.state.statusStale, true);
       expect(controller.state.capabilities.canManualOn, false);
       expect(controller.state.session?.sessionId, 'session-1');
       expect(controller.state.gatewayError, isNotNull);
-      expect(controller.state.displayState, ChargerDisplayState.error);
       controller.dispose();
     },
   );
@@ -118,7 +119,7 @@ void main() {
     await controller.initialize();
     service.offline = true;
     await controller.refresh();
-    expect(controller.state.chargerStatus, isNull);
+    expect(controller.state.statusStale, true);
     service.offline = false;
     await Future<void>.delayed(const Duration(milliseconds: 5300));
     expect(controller.state.chargerStatus?.online, true);
@@ -230,7 +231,12 @@ void main() {
     await controller.createPreview();
     expect(await controller.start(confirmed: true), isFalse);
     expect(controller.state.phase, SmartChargingViewPhase.preview);
-    expect(controller.state.actionError, contains('version conflict'));
+    // QA 171 A2: a raw server message has no approved copy; the plug read
+    // back OFF, so that is what the owner is told.
+    expect(
+      controller.state.actionError,
+      'Chưa bật được ổ, ổ vẫn đang tắt. Thử lại sau ít phút.',
+    );
     controller.dispose();
   });
 

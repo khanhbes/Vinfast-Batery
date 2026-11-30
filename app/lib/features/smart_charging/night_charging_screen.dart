@@ -15,8 +15,11 @@ import '../../core/widgets/luxe_time_picker.dart';
 import '../../data/models/entitlement.dart';
 import '../../data/models/vehicle_model.dart';
 import '../../data/services/charge_estimator.dart';
+import '../../data/services/notification_service.dart';
 import '../../data/services/shelly_connection_coordinator.dart';
+import '../utilities/utility_tile_cache.dart';
 import 'night_nudge.dart';
+import 'night_nudge_scheduler.dart';
 import 'smart_charger_setup_hub_screen.dart';
 import '../ai/dashboard_scan_screen.dart';
 import '../ai/widgets/edit_current_battery_sheet.dart';
@@ -250,7 +253,23 @@ class _NightChargingScreenState extends ConsumerState<NightChargingScreen> {
 
   void _setNudge(bool on) {
     setState(() => _nudge = on);
-    NightNudge.setEnabled(on).catchError((Object _) {});
+    // QA 171 A5: the 21:00 notification follows this switch at once.
+    final scheduler = ref.read(nightNudgeSchedulerProvider);
+    NightNudge.setEnabled(on)
+        .catchError((Object _) {})
+        .whenComplete(() => scheduler.request(force: true));
+    if (on) {
+      NotificationService()
+          .canNotify()
+          .then((allowed) {
+            if (!allowed) {
+              AppPopup.showMessage(
+                'Hãy bật quyền thông báo cho Pinova để nhận nhắc.',
+              );
+            }
+          })
+          .catchError((Object _) {});
+    }
   }
 
   /// QA 170 R-69: the last load failed, so "no plan" is not known.
@@ -290,6 +309,7 @@ class _NightChargingScreenState extends ConsumerState<NightChargingScreen> {
   Future<void> _load() async {
     try {
       final plan = await _api.get(widget.vehicleId);
+      await UtilityTileCache.recordNightPlan(widget.vehicleId, plan);
       if (!mounted) return;
       setState(() {
         _plan = plan;
@@ -361,8 +381,10 @@ class _NightChargingScreenState extends ConsumerState<NightChargingScreen> {
         targetSoc: _target,
         wake: _wake,
       );
+      await UtilityTileCache.recordNightPlan(widget.vehicleId, plan);
       if (!mounted) return;
       setState(() => _plan = plan);
+      unawaited(ref.read(nightNudgeSchedulerProvider).request(force: true));
       AppPopup.showSuccess(
         plan?.state == 'started'
             ? 'Đã bắt đầu sạc đêm'
@@ -385,7 +407,9 @@ class _NightChargingScreenState extends ConsumerState<NightChargingScreen> {
     setState(() => _busy = true);
     try {
       final plan = await _api.cancel(widget.vehicleId);
+      await UtilityTileCache.recordNightPlan(widget.vehicleId, plan);
       if (mounted) setState(() => _plan = plan);
+      unawaited(ref.read(nightNudgeSchedulerProvider).request(force: true));
     } on PinovaApiException catch (error) {
       AppPopup.showWarning(error.message ?? 'Chưa huỷ được.');
     } finally {
@@ -566,9 +590,9 @@ class _NightChargingScreenState extends ConsumerState<NightChargingScreen> {
                       title: 'Gợi ý vào buổi tối',
                       subtitle: DevViewScope.pick(
                         context,
-                        'Nhắc lúc 21 giờ khi pin thấp',
-                        'Từ 21 giờ, Tổng quan hỏi có hẹn sạc đêm không khi pin '
-                            'từ 75% trở xuống',
+                        'Thông báo lúc 21 giờ khi pin từ 75% trở xuống',
+                        'Từ 21 giờ: thông báo và thẻ ở Tổng quan hỏi có hẹn '
+                            'sạc đêm không khi pin từ 75% trở xuống',
                       ),
                       trailing: LuxeSwitch(
                         value: _nudge,
@@ -660,7 +684,7 @@ class _NightChargingScreenState extends ConsumerState<NightChargingScreen> {
                           'Pin đang ${_current.round()}%, đã gần mức sạc đêm '
                           '$_target%. Sạc đêm cần pin thấp hơn mục tiêu ít nhất 5%'
                           '${_target < 90 && _current <= 85 ? ', hãy chọn mục tiêu cao hơn hoặc để hôm khác' : ', đêm nay chưa cần sạc'}'
-                          '. Nếu số pin chưa đúng, kéo thanh hoặc quét đồng hồ xe.',
+                          '. Nếu số pin chưa đúng, chạm ô Pin hiện tại để nhập hoặc quét đồng hồ xe.',
                     )
                   else
                     // QA 141: short enough to fit (the % was cut off).

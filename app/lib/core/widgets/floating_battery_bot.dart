@@ -13,6 +13,14 @@ import '../theme/plan_style.dart';
 
 /// Widget Mascot nổi (Floating Action Bot) kèm bong bóng thoại chủ động (Proactive Speech Bubble)
 class FloatingBatteryBot extends ConsumerStatefulWidget {
+  /// Layout offset that leaves 28 dp of the tucked (×0.86) 56 dp button
+  /// visible: 56 − 28 − 56 × 0.14 / 2.
+  static const dockedRight = -24.0;
+
+  /// Bottom padding for pages whose last line sits at the button's height:
+  /// the button's height plus 16 dp, so that line scrolls above it.
+  static const clearance = 56.0 + 16.0;
+
   const FloatingBatteryBot({
     super.key,
     this.initialBottom = 20.0,
@@ -99,30 +107,17 @@ class _FloatingBatteryBotState extends ConsumerState<FloatingBatteryBot>
     }
 
     final screenSize = MediaQuery.of(context).size;
-    // QA 170 R-09 (owner's choice): with large text (×1.15 and up) the
-    // full button covered tiles, arrows and "Sạc ngay"; it stays tucked
-    // into the edge, still tappable, and opens only to speak a bubble.
-    final largeText = MediaQuery.textScalerOf(context).scale(14) >= 14 * 1.15;
-    // 29/11/2026 (chủ app chọn): on Sạc pin while a charge runs the full
-    // button sat on the card's number tiles ("Đã nạp"); it stays tucked in.
-    final onChargingTab =
-        charging && ref.watch(currentTabProvider) == AppTab.charge;
-    final isDocked =
-        coordinator.isDocked ||
-        ((largeText || onChargingTab) && !isBubbleVisible);
-    // Docked while the user scrolls down: tucked into the edge so it stops
-    // covering cards and chips ("Cập nhật % pin & ODO", "100% Đầy pin" —
-    // QA 129). QA 141: about 36 × 48 dp stays visible (16 dp was hard to
-    // see and to tap).
+    // QA 171 C2 (owner's choice): at every text size the button is tucked
+    // into the edge whenever no bubble is visible (28 dp of it show, 48 dp
+    // tall) and opens only to speak a bubble, still tappable.
+    final isDocked = !isBubbleVisible;
     // QA 149: off the screen while the user scrolls down (tiles slid under
     // the tucked-in button), back tucked in when the scroll stops.
     final away = coordinator.isScrollingAway && !isBubbleVisible;
-    // On Sạc pin while charging it tucks 4 dp further in: at -16 its edge
-    // met the right tiles of the charging card (device check 29/11/2026).
     final effectiveRight = away
         ? -80.0
         : isDocked
-        ? (onChargingTab && !coordinator.isDocked ? -20.0 : -16.0)
+        ? FloatingBatteryBot.dockedRight
         : _right;
     final effectiveOpacity = away
         ? 0.0

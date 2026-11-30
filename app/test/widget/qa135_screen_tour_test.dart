@@ -59,31 +59,73 @@ void main() {
     final context = await _pump(tester);
     late bool shown;
     await tester.runAsync(() async {
-      shown = await ScreenTour.maybeShow(context, ScreenTour.charge, _steps());
+      shown = await ScreenTour.maybeShow(context, ScreenTour.history, _steps());
     });
     expect(shown, isFalse, reason: 'Overview first');
     await tester.runAsync(
       () => ScreenTour.markSeen(ScreenTour.overviewInstall),
     );
     await tester.runAsync(() async {
-      shown = await ScreenTour.maybeShow(context, ScreenTour.charge, _steps());
+      shown = await ScreenTour.maybeShow(context, ScreenTour.history, _steps());
     });
     expect(shown, isTrue);
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('Bước A'), findsOneWidget);
     // Finishing marks it seen: it never shows again on this install.
     CoachMarkOverlay.dismissActive();
-    await tester.runAsync(() => ScreenTour.markSeen(ScreenTour.charge));
+    await tester.runAsync(() => ScreenTour.markSeen(ScreenTour.history));
     await tester.runAsync(() async {
-      shown = await ScreenTour.maybeShow(context, ScreenTour.charge, _steps());
+      shown = await ScreenTour.maybeShow(context, ScreenTour.history, _steps());
     });
     expect(shown, isFalse);
     // "Xem lại hướng dẫn" forgets every screen guide.
     await tester.runAsync(() => ScreenTour.reset());
     expect(
-      await tester.runAsync(() => ScreenTour.seen(ScreenTour.charge)),
+      await tester.runAsync(() => ScreenTour.seen(ScreenTour.history)),
       isFalse,
     );
+  });
+
+  // QA 171 A7: the Overview guide opens only on request, so the Charge
+  // guide is the one that runs by itself for a new account.
+  testWidgets('the Charge guide does not wait for the Overview guide', (
+    tester,
+  ) async {
+    final context = await _pump(tester);
+    late bool shown;
+    await tester.runAsync(() async {
+      shown = await ScreenTour.maybeShow(context, ScreenTour.charge, _steps());
+    });
+    expect(shown, isTrue);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Bước A'), findsOneWidget);
+  });
+
+  testWidgets('the Charge guide needs every target on screen', (tester) async {
+    final context = await _pump(tester, withB: false);
+    late bool shown;
+    await tester.runAsync(() async {
+      shown = await ScreenTour.maybeShow(context, ScreenTour.charge, _steps());
+    });
+    expect(shown, isFalse);
+    expect(find.text('Bước A'), findsNothing);
+  });
+
+  testWidgets('the other guides still wait for the Overview guide', (
+    tester,
+  ) async {
+    final context = await _pump(tester);
+    for (final id in [
+      ScreenTour.history,
+      ScreenTour.utilities,
+      ScreenTour.settings,
+    ]) {
+      late bool shown;
+      await tester.runAsync(() async {
+        shown = await ScreenTour.maybeShow(context, id, _steps());
+      });
+      expect(shown, isFalse, reason: id);
+    }
   });
 
   testWidgets('steps whose target is not built yet are left out', (

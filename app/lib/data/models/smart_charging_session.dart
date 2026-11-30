@@ -157,6 +157,29 @@ class SmartChargingPlanDraft {
   /// QA 158: the odometer the owner read before charging (optional).
   final double? currentOdoKm;
 
+  /// A copy with the given fields changed; every other field is kept.
+  SmartChargingPlanDraft copyWith({
+    double? currentSoc,
+    double? targetSoc,
+    DateTime? hardDeadlineAt,
+    ChargingStrategy? strategy,
+    ChargingTimeMode? timeMode,
+    String? chargingMode,
+    double? currentOdoKm,
+  }) => SmartChargingPlanDraft(
+    vehicleId: vehicleId,
+    currentSoc: currentSoc ?? this.currentSoc,
+    targetSoc: targetSoc ?? this.targetSoc,
+    hardDeadlineAt: hardDeadlineAt ?? this.hardDeadlineAt,
+    strategy: strategy ?? this.strategy,
+    timeMode: timeMode ?? this.timeMode,
+    chargingMode: chargingMode ?? this.chargingMode,
+    estimatedCapacityWh: estimatedCapacityWh,
+    powerHintW: powerHintW,
+    livePowerW: livePowerW,
+    currentOdoKm: currentOdoKm ?? this.currentOdoKm,
+  );
+
   SmartChargingPlanDraft withPower({double? powerHintW, double? livePowerW}) =>
       SmartChargingPlanDraft(
         vehicleId: vehicleId,

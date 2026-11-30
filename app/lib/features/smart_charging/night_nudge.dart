@@ -11,6 +11,7 @@ import '../../core/theme/plan_style.dart';
 import '../home/widgets/luxe_dashboard_cards.dart';
 import '../../data/models/entitlement.dart';
 import '../../data/services/shelly_connection_coordinator.dart';
+import '../utilities/utility_tile_cache.dart';
 import 'night_charging_screen.dart';
 
 /// When the app offers a night charge by itself (QA 152, owner's request):
@@ -21,7 +22,16 @@ abstract final class NightNudge {
   static const enabledKey = 'night_nudge_enabled';
   static const dismissedKey = 'night_nudge_dismissed';
 
-  /// The evening window: 21:00 until 02:00.
+  /// "Night" for the charging habits: 21:00 to 06:00 (QA 171 D3), the same
+  /// window as the server's `nightShare` (`web/shelly/habits.py`).
+  static const nightStartHour = 21;
+  static const nightEndHour = 6;
+  static bool isNightHour(int hour) =>
+      hour >= nightStartHour || hour < nightEndHour;
+
+  /// The evening window of the Overview card: 21:00 until 02:00. It is the
+  /// early part of the night: after 02:00 there is no longer time for a
+  /// night charge (QA 171 D3).
   static bool isNight(DateTime now) => now.hour >= 21 || now.hour < 2;
 
   /// One key per night: 00:30 still belongs to the evening before it.
@@ -51,6 +61,37 @@ abstract final class NightNudge {
       soc <= maxSoc &&
       isNight(now) &&
       dismissedNight != nightOf(now);
+
+  /// QA 171 A5: the next 21:00 (Asia/Ho_Chi_Minh) as an instant, when the
+  /// app should hold ONE local notification offering a night charge: every
+  /// condition of [shouldOffer] except the evening window and "dismissed".
+  /// [planFree] is what the server said about an armed or started night plan;
+  /// unknown (null) never schedules.
+  static DateTime? nextNotification({
+    required DateTime now,
+    required bool enabled,
+    required bool allowed,
+    required bool shellyLinked,
+    required bool hasBatteryData,
+    required num soc,
+    required bool charging,
+    required bool? planFree,
+  }) {
+    if (!enabled ||
+        !allowed ||
+        !shellyLinked ||
+        !hasBatteryData ||
+        charging ||
+        soc > maxSoc ||
+        planFree != true) {
+      return null;
+    }
+    const vnOffset = Duration(hours: 7);
+    final vn = now.toUtc().add(vnOffset);
+    var day = DateTime.utc(vn.year, vn.month, vn.day, 21);
+    if (!vn.isBefore(day)) day = day.add(const Duration(days: 1));
+    return day.subtract(vnOffset);
+  }
 
   static Future<bool> isEnabled() async =>
       (await SharedPreferences.getInstance()).getBool(enabledKey) ?? true;
@@ -114,6 +155,7 @@ class _NightNudgeCardState extends ConsumerState<NightNudgeCard> {
       final plan = await ref
           .read(nightChargingApiProvider)
           .get(widget.vehicleId);
+      await UtilityTileCache.recordNightPlan(widget.vehicleId, plan);
       if (mounted) {
         setState(
           () => _planFree = !(plan?.armed == true || plan?.state == 'started'),

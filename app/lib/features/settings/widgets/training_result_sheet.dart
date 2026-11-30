@@ -57,6 +57,11 @@ class TrainingResultSheet extends StatelessWidget {
     return _verdict(report, e) + weak;
   }
 
+  /// QA 171 C5: the outcome in plain words, no figures, for the card.
+  static String plainVerdict(TrainingReport report) => report.promoted
+      ? 'Đã dùng bản mới.'
+      : 'Bản mới chưa tốt hơn nên vẫn giữ bản đang dùng.';
+
   static String _verdict(TrainingReport report, ModelEvaluation e) {
     final now = e.current.mae;
     final next = e.next.mae;

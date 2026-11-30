@@ -428,7 +428,9 @@ class _Faq extends StatelessWidget {
     (
       'Không nhận được thông báo sạc xong',
       'Bật quyền Thông báo và tắt tối ưu pin cho Pinova (mục "Chạy nền" ở '
-          'trên). Một số máy cần cho phép "Tự khởi động".',
+          'trên). Một số máy cần cho phép "Tự khởi động". Thông báo hẹn sạc đêm '
+          'lúc 21 giờ dựa trên số pin app biết lần cuối; app không đọc được '
+          'pin xe khi đang đóng.',
     ),
     (
       'Sạc có an toàn khi tôi đóng app?',

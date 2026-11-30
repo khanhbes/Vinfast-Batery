@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../theme/luxe_theme.dart';
+import '../theme/plan_style.dart';
 import 'luxe_kit.dart';
 
 /// Placeholder in the shape of what is loading (QA 151): a spinner in an
@@ -25,27 +25,32 @@ class LuxeSkeleton extends StatelessWidget {
   final String? label;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: label ?? 'Đang tải',
-    liveRegion: true,
-    child: ExcludeSemantics(
-      child: LuxeShimmer(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < blocks.length; i++)
-              Container(
-                height: blocks[i],
-                margin: EdgeInsets.only(top: i == 0 ? 0 : 12),
-                decoration: BoxDecoration(
-                  color: LuxeColors.raised,
-                  borderRadius: BorderRadius.circular(i == 0 ? 24 : 20),
+  Widget build(BuildContext context) {
+    final plan = PlanStyle.of(context);
+    return Semantics(
+      label: label ?? 'Đang tải',
+      liveRegion: true,
+      child: ExcludeSemantics(
+        child: LuxeShimmer(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < blocks.length; i++)
+                Container(
+                  height: blocks[i],
+                  margin: EdgeInsets.only(top: i == 0 ? 0 : 12),
+                  // QA 171 C8: the plan's glass, not a fixed grey.
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(colors: plan.glassColors),
+                    border: Border.all(color: plan.glassBorder),
+                    borderRadius: BorderRadius.circular(i == 0 ? 24 : 20),
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

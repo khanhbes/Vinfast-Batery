@@ -2,6 +2,8 @@
 
 Phạm vi: toàn bộ giao diện app bản 2.2.7+250 ở ba gói Free, Pro và Ultra, gồm bố cục, màu, câu chữ, chuyển động, trợ năng và hành trình của người dùng mới. Đây là bản đánh giá, chưa sửa dòng mã nào. Ảnh bằng chứng nằm ở `app/qa-evidence/qa170/` (thư mục này không đưa lên git); danh sách ảnh ở cuối file. Bổ sung chiều 23/11: thử TalkBack thật, mất mạng chủ động, giao diện máy quét và bộ lọc Lịch sử; các mục liên quan đã được cập nhật tại chỗ. Bổ sung cuối chiều 23/11: một phiên sạc thật (bật, mất mạng giữa lúc sạc, dừng), gói Ultra và gói Pro trên tài khoản mới, và đo lượng chữ từng trang. Bổ sung tối 23/11: rà mã app và máy chủ của từng tính năng (chín tiện ích, Tổng quan, Sạc pin, Lịch sử, Pinova Bot, Premium, Cài đặt) về logic, chức năng, cài đặt và tùy biến; chạy bộ test sẵn có; kiểm lại trên OnePlus những mục tài khoản test làm được. Kết quả ở R-47 đến R-71. Bổ sung đêm 23/11: chủ app trả lời ba câu hỏi (cờ cảnh báo đã bật; Thành tựu gói Free chỉ tính 30 ngày là ngoài ý muốn; giao đề xuất quy tắc sạc đầy), xem số thật của tài khoản chủ app trên OnePlus (Thói quen sạc, Giám sát sạc, Sạc đêm), và đọc thêm bộ điều khiển sạc.
 
+**Cập nhật 29/11/2026:** báo cáo này giữ nguyên như lúc đánh giá bản 2.2.7+250. Trạng thái từng mục sau khi sửa (kiểm lại trên bản 2.2.26+269), các phát hiện mới và việc tiếp theo nằm ở `qa171-ke-hoach-2026-11-29.md`.
+
 ## Tóm tắt
 
 Pinova có phần nhìn và độ chăm chút ở mức cao, và trung thực với số liệu (ghi rõ đâu là ước tính, sai số bao nhiêu). Điểm yếu lớn nhất là khoảng cách giữa hai trải nghiệm: chủ xe đã có dữ liệu thấy một app đầy đủ, còn người mới cài (nhất là người chưa có ổ Shelly) gặp nhiều màn trống, nhiều bước hướng dẫn và một tab Sạc pin bị khóa vì số pin giả.

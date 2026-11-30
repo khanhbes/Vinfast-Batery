@@ -8,6 +8,9 @@ import 'package:vinfast_battery/core/widgets/battery_bot_mascot.dart';
 import 'package:vinfast_battery/core/widgets/error_state.dart';
 import 'package:vinfast_battery/core/widgets/luxe_kit.dart';
 import 'package:vinfast_battery/core/widgets/offline_dock.dart';
+import 'package:vinfast_battery/data/models/smart_charger_binding.dart';
+import 'package:vinfast_battery/data/models/smart_charger_status.dart';
+import 'package:vinfast_battery/data/services/shelly_connection_coordinator.dart';
 import 'package:vinfast_battery/features/ai/widgets/active_charging_card_v2.dart';
 
 /// Wi-Fi, never changing (the network is driven by `debugNetwork`).
@@ -28,6 +31,13 @@ class _QuietNetwork implements Connectivity {
 /// the tabs with "Thử lại" (and "Cài đặt mạng" without Internet), a stamp
 /// "Ngoại tuyến · cập nhật lúc …" on every page, and one empty look for a
 /// page with nothing saved. The check runs without the sign-in token.
+Finder _plain(String text) => find.byWidgetPredicate(
+  (widget) =>
+      widget is Text &&
+      (widget.data ?? widget.textSpan?.toPlainText())?.replaceAll(' ', ' ') ==
+          text,
+);
+
 void main() {
   late ProbeOutcome outcome;
   late int probes;
@@ -244,6 +254,109 @@ void main() {
     expect(find.text('Mất kết nối Internet'), findsOneWidget);
     await finish(tester);
   });
+
+  testWidgets('QA 171: stale readings keep their values and the time', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      app(
+        Scaffold(
+          body: SingleChildScrollView(
+            child: ActiveChargingCardV2(
+              currentPercent: 63,
+              targetPercent: 80,
+              remaining: const Duration(minutes: 30),
+              completionTime: '09:30',
+              sessionEnergyWh: 96,
+              powerW: 3,
+              powerMeasured: true,
+              voltageV: 229,
+              currentA: 0.05,
+              temperatureC: null,
+              timerVerified: true,
+              stale: true,
+              readAt: DateTime(2030, 1, 1, 17, 36),
+              onStop: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('XE CHƯA NHẬN ĐIỆN'), findsOneWidget);
+    expect(_plain('229 V'), findsOneWidget);
+    expect(_plain('0.05 A'), findsOneWidget);
+    expect(find.text('Số đọc lúc 17:36'), findsOneWidget);
+  });
+
+  testWidgets('QA 171: never read shows a dash, not 0 V', (tester) async {
+    await tester.pumpWidget(
+      app(
+        Scaffold(
+          body: SingleChildScrollView(
+            child: ActiveChargingCardV2(
+              currentPercent: 63,
+              targetPercent: 80,
+              remaining: const Duration(minutes: 30),
+              completionTime: '09:30',
+              sessionEnergyWh: 96,
+              powerW: 0,
+              voltageV: 0,
+              currentA: 0,
+              temperatureC: null,
+              timerVerified: true,
+              hasReading: false,
+              stale: true,
+              onStop: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('ĐANG SẠC'), findsOneWidget);
+    expect(find.text('—'), findsNWidgets(3));
+    expect(find.text('0'), findsNothing);
+    expect(find.textContaining('Số đọc lúc'), findsNothing);
+    expect(find.text('Đã nạp'), findsOneWidget);
+  });
+
+  test(
+    'QA 171: a plug readback through the server is server contact',
+    () async {
+      await AppConnection.instance.start();
+      await AppConnection.instance.check();
+      expect(AppConnection.instance.value.offline, isTrue);
+      final coordinator = ShellyConnectionCoordinator.shared;
+      coordinator.activateAccount('u1');
+      coordinator.updateServerSnapshot(
+        uid: 'u1',
+        vehicleId: 'v1',
+        binding: const SmartChargerBinding(
+          deviceId: 'dev',
+          displayName: 'Shelly QA',
+          model: 'S3PL-00112EU',
+          provider: 'vault_cloud',
+          mode: SmartChargerConnectionMode.serverCloud,
+          powerMeterVerified: true,
+          safeBootVerified: true,
+          noLoadTestVerified: true,
+        ),
+        status: const SmartChargerStatus(
+          online: true,
+          relay: true,
+          powerW: 3,
+          voltageV: 229,
+          currentA: 0.05,
+          frequencyHz: 50,
+          temperatureC: null,
+          energyWh: 10,
+        ),
+      );
+      expect(AppConnection.instance.value.offline, isFalse);
+      coordinator.activateAccount(null);
+    },
+  );
 
   testWidgets('back online: "Đã kết nối lại", then nothing', (tester) async {
     await tester.pumpWidget(app(const Scaffold(body: SizedBox.expand())));

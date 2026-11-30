@@ -29,7 +29,7 @@ import '../premium/premium_banner.dart';
 import '../support/help_center_screen.dart';
 import '../settings/guide_screen.dart';
 import '../settings/profile_screen.dart';
-import '../settings/settings_screen.dart';
+import '../settings/system_settings_parts.dart';
 import '../settings/vehicle_garage_screen.dart';
 import '../smart_charging/smart_charger_setup_hub_screen.dart';
 import 'widgets/luxe_tile_grid.dart';
@@ -196,177 +196,182 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
 
     return Theme(
       data: LuxeTheme.of(context),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const LuxeBackdrop(),
-          ListView(
-            // QA 143: room under the version footer for the charging pill
-            // and the Pinova Bot button, which float above the list.
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 128),
-            children: [
-              LuxeReveal(
-                child: _ProfileCard(
-                  displayName: '$displayName',
-                  contactInfo: '$contactInfo',
-                  loading: _isLoadingUser,
-                  vehicle: vehicleContext,
-                  chargingPercent: ref.watch(
-                    chargingEstimateProvider(
-                      vehicleContext.vehicle?.vehicleId ?? '',
-                    ),
-                  ),
-                  rank: achievements.rank,
-                  points: achievements.points,
-                  rankProgress: achievements.rankProgress,
-                  onOpenProfile: () async {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const ProfileScreen()),
-                    );
-                    _loadUserData();
-                  },
-                  onSelectVehicle: () => VehiclePickerSheet.show(context, ref),
-                ),
-              ),
-              const SizedBox(height: 14),
-              LuxeReveal(
-                index: 1,
-                key: GuideRegistry.keySettingsPremium,
-                child: const PremiumBanner(),
-              ),
-              const LuxeSectionLabel('PHƯƠNG TIỆN & SẠC'),
-              LuxeReveal(
-                index: 1,
-                child: LuxeTileGrid(
-                  tiles: [
-                    LuxeTile(
-                      icon: Icons.two_wheeler_rounded,
-                      title: 'Xe của tôi',
-                      value: vehicleContext.hasVehicle
-                          ? vehicleContext.displayName
-                          : 'Chưa chọn xe',
-                      onTap: () => _push(const VehicleGarageScreen()),
-                    ),
-                    LuxeTile(
-                      icon: Icons.power_rounded,
-                      title: 'Ổ Shelly',
-                      shelly: true,
-                      onTap: () => _push(const SmartChargerSetupHubScreen()),
-                    ),
-                  ],
-                ),
-              ),
-              LuxeSectionLabel(
-                BetaCapabilities.advancedAi
-                    ? 'HỆ THỐNG & TRÍ TUỆ AI'
-                    : 'HỆ THỐNG',
-              ),
-              LuxeReveal(
-                index: 2,
-                child: LuxeSettingsGroup(
-                  children: [
-                    // QA 170 R-20: one Bot entry (its memory is inside) and
-                    // Giao diện, Thông báo đẩy one level up.
-                    LuxeSettingsRow(
-                      key: const ValueKey('settings-pinova-bot'),
-                      icon: Icons.smart_toy_rounded,
-                      title: 'Pinova Bot',
-                      subtitle: 'Giọng trả lời, mẹo mỗi ngày, bộ nhớ',
-                      onTap: () => AssistantSettingsScreen.open(context),
-                    ),
-                    LuxeSettingsRow(
-                      key: const ValueKey('settings-appearance'),
-                      icon: Icons.palette_rounded,
-                      title: 'Giao diện',
-                      subtitle: AppearanceScreen.summary(
-                        ref.watch(effectiveAppearanceProvider),
+      child: SystemSettingsHost(
+        builder: (context, system) => Stack(
+          fit: StackFit.expand,
+          children: [
+            const LuxeBackdrop(),
+            ListView(
+              // QA 143: room under the version footer for the charging pill
+              // and the Pinova Bot button, which float above the list.
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 128),
+              children: [
+                LuxeReveal(
+                  child: _ProfileCard(
+                    displayName: '$displayName',
+                    contactInfo: '$contactInfo',
+                    loading: _isLoadingUser,
+                    vehicle: vehicleContext,
+                    chargingPercent: ref.watch(
+                      chargingEstimateProvider(
+                        vehicleContext.vehicle?.vehicleId ?? '',
                       ),
-                      onTap: () => _push(const AppearanceScreen()),
                     ),
-                    const PushNotificationsRow(),
-                    if (BetaCapabilities.advancedAi)
-                      LuxeSettingsRow(
-                        icon: Icons.psychology_rounded,
-                        title: 'Trợ lý AI & Dự báo Pin',
-                        subtitle: availability.enabled
-                            ? 'Thuật toán tối ưu sạc & bảo vệ pin'
-                            : availability.reason,
-                        badge: LuxeTag(
-                          availability.enabled ? 'Sẵn sàng' : 'Cần thiết lập',
-                          color: availability.enabled
-                              ? LuxeColors.emerald
-                              : LuxeColors.champagne,
+                    rank: achievements.rank,
+                    points: achievements.points,
+                    rankProgress: achievements.rankProgress,
+                    onOpenProfile: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const ProfileScreen(),
                         ),
-                        onTap: () => _push(const AiModelsScreen()),
+                      );
+                      _loadUserData();
+                    },
+                    onSelectVehicle: () =>
+                        VehiclePickerSheet.show(context, ref),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                LuxeReveal(
+                  index: 1,
+                  key: GuideRegistry.keySettingsPremium,
+                  child: const PremiumBanner(),
+                ),
+                const LuxeSectionLabel('PHƯƠNG TIỆN & SẠC'),
+                LuxeReveal(
+                  index: 1,
+                  child: LuxeTileGrid(
+                    tiles: [
+                      LuxeTile(
+                        icon: Icons.two_wheeler_rounded,
+                        title: 'Xe của tôi',
+                        value: vehicleContext.hasVehicle
+                            ? vehicleContext.displayName
+                            : 'Chưa chọn xe',
+                        onTap: () => _push(const VehicleGarageScreen()),
                       ),
-                    LuxeSettingsRow(
-                      icon: Icons.tune_rounded,
-                      title: 'Cài đặt hệ thống',
-                      subtitle: 'Dữ liệu, phiên bản và thông tin ứng dụng',
-                      onTap: () => _push(const SettingsScreen()),
-                    ),
-                  ],
+                      LuxeTile(
+                        icon: Icons.power_rounded,
+                        title: 'Ổ Shelly',
+                        shelly: true,
+                        onTap: () => _push(const SmartChargerSetupHubScreen()),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const LuxeSectionLabel('HỖ TRỢ & TÀI KHOẢN'),
-              LuxeReveal(
-                index: 3,
-                child: LuxeSettingsGroup(
-                  children: [
-                    LuxeSettingsRow(
-                      key: GuideRegistry.keySettingsHelp,
-                      icon: Icons.support_agent_rounded,
-                      title: 'Trợ giúp & khắc phục sự cố',
-                      subtitle: 'Tự kiểm tra lỗi, sửa nhanh, hỏi đội Pinova',
-                      onTap: () => _push(const HelpCenterScreen()),
-                    ),
-                    LuxeSettingsRow(
-                      key: const ValueKey('more-privacy'),
-                      icon: Icons.privacy_tip_rounded,
-                      title: 'Chính sách bảo mật',
-                      subtitle:
-                          'Dữ liệu nào được dùng, ở đâu, và quyền của bạn',
-                      onTap: () => unawaited(PrivacyConsent.openPolicy()),
-                    ),
-                    LuxeSettingsRow(
-                      key: const ValueKey('more-terms'),
-                      icon: Icons.gavel_rounded,
-                      title: 'Điều khoản sử dụng',
-                      subtitle: 'Quy định khi dùng Pinova và sạc thông minh',
-                      onTap: () => unawaited(PrivacyConsent.openTerms()),
-                    ),
-                    LuxeSettingsRow(
-                      icon: Icons.menu_book_rounded,
-                      title: 'Hướng dẫn sử dụng',
-                      subtitle: 'Tìm chức năng và làm quen từng bước',
-                      onTap: () => _push(const GuideScreen()),
-                    ),
-                    LuxeSettingsRow(
-                      icon: Icons.notifications_none_rounded,
-                      title: 'Trung tâm thông báo',
-                      subtitle: 'Kết quả phiên sạc, cảnh báo và nhắc bảo dưỡng',
-                      trailing: unreadCount > 0
-                          ? _CountBadge(unreadCount)
-                          : null,
-                      onTap: () => _push(const NotificationCenterScreen()),
-                    ),
-                  ],
+                LuxeSectionLabel(
+                  BetaCapabilities.advancedAi
+                      ? 'HỆ THỐNG & TRÍ TUỆ AI'
+                      : 'HỆ THỐNG',
                 ),
-              ),
-              const SizedBox(height: 28),
-              LuxeReveal(
-                index: 4,
-                child: LuxeDangerButton(
-                  label: 'Đăng xuất tài khoản',
-                  onPressed: _handleSignOut,
+                LuxeReveal(
+                  index: 2,
+                  child: LuxeSettingsGroup(
+                    children: [
+                      // QA 170 R-20: one Bot entry (its memory is inside) and
+                      // Giao diện, Thông báo đẩy one level up.
+                      LuxeSettingsRow(
+                        key: const ValueKey('settings-pinova-bot'),
+                        icon: Icons.smart_toy_rounded,
+                        title: 'Pinova Bot',
+                        subtitle: 'Giọng trả lời, mẹo mỗi ngày, bộ nhớ',
+                        onTap: () => AssistantSettingsScreen.open(context),
+                      ),
+                      LuxeSettingsRow(
+                        key: const ValueKey('settings-appearance'),
+                        icon: Icons.palette_rounded,
+                        title: 'Giao diện',
+                        subtitle: AppearanceScreen.summary(
+                          ref.watch(effectiveAppearanceProvider),
+                        ),
+                        onTap: () => _push(const AppearanceScreen()),
+                      ),
+                      const PushNotificationsRow(),
+                      if (BetaCapabilities.advancedAi)
+                        LuxeSettingsRow(
+                          icon: Icons.psychology_rounded,
+                          title: 'Trợ lý AI & Dự báo Pin',
+                          subtitle: availability.enabled
+                              ? 'Thuật toán tối ưu sạc & bảo vệ pin'
+                              : availability.reason,
+                          badge: LuxeTag(
+                            availability.enabled ? 'Sẵn sàng' : 'Cần thiết lập',
+                            color: availability.enabled
+                                ? LuxeColors.emerald
+                                : LuxeColors.champagne,
+                          ),
+                          onTap: () => _push(const AiModelsScreen()),
+                        ),
+                      // QA 171 C15: the develop rows of the old "Cài đặt hệ
+                      // thống" page, only once develop mode is unlocked.
+                      ...system.systemRows,
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 26),
-              const _BrandFooter(),
-            ],
-          ),
-        ],
+                const LuxeSectionLabel('HỖ TRỢ & TÀI KHOẢN'),
+                LuxeReveal(
+                  index: 3,
+                  child: LuxeSettingsGroup(
+                    children: [
+                      LuxeSettingsRow(
+                        key: GuideRegistry.keySettingsHelp,
+                        icon: Icons.support_agent_rounded,
+                        title: 'Trợ giúp & khắc phục sự cố',
+                        subtitle: 'Tự kiểm tra lỗi, sửa nhanh, hỏi đội Pinova',
+                        onTap: () => _push(const HelpCenterScreen()),
+                      ),
+                      LuxeSettingsRow(
+                        key: const ValueKey('more-privacy'),
+                        icon: Icons.privacy_tip_rounded,
+                        title: 'Chính sách bảo mật',
+                        subtitle:
+                            'Dữ liệu nào được dùng, ở đâu, và quyền của bạn',
+                        onTap: () => unawaited(PrivacyConsent.openPolicy()),
+                      ),
+                      LuxeSettingsRow(
+                        key: const ValueKey('more-terms'),
+                        icon: Icons.gavel_rounded,
+                        title: 'Điều khoản sử dụng',
+                        subtitle: 'Quy định khi dùng Pinova và sạc thông minh',
+                        onTap: () => unawaited(PrivacyConsent.openTerms()),
+                      ),
+                      LuxeSettingsRow(
+                        icon: Icons.menu_book_rounded,
+                        title: 'Hướng dẫn sử dụng',
+                        subtitle: 'Tìm chức năng và làm quen từng bước',
+                        onTap: () => _push(const GuideScreen()),
+                      ),
+                      system.aboutRow,
+                      system.dataRow,
+                      LuxeSettingsRow(
+                        icon: Icons.notifications_none_rounded,
+                        title: 'Trung tâm thông báo',
+                        subtitle:
+                            'Kết quả phiên sạc, cảnh báo và nhắc bảo dưỡng',
+                        trailing: unreadCount > 0
+                            ? _CountBadge(unreadCount)
+                            : null,
+                        onTap: () => _push(const NotificationCenterScreen()),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 28),
+                LuxeReveal(
+                  index: 4,
+                  child: LuxeDangerButton(
+                    label: 'Đăng xuất tài khoản',
+                    onPressed: _handleSignOut,
+                  ),
+                ),
+                const SizedBox(height: 26),
+                _BrandFooter(onVersionTap: system.onVersionTap),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -767,19 +772,34 @@ class _CountBadge extends StatelessWidget {
 }
 
 class _BrandFooter extends StatelessWidget {
-  const _BrandFooter();
+  const _BrandFooter({required this.onVersionTap});
+  final Future<void> Function() onVersionTap;
 
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      FutureBuilder<String?>(
-        future: installedVersion,
-        builder: (context, snapshot) => Text(
-          snapshot.data == null
-              ? AppConstants.appName
-              : '${AppConstants.appName} · Phiên bản ${snapshot.data}',
-          textAlign: TextAlign.center,
-          style: LuxeText.label.copyWith(fontSize: 11.5, color: LuxeColors.dim),
+      // QA 171 C15: the seven-tap target of "Chế độ develop" (48 dp tall).
+      GestureDetector(
+        key: const ValueKey('settings-version'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onVersionTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Center(
+            child: FutureBuilder<String?>(
+              future: installedVersion,
+              builder: (context, snapshot) => Text(
+                snapshot.data == null
+                    ? AppConstants.appName
+                    : '${AppConstants.appName} · Phiên bản ${snapshot.data}',
+                textAlign: TextAlign.center,
+                style: LuxeText.label.copyWith(
+                  fontSize: 11.5,
+                  color: LuxeColors.dim,
+                ),
+              ),
+            ),
+          ),
         ),
       ),
       const SizedBox(height: 3),

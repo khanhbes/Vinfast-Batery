@@ -161,7 +161,7 @@ void main() {
       // display order since scrollUntilVisible only scrolls one way.
       await reach(find.text('HÔM NAY'));
       await reach(find.text('Sạc theo giờ'));
-      await reach(find.text('Đã dừng'));
+      await reach(find.text('Dừng sớm'));
       await reach(find.byKey(const ValueKey('history-session-a')));
       if (sameMonth) {
         await reach(find.text('HÔM QUA'));
@@ -175,6 +175,79 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  group('QA 171 C6 embedded history', () {
+    testWidgets('no heading, export in the month card, first card in view', (
+      tester,
+    ) async {
+      await phone(tester, width: 411, height: 914);
+      final controller = _Controller([_session('ai', today)]);
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        host(SmartChargeHistoryScreen(controller: controller, embedded: true)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('NHẬT KÝ NĂNG LƯỢNG'), findsNothing);
+      expect(find.text('Lịch sử sạc'), findsNothing);
+      expect(find.byTooltip('Xuất báo cáo'), findsOneWidget);
+      expect(
+        tester.getSize(find.byTooltip('Xuất báo cáo')).height,
+        greaterThanOrEqualTo(48),
+      );
+      final card = find.byKey(const ValueKey('history-session-ai'));
+      expect(card, findsOneWidget);
+      final rect = tester.getRect(card);
+      expect(rect.top, greaterThanOrEqualTo(0));
+      expect(rect.bottom, lessThanOrEqualTo(914));
+      expect(find.byKey(const ValueKey('history-filter-kind')), findsNothing);
+    });
+
+    testWidgets('the standalone page keeps its heading', (tester) async {
+      await phone(tester, width: 411, height: 914);
+      final controller = _Controller([_session('ai', today)]);
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        host(SmartChargeHistoryScreen(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('NHẬT KÝ NĂNG LƯỢNG'), findsOneWidget);
+    });
+
+    testWidgets('the sheet filters like the old chips and no overflow', (
+      tester,
+    ) async {
+      await phone(tester, width: 320, height: 1400);
+      final controller = _Controller([
+        _session('ai', today),
+        _session(
+          'timer',
+          today.add(const Duration(minutes: 5)),
+          strategy: ChargingStrategy.manualTimed,
+        ),
+      ]);
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        host(
+          SmartChargeHistoryScreen(controller: controller, embedded: true),
+          scale: 2,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('history-filter-button')));
+      await tester.pumpAndSettle();
+      for (final title in ['Khoảng ngày', 'Kiểu sạc', 'Kết quả']) {
+        expect(find.text(title), findsOneWidget);
+      }
+      expect(find.text('Xóa lọc'), findsOneWidget);
+      await tester.tap(find.text('Sạc AI'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('history-filter-done')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('history-session-timer')), findsNothing);
+      expect(find.bySemanticsLabel('Bỏ lọc Sạc AI'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
 
   testWidgets('an active filter is always visible and one tap clears it', (
     tester,
@@ -194,20 +267,27 @@ void main() {
     );
     await tester.pumpAndSettle();
     final list = _vertical();
-    expect(find.byKey(const ValueKey('history-active-filter')), findsNothing);
-    final timerChip = find.text('Theo giờ');
-    await tester.ensureVisible(timerChip);
-    await tester.tap(timerChip);
+    expect(find.byKey(const ValueKey('history-active-filters')), findsNothing);
+    // QA 171 C6: the options are in a sheet, the active ones are chips.
+    final button = find.byKey(const ValueKey('history-filter-button'));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
     await tester.pumpAndSettle();
-    // Task 127: a chip scrolled out of view made a whole month look empty.
-    expect(find.byKey(const ValueKey('history-active-filter')), findsOneWidget);
-    expect(find.textContaining('Đang lọc: Theo giờ'), findsOneWidget);
+    await tester.tap(find.text('Theo giờ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('history-filter-done')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('history-active-filters')),
+      findsOneWidget,
+    );
+    expect(find.text('Lọc · 1'), findsOneWidget);
     expect(find.byKey(const ValueKey('history-session-ai')), findsNothing);
-    final clear = find.byKey(const ValueKey('history-clear-filter'));
-    await tester.ensureVisible(clear);
-    await tester.tap(clear);
+    final chip = find.byKey(const ValueKey('history-active-Theo giờ'));
+    expect(chip, findsOneWidget);
+    await tester.tap(chip);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('history-active-filter')), findsNothing);
+    expect(find.byKey(const ValueKey('history-active-filters')), findsNothing);
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('history-session-ai')),
       200,

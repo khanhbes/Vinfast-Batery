@@ -300,13 +300,15 @@ void main() {
       final train = find.byKey(const ValueKey('train-lần sạc'));
       await _scrollTo(tester, train);
       expect(find.byKey(const ValueKey('model-card-charge')), findsOneWidget);
-      expect(find.text('Đủ dữ liệu mới — nên huấn luyện'), findsOneWidget);
+      // QA 171 C5: ready = enabled button and no "cần thêm" line.
+      expect(tester.widget<ButtonStyleButton>(train).onPressed, isNotNull);
+      expect(find.byKey(const ValueKey('pending-line-lần sạc')), findsNothing);
       await tester.ensureVisible(train);
       await tester.pump();
       await tester.tap(train);
       await _settle(tester);
       expect(service.trained, ['charge/finetune']);
-      expect(find.text('Đang thu thập dữ liệu'), findsWidgets);
+      expect(find.byKey(const ValueKey('pending-line-lần sạc')), findsOneWidget);
       // The trip model has no new rides: its train button is disabled.
       final tripTrain = find.byKey(const ValueKey('train-chuyến'));
       await _scrollTo(tester, tripTrain);

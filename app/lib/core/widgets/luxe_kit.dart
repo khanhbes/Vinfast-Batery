@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../data/models/entitlement.dart';
 import 'offline_dock.dart';
 import '../theme/luxe_theme.dart';
 import '../theme/plan_style.dart';
@@ -960,14 +961,14 @@ class _LuxeShimmerState extends State<LuxeShimmer>
       blendMode: BlendMode.srcATop,
       shaderCallback: (bounds) {
         final x = -1.5 + 3 * _c.value;
+        // QA 171 C8: the shimmer takes a little of the plan's light.
+        final glow = PlanStyle.of(context).glow;
+        final base = Color.lerp(LuxeColors.raised, glow, 0.10)!;
+        final high = Color.lerp(const Color(0xFF2A2C30), glow, 0.22)!;
         return LinearGradient(
           begin: Alignment(x - 0.6, -0.3),
           end: Alignment(x + 0.6, 0.3),
-          colors: const [
-            LuxeColors.raised,
-            Color(0xFF2A2C30),
-            LuxeColors.raised,
-          ],
+          colors: [base, high, base],
           stops: const [0.2, 0.5, 0.8],
         ).createShader(bounds);
       },
@@ -980,7 +981,8 @@ class _LuxeShimmerState extends State<LuxeShimmer>
 // Selection
 // ─────────────────────────────────────────────────────────────────────────
 
-/// Segmented pill with a gliding platinum thumb. Equal-width segments.
+/// Segmented pill with a gliding thumb solid in the plan's colours (QA 171
+/// C1: the one "selected" look of a one-of-few control). Equal-width segments.
 class LuxeSegmented<T> extends StatelessWidget {
   const LuxeSegmented({
     super.key,
@@ -1017,22 +1019,23 @@ class LuxeSegmented<T> extends StatelessWidget {
                 child: FractionallySizedBox(
                   widthFactor: 1 / n,
                   heightFactor: 1,
-                  // QA 141: the chosen segment in the plan's colour; grey
-                  // on grey hid which one was picked.
+                  // QA 171 C1: solid in the plan's colours, like the Charge
+                  // tab's switcher; the label on it is PlanColors.ink.
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(99),
                       gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          context.planAccent.withValues(alpha: 0.30),
-                          context.planAccent.withValues(alpha: 0.12),
-                        ],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: PlanStyle.of(context).accentColors,
                       ),
-                      border: Border.all(
-                        color: context.planAccent.withValues(alpha: 0.6),
-                      ),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x40000000),
+                          blurRadius: 10,
+                          offset: Offset(0, 3),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -1064,7 +1067,7 @@ class LuxeSegmented<T> extends StatelessWidget {
                               duration: glide,
                               style: TextStyle(
                                 color: value == selected
-                                    ? LuxeColors.text
+                                    ? PlanColors.ink
                                     : LuxeColors.muted,
                                 fontSize: 13,
                                 fontWeight: value == selected
@@ -1085,6 +1088,167 @@ class LuxeSegmented<T> extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The one filter chip (QA 171 C1): selected is the plan's accent at about
+/// 22% with an accent border at about 60% and a bright, bold label; the Free
+/// plan's accent is near the text colour, so there a check also marks it.
+/// At least 48 dp tall.
+class LuxeFilterChip extends StatelessWidget {
+  const LuxeFilterChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+    this.dot,
+    this.check = true,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final IconData? icon;
+  final Color? dot;
+
+  /// The check a selected chip shows on the Free plan; off for chips that
+  /// carry their own mark (a close icon).
+  final bool check;
+
+  @override
+  Widget build(BuildContext context) {
+    final plan = PlanStyle.of(context);
+    final accent = plan.accent;
+    final showCheck = check && selected && plan.tier == PlanTier.free;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(99),
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: luxeDuration(context, 240),
+            curve: LuxeMotion.enter,
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(99),
+              color: selected
+                  ? accent.withValues(alpha: 0.22)
+                  : LuxeColors.glass,
+              border: Border.all(
+                color: selected
+                    ? accent.withValues(alpha: 0.6)
+                    : LuxeColors.hairline,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (showCheck) ...[
+                  const Icon(
+                    Icons.check_rounded,
+                    key: ValueKey('filter-chip-check'),
+                    size: 16,
+                    color: LuxeColors.text,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                if (icon != null) ...[
+                  Icon(icon, size: 16, color: LuxeColors.text),
+                  const SizedBox(width: 6),
+                ] else if (dot != null) ...[
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: dot,
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: LuxeColors.text,
+                      fontSize: 13,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Extended floating button in the plan's colours (QA 171 C10): gradient of
+/// the accent colours, label and icon in [PlanColors.ink].
+class LuxeExtendedFab extends StatelessWidget {
+  const LuxeExtendedFab({
+    super.key,
+    required this.onPressed,
+    required this.label,
+    this.icon = Icons.add_rounded,
+  });
+
+  final VoidCallback onPressed;
+  final String label;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(99),
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: PlanStyle.of(context).accentColors,
+      ),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x55000000),
+          blurRadius: 14,
+          offset: Offset(0, 5),
+        ),
+      ],
+    ),
+    child: Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(99),
+        onTap: onPressed,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: PlanColors.ink),
+                const SizedBox(width: 10),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: PlanColors.ink,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Inline notice strip (info / caution / danger) with a hairline rim.

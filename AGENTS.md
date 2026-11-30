@@ -467,13 +467,13 @@ npm run build
 - **Máy quét đồng hồ** gửi một ảnh vùng ngắm lên máy chủ khi sau 2,5 giây chưa khóa được số: chỉ mở khi máy đang chĩa vào đồng hồ xe, hoặc khi đã tắt mạng để xem giao diện.
 - **Thông báo nổi:** tắt tạm (`settings put global heads_up_notifications_enabled 0`, trả lại sau) trước khi chạm; thông báo nổi vừa lọt vào ảnh chụp vừa hứng lệnh chạm ở đầu màn hình. Nhãn trùng ("Sạc AI" vừa là đoạn chuyển mục vừa là chip lọc ở Lịch sử): chọn nút nằm trên cùng.
 - **Gõ chữ qua adb** đi qua bộ gõ Telex ("ex" thành "ẽ"): gõ "exx", rồi đọc lại ô nhập trước khi gửi.
-- **Phiên sạc thử không nối xe** (dưới 30 Wh) tự ẩn khỏi Lịch sử; thẻ báo mất mạng che nút "Dừng sạc" (R-41 trong báo cáo QA 170), thu gọn thẻ trước khi bấm Dừng.
+- **Phiên sạc thử không nối xe** (dưới 30 Wh) tự ẩn khỏi Lịch sử. Từ 2.2.8 thẻ báo mất mạng không che nút "Dừng sạc" nữa (R-41, thấy lại trên máy 29/11); lúc mất mạng lệnh Dừng không tới máy chủ, ổ chỉ tắt theo hẹn giờ của nó.
 - **Back:** chỉ gửi khi thanh tab không hiện và có bằng chứng một trang hay sheet đang mở; "Pinova đang ở trước" là chưa đủ.
 - **TalkBack qua adb:** `input tap` đi vòng qua TalkBack (vẫn là bấm thường). Đặt tiêu điểm bằng một lần chạm qua màn cảm ứng ảo (`uinput`), kích hoạt bằng Alt+Enter qua bàn phím ảo; tắt TalkBack rồi mới `uiautomator dump`.
 - **Đổi tạm cài đặt máy** (`font_scale`; `transition_animation_scale` = 0 để bật Giảm chuyển động): đọc giá trị cũ, trả lại bằng `trap`, đọc lại để xác nhận.
-- **Giới hạn máy:** `screenrecord` lỗi trên OnePlus 9 Pro (Android 14), Xiaomi 17 Ultra quay được 120 khung/giây; `pm clear` bị OxygenOS chặn (gỡ rồi cài lại); `settings put global` bị OnePlus từ chối (không tắt được thông báo nổi qua adb).
+- **Giới hạn máy:** `screenrecord` lỗi trên OnePlus 9 Pro (Android 14), Xiaomi 17 Ultra quay được 120 khung/giây; `pm clear` bị OxygenOS chặn (gỡ rồi cài lại); `settings put global` bị OnePlus từ chối (không tắt được thông báo nổi qua adb). Xiaomi 12S Ultra (Android 14): quay được 120 khung/giây; `uiautomator dump` mất 5–10 giây, nên lệnh chạm theo nhãn đến trễ chừng đó (tính vào khi canh giờ); máy tự khóa thì cửa sổ ở trước là `NotificationShade` và adb không mở khóa được: bật `svc power stayon true` trong lúc kiểm, xong trả `svc power stayon false`.
 - **Tài khoản test không có hồ sơ AI:** lưu cài đặt Giám sát sạc tạo tài liệu `AiVehicleProfiles` thiếu `consentEnabled`, làm tắt quyền học (R-47); "Xóa dữ liệu AI cá nhân" đưa về mặc định. Kho giả trong `web/tests` không gộp tài liệu như Firestore, nên lỗi kiểu này phải thử bằng kho giả có `set(merge=True)`.
-- **Bằng chứng:** ảnh ở `app/qa-evidence/` (không lên git), báo cáo ở `docs/qa_evidence/`. Các vấn đề giao diện còn mở: `docs/qa_evidence/qa170-ra-soat-ui-ux-2026-11-23.md`.
+- **Bằng chứng:** ảnh ở `app/qa-evidence/` (không lên git), báo cáo ở `docs/qa_evidence/`. Các vấn đề giao diện còn mở: `docs/qa_evidence/qa171-ke-hoach-2026-11-29.md` (trạng thái 71 mục của QA 170 trên bản 2.2.26, phát hiện mới N-01 đến N-13, đề xuất phần nhìn V-01 đến V-16); báo cáo gốc: `docs/qa_evidence/qa170-ra-soat-ui-ux-2026-11-23.md`.
 
 ---
 

@@ -261,6 +261,7 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
                               glow: 0.85 + 0.15 * math.sin(t * 2 * math.pi),
                               // QA 136: the stage light takes the plan.
                               light: PlanStyle.of(context).accent,
+                              ambient: PlanStyle.of(context).ambient,
                             ),
                           ),
                         ),
@@ -436,9 +437,24 @@ class _LuxeVehicleHeroState extends State<LuxeVehicleHero>
 
 /// Spotlight pool and a platinum pedestal ellipse.
 class _StagePainter extends CustomPainter {
-  _StagePainter({required this.glow, required this.light});
+  _StagePainter({
+    required this.glow,
+    required this.light,
+    required this.ambient,
+  });
   final double glow;
   final Color light;
+
+  /// The plan's backdrop colour (QA 171 C7): the graphite wall leans toward
+  /// it, keeping its own lightness so dark wheels still stand out.
+  final Color ambient;
+
+  static Color _leaning(Color graphite, Color toward) {
+    final mixed = HSLColor.fromColor(Color.lerp(graphite, toward, 0.4)!);
+    return mixed
+        .withLightness(HSLColor.fromColor(graphite).lightness)
+        .toColor();
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -451,7 +467,11 @@ class _StagePainter extends CustomPainter {
         ..shader = ui.Gradient.linear(
           Offset.zero,
           Offset(0, h),
-          const [Color(0xFF3B3F46), Color(0xFF2B2E33), Color(0xFF1C1E22)],
+          [
+            _leaning(const Color(0xFF3B3F46), ambient),
+            _leaning(const Color(0xFF2B2E33), ambient),
+            _leaning(const Color(0xFF1C1E22), ambient),
+          ],
           const [0.0, 0.62, 1.0],
         ),
     );
@@ -530,7 +550,7 @@ class _StagePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_StagePainter old) =>
-      old.glow != glow || old.light != light;
+      old.glow != glow || old.light != light || old.ambient != ambient;
 }
 
 /// Catalog photo with a soft floor reflection; falls back to the line art.

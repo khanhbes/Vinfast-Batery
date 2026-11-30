@@ -38,7 +38,7 @@ enum PremiumFeature {
     'Sức khỏe pin đầy đủ, biểu đồ thói quen sạc',
   ),
   appearance('appearance', PlanTier.pro, 'Giao diện tùy chọn'),
-  historyExport('history_export', PlanTier.pro, 'Xuất lịch sử CSV'),
+  historyExport('history_export', PlanTier.pro, 'Xuất lịch sử ra tệp bảng tính'),
   widget('widget', PlanTier.pro, 'Widget màn hình chính'),
   learningTrain('learning_train', PlanTier.ultra, 'AI cá nhân'),
   // QA 136: Lộ trình moved from Ultra to Pro.
@@ -166,6 +166,7 @@ class Entitlement {
     this.features = const {},
     this.limits = const {},
     this.pendingPromo,
+    this.source,
     this.enforced = true,
     this.known = false,
     this.serverSupportsBilling = true,
@@ -184,6 +185,10 @@ class Entitlement {
   final Map<String, bool> features;
   final Map<String, int?> limits;
   final PromoQuote? pendingPromo;
+
+  /// How the plan was activated (promo | momo | trial | ...), when the
+  /// server says; the code itself is not part of the answer.
+  final String? source;
   final bool enforced;
 
   /// False until the server (or the phone's cache) answered once.
@@ -252,6 +257,7 @@ class Entitlement {
             e.key.toString(): (e.value as num?)?.toInt(),
       },
       pendingPromo: PromoQuote.fromMap(map['pendingPromo']),
+      source: map['source']?.toString(),
       enforced: map['enforced'] != false,
       known: true,
       momoAvailable: map['payments'] is Map && map['payments']['momo'] == true,
@@ -267,6 +273,7 @@ class Entitlement {
     'features': features,
     'limits': limits,
     'pendingPromo': pendingPromo?.toMap(),
+    'source': source,
     'enforced': enforced,
     'payments': {'momo': momoAvailable},
   };
@@ -280,6 +287,7 @@ class Entitlement {
     features: features,
     limits: limits,
     pendingPromo: promo,
+    source: source,
     enforced: enforced,
     known: known,
     serverSupportsBilling: serverSupportsBilling,

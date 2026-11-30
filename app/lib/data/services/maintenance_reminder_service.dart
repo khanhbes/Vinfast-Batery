@@ -103,7 +103,11 @@ class MaintenanceReminderService {
     SharedPreferences prefs,
     MaintenanceTaskModel task,
     String threshold,
-  ) => prefs.getBool('maint_notified_${task.taskId}_$threshold') ?? false;
+  ) =>
+      (prefs.getBool('maint_notified_${task.taskId}_$threshold') ?? false) ||
+      // QA 171 E1: another phone already reminded (overdue covers due soon).
+      task.reminderState == threshold ||
+      task.reminderState == 'overdue';
 
   Future<void> _announce(
     SharedPreferences prefs,
@@ -138,6 +142,11 @@ class MaintenanceReminderService {
 
     for (final task in tasks) {
       await prefs.setBool('maint_notified_${task.taskId}_$threshold', true);
+      try {
+        await _repo.markReminderSent(task.taskId!, threshold);
+      } catch (_) {
+        // Offline: the local flag is the fallback.
+      }
     }
   }
 

@@ -169,13 +169,9 @@ class _VehicleGarageScreenState extends ConsumerState<VehicleGarageScreen> {
       floatingActionButton:
           _showArchived || _isLoading || _visibleVehicles.isEmpty
           ? null
-          : FloatingActionButton.extended(
+          : LuxeExtendedFab(
               onPressed: _showAddVehicleSheet,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text(
-                'Thêm xe mới',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
+              label: 'Thêm xe mới',
             ),
       scrollTitle: 'Xe của tôi',
       body: CustomScrollView(

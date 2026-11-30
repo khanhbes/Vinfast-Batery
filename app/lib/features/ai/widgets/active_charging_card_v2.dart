@@ -42,12 +42,28 @@ class ActiveChargingCardV2 extends StatefulWidget {
     this.style = ChargeStyle.dial,
     this.anomaly,
     this.powerMeasured = false,
+    this.hasReading = true,
+    this.readAt,
+    this.stale = false,
+    this.stopUnsentNote,
   });
 
   /// QA 170 R-44: [powerW] is a real reading (not the 0 used when the plug
   /// has not reported yet). Under 15 W the card says the bike is not taking
   /// power, the same line the notification and the server use.
   final bool powerMeasured;
+
+  /// QA 171 A3: false when the plug has never been read in this session of
+  /// the app: power, voltage and current show "—" rather than 0.
+  final bool hasReading;
+
+  /// QA 171 A3: when the readings were taken, and whether the last poll
+  /// failed since (they are then the last good ones, shown with that time).
+  final DateTime? readAt;
+  final bool stale;
+
+  /// QA 171 A3: a stop that could not be sent for lack of a connection.
+  final String? stopUnsentNote;
 
   /// The bike draws under 15 W from a plug that is ON.
   bool get notDrawing => powerMeasured && powerW.isFinite && powerW < 15;
@@ -329,19 +345,23 @@ class _ActiveChargingCardV2State extends State<ActiveChargingCardV2>
               final cells = [
                 _Metric(
                   label: 'Công suất',
-                  value: '${widget.powerW.round()}',
-                  unit: 'W',
+                  value: widget.hasReading ? '${widget.powerW.round()}' : '—',
+                  unit: widget.hasReading ? 'W' : '',
                 ),
                 _Metric(
                   label: 'Điện áp',
-                  value: widget.voltageV.toStringAsFixed(0),
-                  unit: 'V',
+                  value: widget.hasReading
+                      ? widget.voltageV.toStringAsFixed(0)
+                      : '—',
+                  unit: widget.hasReading ? 'V' : '',
                 ),
                 _Metric(
                   label: 'Dòng',
                   // QA 170 R-44: two decimals like the plug card (0.04 A read 0.0 A).
-                  value: widget.currentA.toStringAsFixed(2),
-                  unit: 'A',
+                  value: widget.hasReading
+                      ? widget.currentA.toStringAsFixed(2)
+                      : '—',
+                  unit: widget.hasReading ? 'A' : '',
                 ),
                 _Metric(
                   label: 'Đã nạp',
@@ -381,6 +401,28 @@ class _ActiveChargingCardV2State extends State<ActiveChargingCardV2>
               );
             },
           ),
+          if (widget.stale && widget.readAt != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Số đọc lúc ${formatClock(widget.readAt!)}',
+              key: const ValueKey('session-stale-note'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: LuxeColors.muted, fontSize: 12.5),
+            ),
+          ],
+          if (widget.stopUnsentNote != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              widget.stopUnsentNote!,
+              key: const ValueKey('session-stop-unsent'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: LuxeColors.champagne,
+                fontSize: 13,
+                height: 1.4,
+              ),
+            ),
+          ],
           if (widget.temperatureC != null &&
               widget.style != ChargeStyle.detail) ...[
             const SizedBox(height: 10),

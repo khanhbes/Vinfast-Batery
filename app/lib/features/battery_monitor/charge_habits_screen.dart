@@ -1,5 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import '../smart_charging/shelly_needed.dart';
+import '../smart_charging/night_nudge.dart';
+import '../utilities/utility_tile_cache.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/services/pinova_api.dart';
@@ -139,7 +143,20 @@ final chargeAssessmentProvider = FutureProvider.autoDispose
       final data = await PinovaApi().get(
         '/api/learning/${Uri.encodeComponent(vehicleId)}/assessment',
       );
-      return ChargeAssessment.fromMap(data);
+      final assessment = ChargeAssessment.fromMap(data);
+      // QA 171 C4: the Tiện ích tile's line, from what this load found.
+      try {
+        await UtilityTileCache.write(
+          vehicleId,
+          UtilityTileCache.habits,
+          assessment.score == null
+              ? null
+              : 'Điểm ${assessment.score} · ${assessment.sessions} lần sạc',
+        );
+      } on Object {
+        // The line is a courtesy.
+      }
+      return assessment;
     });
 
 const _weekdayShort = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -209,9 +226,44 @@ class _Body extends StatelessWidget {
     // empty score, "cần ít nhất 3 lần sạc" and the plug line; the plug is
     // what is missing, so that line alone (like Giám sát sạc).
     if (assessment.sessions == 0) {
-      return ShellyNeeded(what: 'Thói quen sạc', child: body);
+      return ShellyNeeded(
+        what: 'Thói quen sạc',
+        preview: ShellySamplePreview(
+          key: const ValueKey('shelly-preview-habits'),
+          child: _habitsSample(),
+        ),
+        child: body,
+      );
     }
     return body;
+  }
+
+  /// Fixed sample figures for the preview (QA 171 C3); no network.
+  static Widget _habitsSample() {
+    final sample = ChargeAssessment.fromMap({
+      'sessions': 12,
+      'enough': true,
+      'minSessions': 3,
+      'full': true,
+      'score': 82,
+      'grade': 'good',
+    });
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ScoreCard(assessment: sample),
+        const LuxeSectionLabel('GIỜ CẮM SẠC THEO THỨ'),
+        _Heatmap(
+          rows: [
+            for (var d = 0; d < 7; d++)
+              [
+                for (var h = 0; h < 24; h++)
+                  (h == 21 || h == 22) && d != 5 ? 2 : 0,
+              ],
+          ],
+        ),
+      ],
+    );
   }
 
   Widget _content(BuildContext context) {
@@ -225,9 +277,8 @@ class _Body extends StatelessWidget {
           const SizedBox(height: 12),
           LuxeNotice(
             message:
-                'Cần ít nhất ${a.minSessions} lần sạc trong 60 ngày để đánh '
-                'giá (hiện có ${a.sessions}). Sau mỗi lần sạc, nhập % trên '
-                'đồng hồ xe để kết quả chính xác hơn.',
+                '${chargesNeeded(a.minSessions, a.sessions)}. Sau mỗi lần sạc, '
+                'nhập % trên đồng hồ xe để kết quả chính xác hơn.',
           ),
           // QA 170 R-12: the charges come through the Shelly plug.
           if (a.sessions > 0) ...[
@@ -436,50 +487,75 @@ class _StatsGrid extends StatelessWidget {
         final big = MediaQuery.textScalerOf(context).scale(14) > 20;
         final columns = big || box.maxWidth < 300 ? 1 : 2;
         final w = (box.maxWidth - 10 * (columns - 1)) / columns;
-        return Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (final (key, label, value) in tiles)
-              SizedBox(
-                key: ValueKey('habits-stat-$key'),
-                width: w,
-                child: LuxeGlass(
-                  quiet: !flagged.contains(key),
-                  radius: 16,
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // QA 141: two label lines on every tile in two
-                      // columns, so a row keeps one height when one wraps.
-                      Text(
-                        columns > 1 ? '$label\n' : label,
-                        maxLines: columns > 1 ? 2 : null,
-                        style: LuxeText.caption,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        value,
-                        style: TextStyle(
-                          color: flagged.contains(key)
-                              ? LuxeColors.champagne
-                              : LuxeColors.text,
-                          fontSize: 19,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      if (flagged.contains(key))
-                        Text(
-                          'Cần chú ý',
-                          style: LuxeText.caption.copyWith(
-                            color: LuxeColors.champagne,
-                          ),
-                        ),
-                    ],
+        Widget tile((String, String, String) t) {
+          final (key, label, value) = t;
+          return SizedBox(
+            key: ValueKey('habits-stat-$key'),
+            width: w,
+            child: LuxeGlass(
+              quiet: !flagged.contains(key),
+              radius: 16,
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // QA 141: two label lines on every tile in two
+                  // columns, so a row keeps one height when one wraps.
+                  Text(
+                    columns > 1 ? '$label\n' : label,
+                    maxLines: columns > 1 ? 2 : null,
+                    style: LuxeText.caption,
                   ),
-                ),
+                  const SizedBox(height: 4),
+                  Text(
+                    value,
+                    style: TextStyle(
+                      color: flagged.contains(key)
+                          ? LuxeColors.champagne
+                          : LuxeColors.text,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  if (flagged.contains(key))
+                    Text(
+                      'Cần chú ý',
+                      style: LuxeText.caption.copyWith(
+                        color: LuxeColors.champagne,
+                      ),
+                    ),
+                ],
               ),
+            ),
+          );
+        }
+
+        // QA 171 C11: the tiles of a row are as tall as the taller one.
+        final rows = <Widget>[];
+        for (var i = 0; i < tiles.length; i += columns) {
+          final row = tiles.sublist(i, math.min(i + columns, tiles.length));
+          rows.add(
+            columns == 1
+                ? tile(row.first)
+                : IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var j = 0; j < row.length; j++) ...[
+                          if (j > 0) const SizedBox(width: 10),
+                          tile(row[j]),
+                        ],
+                      ],
+                    ),
+                  ),
+          );
+        }
+        return Column(
+          children: [
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i > 0) const SizedBox(height: 10),
+              rows[i],
+            ],
           ],
         );
       },
@@ -759,13 +835,49 @@ class _WeeklyBars extends StatelessWidget {
 /// When the owner usually plugs in and a battery-friendly plan for it. The
 /// owner applies it: a daily reminder, or (Ultra) a night charging plan,
 /// which still asks for the ON-style confirmation there.
-class _ScheduleCard extends ConsumerWidget {
+class _ScheduleCard extends ConsumerStatefulWidget {
   const _ScheduleCard({required this.schedule, required this.vehicleId});
   final ChargeSchedule schedule;
   final String vehicleId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ScheduleCard> createState() => _ScheduleCardState();
+}
+
+class _ScheduleCardState extends ConsumerState<_ScheduleCard> {
+  /// QA 171 A4: the reminder that is on now, null when none.
+  ChargeHabitReminder? _active;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadActive();
+  }
+
+  Future<void> _loadActive() async {
+    ChargeHabitReminder? active;
+    try {
+      active = await NotificationService().activeChargeHabitReminder();
+    } catch (_) {}
+    if (mounted) setState(() => _active = active);
+  }
+
+  Future<void> _switchOff() async {
+    try {
+      await NotificationService().cancelChargeHabitReminder();
+    } catch (_) {
+      AppPopup.showMessage('Chưa tắt được nhắc. Thử lại sau.');
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _active = null);
+    AppPopup.showMessage('Đã tắt nhắc sạc.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final schedule = widget.schedule;
+    final vehicleId = widget.vehicleId;
     final s = schedule;
     final at = TimeOfDay(hour: s.startHour, minute: 0);
     final clock = '${s.startHour.toString().padLeft(2, '0')}:00';
@@ -774,7 +886,12 @@ class _ScheduleCard extends ConsumerWidget {
         ? 'mọi ngày'
         : s.weekdays.map((d) => _weekdayShort[d]).join(', ');
     // QA 141: the reminder follows the usual days ("hằng ngày" was wrong).
-    final when = everyDay ? 'hằng ngày' : 'mỗi $days';
+    String whenOf(List<int> weekdays) =>
+        weekdays.length >= 7 || weekdays.isEmpty
+        ? 'hằng ngày'
+        : 'mỗi ${weekdays.map((d) => _weekdayShort[d]).join(', ')}';
+    final when = whenOf(s.weekdays);
+    final active = _active;
     final length = s.estimatedMinutes == null
         ? null
         : formatChargeDuration(Duration(minutes: s.estimatedMinutes!));
@@ -799,29 +916,53 @@ class _ScheduleCard extends ConsumerWidget {
             style: LuxeText.caption,
           ),
           const SizedBox(height: 14),
-          OutlinedButton(
-            key: const ValueKey('habits-remind'),
-            onPressed: () async {
-              final ok = await NotificationService()
-                  .scheduleChargeHabitReminder(
-                    at,
-                    targetPct: s.targetPct,
-                    weekdays: s.weekdays,
-                  );
-              AppPopup.showMessage(
-                ok
-                    ? 'Sẽ nhắc bạn sạc lúc $clock $when.'
-                    : 'Hãy bật quyền thông báo cho Pinova để nhận nhắc.',
-              );
-            },
-            child: _ButtonLabel(
-              icon: Icons.alarm_rounded,
-              text: 'Nhắc tôi lúc $clock $when',
+          if (active != null) ...[
+            Text(
+              'Đang nhắc lúc '
+              '${active.hour.toString().padLeft(2, '0')}:'
+              '${active.minute.toString().padLeft(2, '0')} '
+              '${whenOf(active.weekdays)}',
+              key: const ValueKey('habits-remind-active'),
+              style: const TextStyle(
+                color: LuxeColors.text,
+                fontSize: 14,
+                height: 1.4,
+              ),
             ),
-          ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              key: const ValueKey('habits-remind-off'),
+              onPressed: _switchOff,
+              child: const _ButtonLabel(
+                icon: Icons.alarm_off_rounded,
+                text: 'Tắt nhắc',
+              ),
+            ),
+          ] else
+            OutlinedButton(
+              key: const ValueKey('habits-remind'),
+              onPressed: () async {
+                final ok = await NotificationService()
+                    .scheduleChargeHabitReminder(
+                      at,
+                      targetPct: s.targetPct,
+                      weekdays: s.weekdays,
+                    );
+                if (ok) await _loadActive();
+                AppPopup.showMessage(
+                  ok
+                      ? 'Sẽ nhắc bạn sạc lúc $clock $when.'
+                      : 'Hãy bật quyền thông báo cho Pinova để nhận nhắc.',
+                );
+              },
+              child: _ButtonLabel(
+                icon: Icons.alarm_rounded,
+                text: 'Nhắc tôi lúc $clock $when',
+              ),
+            ),
           // QA 150: a daytime habit is not a night plan.
-          if (s.startHour >= 18 || s.startHour < 5) const SizedBox(height: 8),
-          if (s.startHour >= 18 || s.startHour < 5)
+          if (NightNudge.isNightHour(s.startHour)) const SizedBox(height: 8),
+          if (NightNudge.isNightHour(s.startHour))
             PremiumLocked(
               feature: PremiumFeature.nightCharging,
               tagAlignment: AlignmentDirectional.centerEnd,

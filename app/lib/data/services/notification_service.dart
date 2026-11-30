@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -418,22 +422,98 @@ class NotificationService {
   /// switching on still goes through the app's confirmation.
   static const chargeHabitReminderId = 1020;
 
-  Future<bool> scheduleChargeHabitReminder(
-    TimeOfDay at, {
-    required int targetPct,
-    List<int> weekdays = const [],
-  }) async {
-    await initialize();
-    if (!await _hasNotificationPermission()) return false;
-    // QA 141: on the owner's usual days (0 = Monday), not every day when the
-    // habit is "T6, T7". Replaces any earlier habit reminder.
+  static const _habitReminderKeyPrefix = 'charge_habit_reminder.v1.';
+
+  /// Seam for tests: the notifications plugin behind the habit reminder.
+  @visibleForTesting
+  HabitReminderGateway? habitGateway;
+
+  late final HabitReminderGateway _pluginHabitGateway = _PluginHabitGateway(
+    this,
+  );
+
+  HabitReminderGateway get _habit => habitGateway ?? _pluginHabitGateway;
+
+  static String _habitReminderKey() {
+    final uid = Firebase.apps.isEmpty
+        ? null
+        : FirebaseAuth.instance.currentUser?.uid;
+    return '$_habitReminderKeyPrefix${uid ?? 'anon'}';
+  }
+
+  Future<void> _cancelHabitIds() async {
     for (
       var id = chargeHabitReminderId;
       id <= chargeHabitReminderId + 7;
       id++
     ) {
-      await _plugin.cancel(id);
+      await _habit.cancel(id);
     }
+  }
+
+  /// QA 171 A4: switch the habit reminder off (the owner sees it on the
+  /// Thói quen sạc card).
+  Future<void> cancelChargeHabitReminder() async {
+    await _cancelHabitIds();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_habitReminderKey());
+  }
+
+  /// The reminder last scheduled for the signed-in account, or null when
+  /// none is saved or none of its notifications is still pending.
+  Future<ChargeHabitReminder?> activeChargeHabitReminder() async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = _habitReminderKey();
+    final raw = prefs.getString(key);
+    if (raw == null) return null;
+    final saved = ChargeHabitReminder.tryParse(raw);
+    final pending = await _habit.pendingIds();
+    final alive = pending.any(
+      (id) => id >= chargeHabitReminderId && id <= chargeHabitReminderId + 7,
+    );
+    if (saved == null || !alive) {
+      await prefs.remove(key);
+      return null;
+    }
+    return saved;
+  }
+
+  /// QA 171 A5: the one pending "Hẹn sạc đêm nay?" notification.
+  static const idNightNudge = 1030;
+
+  /// Notifications are allowed (initialises the plugin; never prompts).
+  Future<bool> canNotify() => _habit.ready();
+
+  /// One-shot at [at] (an instant); replaces the pending one.
+  Future<bool> scheduleNightNudge({
+    required String vehicleId,
+    required int soc,
+    required DateTime at,
+  }) async {
+    if (!await _habit.ready()) return false;
+    await _habit.cancel(idNightNudge);
+    await _habit.schedule(
+      idNightNudge,
+      'Pin đang khoảng $soc%. Chạm để hẹn sạc tới 80–90% trước giờ bạn dậy.',
+      tz.TZDateTime.from(at, tz.getLocation('Asia/Ho_Chi_Minh')),
+      repeat: ReminderRepeat.none,
+      title: 'Hẹn sạc đêm nay?',
+      payload: 'night_charge/${Uri.encodeComponent(vehicleId)}',
+    );
+    return true;
+  }
+
+  Future<void> cancelNightNudge() => _habit.cancel(idNightNudge);
+
+  Future<bool> scheduleChargeHabitReminder(
+    TimeOfDay at, {
+    required int targetPct,
+    List<int> weekdays = const [],
+  }) async {
+    if (!await _habit.ready()) return false;
+    // QA 141: on the owner's usual days (0 = Monday), not every day when the
+    // habit is "T6, T7". Replaces any earlier habit reminder.
+    await _cancelHabitIds();
     final days = weekdays.where((d) => d >= 0 && d <= 6).toSet().toList()
       ..sort();
     final daily = days.isEmpty || days.length >= 7;
@@ -454,29 +534,23 @@ class NotificationService {
       if (!when.isAfter(now)) {
         when = when.add(Duration(days: day >= 0 ? 7 : 1));
       }
-      await _plugin.zonedSchedule(
+      await _habit.schedule(
         day >= 0 ? chargeHabitReminderId + 1 + day : chargeHabitReminderId,
-        'Đến giờ sạc xe',
         'Theo thói quen của bạn: sạc tới $targetPct% là đủ và tốt cho pin.',
         when,
-        NotificationDetails(
-          iOS: _iosDetails(),
-          android: AndroidNotificationDetails(
-            channelCharge,
-            'Sạc pin',
-            icon: '@drawable/ic_stat_pinova',
-            color: NotificationAccent.current,
-          ),
-        ),
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
-        matchDateTimeComponents: day >= 0
-            ? DateTimeComponents.dayOfWeekAndTime
-            : DateTimeComponents.time,
-        payload: 'smart_charge/current',
+        repeat: day >= 0 ? ReminderRepeat.weekly : ReminderRepeat.daily,
       );
     }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _habitReminderKey(),
+      ChargeHabitReminder(
+        hour: at.hour,
+        minute: at.minute,
+        weekdays: daily ? const [] : days,
+        targetPct: targetPct,
+      ).encode(),
+    );
     return true;
   }
 
@@ -646,5 +720,128 @@ class NotificationService {
   Future<void> cancelAll() async {
     await initialize();
     await _plugin.cancelAll();
+  }
+}
+
+/// The habit reminder as scheduled (QA 171 A4): what the Thói quen sạc card
+/// shows while it is on. [weekdays] is empty for every day (0 = Monday).
+@immutable
+class ChargeHabitReminder {
+  const ChargeHabitReminder({
+    required this.hour,
+    required this.minute,
+    required this.weekdays,
+    required this.targetPct,
+  });
+
+  final int hour;
+  final int minute;
+  final List<int> weekdays;
+  final int targetPct;
+
+  String encode() => jsonEncode({
+    'hour': hour,
+    'minute': minute,
+    'weekdays': weekdays,
+    'targetPct': targetPct,
+  });
+
+  static ChargeHabitReminder? tryParse(String raw) {
+    try {
+      final m = jsonDecode(raw);
+      if (m is! Map) return null;
+      final hour = m['hour'];
+      final minute = m['minute'];
+      final target = m['targetPct'];
+      if (hour is! int || minute is! int || target is! int) return null;
+      return ChargeHabitReminder(
+        hour: hour,
+        minute: minute,
+        weekdays: [
+          for (final d in (m['weekdays'] as List? ?? const []))
+            if (d is int) d,
+        ],
+        targetPct: target,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/// What the habit reminder needs from the notifications plugin.
+@visibleForTesting
+abstract class HabitReminderGateway {
+  /// Initialised, and the owner allowed notifications.
+  Future<bool> ready();
+  Future<void> cancel(int id);
+  Future<void> schedule(
+    int id,
+    String body,
+    tz.TZDateTime when, {
+    required ReminderRepeat repeat,
+    String title = 'Đến giờ sạc xe',
+    String payload = 'smart_charge/current',
+  });
+  Future<List<int>> pendingIds();
+}
+
+/// How a scheduled reminder repeats.
+enum ReminderRepeat { none, daily, weekly }
+
+class _PluginHabitGateway implements HabitReminderGateway {
+  _PluginHabitGateway(this._service);
+  final NotificationService _service;
+
+  @override
+  Future<bool> ready() async {
+    await _service.initialize();
+    return _service._hasNotificationPermission();
+  }
+
+  @override
+  Future<void> cancel(int id) async {
+    await _service.initialize();
+    await _service._plugin.cancel(id);
+  }
+
+  @override
+  Future<void> schedule(
+    int id,
+    String body,
+    tz.TZDateTime when, {
+    required ReminderRepeat repeat,
+    String title = 'Đến giờ sạc xe',
+    String payload = 'smart_charge/current',
+  }) => _service._plugin.zonedSchedule(
+    id,
+    title,
+    body,
+    when,
+    NotificationDetails(
+      iOS: _service._iosDetails(),
+      android: AndroidNotificationDetails(
+        NotificationService.channelCharge,
+        'Sạc pin',
+        icon: '@drawable/ic_stat_pinova',
+        color: NotificationAccent.current,
+      ),
+    ),
+    androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+    uiLocalNotificationDateInterpretation:
+        UILocalNotificationDateInterpretation.absoluteTime,
+    matchDateTimeComponents: switch (repeat) {
+      ReminderRepeat.none => null,
+      ReminderRepeat.daily => DateTimeComponents.time,
+      ReminderRepeat.weekly => DateTimeComponents.dayOfWeekAndTime,
+    },
+    payload: payload,
+  );
+
+  @override
+  Future<List<int>> pendingIds() async {
+    await _service.initialize();
+    final pending = await _service._plugin.pendingNotificationRequests();
+    return [for (final p in pending) p.id];
   }
 }

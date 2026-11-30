@@ -169,7 +169,7 @@ class AchievementsController extends StateNotifier<AchievementsState> {
 
   static const syncInterval = Duration(hours: 6);
   static const fullSyncInterval = Duration(hours: 24);
-  static const _maxPages = 10;
+  static const _maxPages = 100;
 
   AchievementLedgerData _data = AchievementLedgerData();
   Future<void>? _loading;

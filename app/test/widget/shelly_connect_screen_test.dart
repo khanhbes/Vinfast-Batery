@@ -29,8 +29,8 @@ void main() {
     // cannot be checked in this unauthenticated widget test.
     expect(find.text('Ổ Shelly'), findsOneWidget);
     expect(find.text('Thử lại'), findsOneWidget);
-    expect(find.text('Qua Bước 2: Cloud'), findsOneWidget);
-    expect(find.text('Qua Bước 3: Mã Admin'), findsOneWidget);
+    expect(find.text('Qua Tài khoản Shelly'), findsOneWidget);
+    expect(find.text('Qua Mã kết nối'), findsOneWidget);
 
     // Strict Normal Mode security assertion: Never leaks technical credentials
     expect(find.text('Authorization Cloud Key'), findsNothing);
@@ -88,7 +88,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       // Restore failure must leave Cloud and administrator setup recoverable.
-      final cloudStep = find.text('Qua Bước 2: Cloud');
+      final cloudStep = find.text('Qua Tài khoản Shelly');
       await tester.drag(find.byType(ListView).first, const Offset(0, -500));
       await tester.pumpAndSettle();
       await tester.tap(cloudStep);
@@ -106,14 +106,14 @@ void main() {
       expect(cloudSearchBtn, findsOneWidget);
 
       // Switch to Flow 3 (Admin Code) via the visible step tab.
-      final adminTab = find.text('3. Mã kết nối');
+      final adminTab = find.text('Mã kết nối');
       await tester.drag(find.byType(ListView).first, const Offset(0, 260));
       await tester.pump(const Duration(milliseconds: 250));
       await tester.ensureVisible(adminTab);
       await tester.tap(adminTab);
       await tester.pump(const Duration(milliseconds: 1));
 
-      expect(find.text('Nhập mã kết nối từ Admin'), findsOneWidget);
+      expect(find.text('Nhập mã kết nối'), findsOneWidget);
       expect(find.text('Xác nhận mã kết nối'), findsOneWidget);
       expect(find.textContaining('không cần cùng Wi-Fi'), findsOneWidget);
       expect(
@@ -135,7 +135,7 @@ void main() {
       // Scroll back to top and switch to Flow 1 via step tab
       await tester.fling(mainScrollable, const Offset(0, 500), 1000);
       await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.text('1. Wi-Fi gần'));
+      await tester.tap(find.text('Cùng Wi-Fi'));
       await tester.pump(const Duration(milliseconds: 1));
 
       // QA 170 R-12: the buy-and-plug line sits above the tabs now.

@@ -4,7 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vinfast_battery/core/providers/app_providers.dart';
 import 'package:vinfast_battery/core/theme/luxe_theme.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:vinfast_battery/core/utils/number_text.dart';
 import 'package:vinfast_battery/data/models/vehicle_learning_status.dart';
+import 'package:vinfast_battery/data/services/trip_route_service.dart';
 import 'package:vinfast_battery/data/models/vehicle_model.dart';
 import 'package:vinfast_battery/data/services/server_smart_charger_service.dart';
 import 'package:vinfast_battery/features/trip_planner/trip_planner_screen.dart';
@@ -194,5 +197,69 @@ void main() {
     await tester.pump();
     expect(find.byKey(const ValueKey('trip-verdict')), findsNothing);
     expect(find.textContaining('nhập mức pin hiện tại'), findsOneWidget);
+  });
+
+  group('QA 171 E4', () {
+    Future<void> pump(WidgetTester tester, {List<PlannedRoute>? routes}) async {
+      await tester.binding.setSurfaceSize(const Size(320, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        _app(
+          TripPlannerScreen(
+            vehicle: _vehicle(),
+            initialRoutes: routes ?? const [],
+          ),
+          1,
+          container,
+        ),
+      );
+      await tester.pump();
+    }
+
+    testWidgets('a distance that is not accepted says why', (tester) async {
+      await pump(tester);
+      final km = find.byKey(const ValueKey('trip-manual-km'));
+      await _scrollTo(tester, km);
+      final message = 'Nhập quãng đường từ 1 đến ${groupThousands(1000)} km.';
+      final error = find.byKey(const ValueKey('trip-km-error'));
+      expect(error, findsNothing);
+      for (final bad in ['1500', '0', '-5']) {
+        await tester.enterText(km, bad);
+        await tester.pump();
+        expect(error, findsOneWidget, reason: bad);
+        expect(tester.widget<Text>(error).data, message);
+      }
+      await tester.enterText(km, '45');
+      await tester.pump();
+      expect(error, findsNothing);
+      await tester.enterText(km, '');
+      await tester.pump();
+      expect(error, findsNothing);
+    });
+
+    testWidgets('with a route, "Nhập km" goes back to typing', (tester) async {
+      await pump(
+        tester,
+        routes: const [
+          PlannedRoute(
+            distanceKm: 12,
+            durationMin: 25,
+            geometry: [LatLng(21.0, 105.8), LatLng(21.1, 105.9)],
+          ),
+        ],
+      );
+      final km = find.byKey(const ValueKey('trip-manual-km'));
+      expect(km, findsNothing);
+      final button = find.byKey(const ValueKey('trip-type-km'));
+      await _scrollTo(tester, button);
+      expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+      await tester.tap(button);
+      await tester.pump();
+      await tester.pump();
+      expect(km, findsOneWidget);
+      expect(tester.widget<TextField>(km).focusNode!.hasFocus, isTrue);
+    });
   });
 }

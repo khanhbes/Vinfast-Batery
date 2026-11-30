@@ -355,14 +355,17 @@ class CompactMetricsHero extends StatelessWidget {
                 spacing: 10,
                 runSpacing: 10,
                 children: [
-                  for (final (label, value, main) in cells)
+                  for (var i = 0; i < cells.length; i++)
                     SizedBox(
-                      width: width,
+                      // QA 171 C13: an odd last tile takes the whole row.
+                      width: perRow == 2 && i == cells.length - 1 && i.isEven
+                          ? box.maxWidth
+                          : width,
                       child: _MetricCell(
-                        label: label,
-                        value: value,
-                        estimate: label == 'Quãng đường',
-                        emphasis: main,
+                        label: cells[i].$1,
+                        value: cells[i].$2,
+                        estimate: cells[i].$1 == 'Quãng đường',
+                        emphasis: cells[i].$3,
                       ),
                     ),
                 ],

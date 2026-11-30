@@ -142,9 +142,9 @@ void main() {
 
   testWidgets('learning and the owner switch read clearly', (tester) async {
     await _pump(tester, _view(evaluated: 4));
-    expect(find.text('Đang học mức sạc của xe (4/10 lần sạc)'), findsOneWidget);
+    expect(find.text('Cần 10 lần sạc qua ổ Shelly · đã có 4'), findsOneWidget);
     // QA 170 R-55: the settings say nothing is sent yet.
-    expect(find.textContaining('sau 10 lần sạc (4/10)'), findsOneWidget);
+    expect(find.textContaining('Cần 10 lần sạc qua ổ Shelly · đã có 4. Báo động'), findsOneWidget);
     await _pump(tester, _view(global: false));
     expect(find.text('Cảnh báo sắp có, đang chạy ngầm'), findsOneWidget);
   });

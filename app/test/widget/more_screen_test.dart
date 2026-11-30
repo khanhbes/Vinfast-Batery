@@ -45,7 +45,8 @@ void main() {
     for (final moved in ['Lộ trình', 'Bảo dưỡng', 'Thành tựu', 'AI cá nhân']) {
       expect(find.text(moved), findsNothing, reason: moved);
     }
-    expect(find.text('Cài đặt hệ thống'), findsOneWidget);
+    // QA 171 C15: the page is gone; its rows are in this tab.
+    expect(find.text('Cài đặt hệ thống'), findsNothing);
     expect(find.text('Hướng dẫn sử dụng'), findsOneWidget);
     expect(find.textContaining('Cứu hộ 24/7'), findsNothing);
     expect(find.text('Trung tâm thông báo'), findsOneWidget);

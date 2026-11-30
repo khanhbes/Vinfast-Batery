@@ -100,7 +100,7 @@ void main() {
       for (final text in [
         'Xe của tôi',
         'Ổ Shelly',
-        'Cài đặt hệ thống',
+        'Giới thiệu',
         'Trung tâm thông báo',
         'Đăng xuất tài khoản',
       ]) {

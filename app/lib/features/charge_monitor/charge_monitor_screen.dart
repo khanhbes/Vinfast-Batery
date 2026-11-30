@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../smart_charging/shelly_needed.dart';
+import '../utilities/utility_tile_cache.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/services/dev_view.dart';
@@ -175,9 +176,25 @@ String _monitorPath(String vehicleId) =>
 
 final chargeMonitorProvider = FutureProvider.autoDispose
     .family<ChargeMonitorView, String>((ref, vehicleId) async {
-      return ChargeMonitorView.fromMap(
+      final view = ChargeMonitorView.fromMap(
         await PinovaApi().get(_monitorPath(vehicleId)),
       );
+      // QA 171 C4: the Tiện ích tile's line, from what this load found.
+      try {
+        final average = view.scores.isEmpty
+            ? null
+            : (view.scores.fold<int>(0, (sum, item) => sum + item.$3) /
+                      view.scores.length)
+                  .round();
+        await UtilityTileCache.write(
+          vehicleId,
+          UtilityTileCache.monitor,
+          average == null ? null : 'Điểm trung bình $average',
+        );
+      } on Object {
+        // The line is a courtesy.
+      }
+      return view;
     });
 
 class ChargeMonitorScreen extends ConsumerWidget {
@@ -223,6 +240,10 @@ class ChargeMonitorScreen extends ConsumerWidget {
                 // instead of seven switches.
                 data: (view) => ShellyNeeded(
                   what: 'Giám sát sạc',
+                  preview: ShellySamplePreview(
+                    key: const ValueKey('shelly-preview-monitor'),
+                    child: _monitorSample(),
+                  ),
                   child: MonitorBody(view: view, vehicleId: vehicleId),
                 ),
               ),
@@ -232,6 +253,35 @@ class ChargeMonitorScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Fixed sample figures for the preview (QA 171 C3); no network.
+Widget _monitorSample() {
+  final scores = [
+    for (final (i, score) in const [88, 91, 64, 83, 52, 79, 90, 86].indexed)
+      ('sample-$i', null as DateTime?, score, 'Lần sạc'),
+  ];
+  final view = ChargeMonitorView(
+    settings: const ChargeMonitorSettings(),
+    status: const {
+      'evaluated': 8,
+      'required': 10,
+      'learning': true,
+      'globalEnabled': true,
+    },
+    reference: const {},
+    events: const [],
+    full: true,
+    scores: scores,
+    averageScore: 79,
+  );
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _StatusCard(view: view, settings: view.settings),
+      _ScoresCard(view: view, onOpen: (_) {}),
+    ],
+  );
 }
 
 /// The screen's content; public for tests.
@@ -406,8 +456,7 @@ class _MonitorBodyState extends ConsumerState<MonitorBody> {
             settings: _settings,
             learning: widget.view.warningsLive
                 ? null
-                : 'Cảnh báo bắt đầu gửi sau ${widget.view.required} lần sạc '
-                      '(${widget.view.evaluated.clamp(0, widget.view.required)}/${widget.view.required}). '
+                : '${chargesNeeded(widget.view.required, widget.view.evaluated.clamp(0, widget.view.required))}. '
                       'Báo động nguy hiểm luôn bật.',
             onChanged: _save,
             onPickQuiet: _pickQuiet,
@@ -490,7 +539,7 @@ class _StatusCard extends StatelessWidget {
       warnings = 'Chưa học được vì bạn đã tắt "Cho phép AI học" (AI cá nhân)';
     } else if (view.learning) {
       warnings =
-          'Đang học mức sạc của xe (${view.evaluated}/${view.required} lần sạc)';
+          chargesNeeded(view.required, view.evaluated.clamp(0, view.required));
     } else if (!view.globalEnabled) {
       warnings = 'Cảnh báo sắp có, đang chạy ngầm';
     } else {
@@ -737,11 +786,44 @@ class _ScoresCard extends StatelessWidget {
           ),
           // QA 170 R-30/R-36: what the bar colours mean.
           const SizedBox(height: 6),
-          Text(
-            'Cột: mỗi lần sạc, mới nhất bên phải · từ 80 Tốt · 60–79 Khá · '
-            'dưới 60 Cần chú ý',
+          // QA 171 C12: a swatch in each bar colour before its words.
+          Column(
             key: const ValueKey('monitor-score-legend'),
-            style: LuxeText.caption,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Cột: mỗi lần sạc, mới nhất bên phải',
+                style: LuxeText.caption,
+              ),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 14,
+                runSpacing: 4,
+                children: [
+                  for (final (score, words) in const [
+                    (90, 'từ 80 Tốt'),
+                    (70, '60–79 Khá'),
+                    (30, 'dưới 60 Cần chú ý'),
+                  ])
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          key: ValueKey('monitor-legend-swatch-$score'),
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: tone(score),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(child: Text(words, style: LuxeText.caption)),
+                      ],
+                    ),
+                ],
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           for (final entry in ChargeReport.componentLabels.entries)

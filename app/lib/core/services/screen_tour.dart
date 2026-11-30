@@ -128,8 +128,9 @@ abstract final class ScreenTour {
     }
   }
 
-  /// Shows [steps] once for [tourId] when every anchor is on screen and the
-  /// Overview tour was already seen. Safe to call on every visit.
+  /// Shows [steps] once for [tourId] when its first anchor is on screen and
+  /// the Overview tour was already seen (not required for [charge]). Safe to
+  /// call on every visit.
   static Future<bool> maybeShow(
     BuildContext context,
     String tourId,
@@ -139,8 +140,12 @@ abstract final class ScreenTour {
     final uid = currentUid();
     if (uid == null) return false;
     if (await seen(tourId, uid: uid)) return false;
-    // One guide at a time: after the Overview one.
-    if (tourId != overviewInstall && !await seen(overviewInstall, uid: uid)) {
+    // One guide at a time: after the Overview one. QA 171 A7: the Overview
+    // guide opens only on request now, so the Charge guide, the one that runs
+    // by itself for a new account, does not wait for it.
+    if (tourId != overviewInstall &&
+        tourId != charge &&
+        !await seen(overviewInstall, uid: uid)) {
       return false;
     }
     if (tourId != overviewInstall && await _tooSoon(uid)) return false;
@@ -154,11 +159,44 @@ abstract final class ScreenTour {
     // Steps whose target is not built yet (lower in a long list) are left
     // out; the first one must be there or the guide waits for a later visit.
     if (steps.first.anchorKey.currentContext == null) return false;
+    // QA 171 A7: the Charge guide needs all its targets (not the "Nhập % pin"
+    // prompt of a vehicle without a reading, nor a running session).
+    if (tourId == charge &&
+        steps.any((step) => step.anchorKey.currentContext == null)) {
+      return false;
+    }
     final visible = [
       for (final step in steps)
         if (step.anchorKey.currentContext != null) step,
     ];
-    void done() => markSeen(tourId, uid: uid);
+    // QA 171 A7: the guide scrolls the page to each target; when it ends the
+    // page goes back to where the owner had it.
+    final scrolls = <ScrollPosition, double>{};
+    for (final step in visible) {
+      final anchor = step.anchorKey.currentContext;
+      final position = anchor == null
+          ? null
+          : Scrollable.maybeOf(anchor)?.position;
+      if (position != null && position.hasPixels) {
+        scrolls[position] = position.pixels;
+      }
+    }
+    void done() {
+      scrolls.forEach((position, offset) {
+        try {
+          position
+              .animateTo(
+                offset,
+                duration: const Duration(milliseconds: 250),
+                curve: Curves.easeOut,
+              )
+              .ignore();
+        } on Object {
+          // The page is already gone.
+        }
+      });
+      markSeen(tourId, uid: uid);
+    }
 
     final entry = CoachMarkOverlay.show(
       context: context,

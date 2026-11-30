@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/utils/number_text.dart';
 import '../../core/theme/luxe_theme.dart';
 import '../../core/widgets/luxe_kit.dart';
+import '../../core/widgets/luxe_settings.dart';
 import 'controllers/achievements_controller.dart';
 import 'models/achievement.dart';
 import 'services/achievement_engine.dart';
@@ -80,83 +81,111 @@ class _AchievementsScreenState extends ConsumerState<AchievementsScreen> {
             children: [
               const LuxeBackdrop(),
               SafeArea(
-                child: RefreshIndicator(
-                  color: context.planAccent,
-                  backgroundColor: LuxeColors.raised,
-                  onRefresh: () => ref
-                      .read(achievementsControllerProvider.notifier)
-                      .sync(force: true),
-                  child: CustomScrollView(
-                    slivers: [
-                      SliverToBoxAdapter(child: _header(context, state)),
-                      // QA 170 R-12: most badges count charges on the plug.
-                      const SliverPadding(
-                        padding: EdgeInsets.fromLTRB(16, 6, 16, 0),
-                        sliver: SliverToBoxAdapter(
-                          child: ShellyNeeded(what: 'Phần lớn thành tựu'),
-                        ),
+                // QA 171 B3: the header with "Quay lại" is pinned above the
+                // scrolling page.
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+                      child: LuxePageHeader(
+                        title: 'Thành tựu',
+                        caption: 'Bộ sưu tập huy hiệu',
+                        trailing: state.syncing
+                            ? const SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.6,
+                                  color: LuxeColors.platinumMid,
+                                ),
+                              )
+                            : null,
                       ),
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-                        sliver: SliverToBoxAdapter(
-                          child: LuxeReveal(child: _RankHero(state: state)),
-                        ),
-                      ),
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                        sliver: SliverToBoxAdapter(
-                          child: LuxeReveal(
-                            index: 1,
-                            child: _StatsStrip(stats: state.stats),
-                          ),
-                        ),
-                      ),
-                      if (state.upNext.isNotEmpty)
-                        SliverToBoxAdapter(
-                          child: LuxeReveal(
-                            index: 2,
-                            child: _UpNext(items: state.upNext),
-                          ),
-                        ),
-                      SliverToBoxAdapter(
-                        child: LuxeReveal(
-                          index: 3,
-                          child: _CategoryFilter(
-                            selected: _filter,
-                            state: state,
-                            onSelected: (c) => setState(() => _filter = c),
-                          ),
-                        ),
-                      ),
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 40),
-                        sliver: SliverGrid(
-                          // QA 138 (QA-08): tiles grow with the text.
-                          gridDelegate:
-                              SliverGridDelegateWithMaxCrossAxisExtent(
-                                maxCrossAxisExtent: 130,
-                                mainAxisExtent:
-                                    168 +
-                                    (MediaQuery.textScalerOf(context).scale(1) -
-                                            1) *
-                                        40,
-                                crossAxisSpacing: 6,
-                                mainAxisSpacing: 6,
+                    ),
+                    Expanded(
+                      child: RefreshIndicator(
+                        color: context.planAccent,
+                        backgroundColor: LuxeColors.raised,
+                        onRefresh: () => ref
+                            .read(achievementsControllerProvider.notifier)
+                            .sync(force: true),
+                        child: CustomScrollView(
+                          slivers: [
+                            // QA 170 R-12: most badges count charges on the plug.
+                            const SliverPadding(
+                              padding: EdgeInsets.fromLTRB(16, 6, 16, 0),
+                              sliver: SliverToBoxAdapter(
+                                child: ShellyNeeded(what: 'Phần lớn thành tựu'),
                               ),
-                          delegate: SliverChildBuilderDelegate(
-                            (context, i) => LuxeReveal(
-                              key: ValueKey(
-                                '${_filter?.name}-${items[i].def.id}',
-                              ),
-                              index: 4 + (i % 9),
-                              child: _MedalTile(progress: items[i]),
                             ),
-                            childCount: items.length,
-                          ),
+                            SliverPadding(
+                              padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                              sliver: SliverToBoxAdapter(
+                                child: LuxeReveal(
+                                  child: _RankHero(state: state),
+                                ),
+                              ),
+                            ),
+                            SliverPadding(
+                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                              sliver: SliverToBoxAdapter(
+                                child: LuxeReveal(
+                                  index: 1,
+                                  child: _StatsStrip(stats: state.stats),
+                                ),
+                              ),
+                            ),
+                            if (state.upNext.isNotEmpty)
+                              SliverToBoxAdapter(
+                                child: LuxeReveal(
+                                  index: 2,
+                                  child: _UpNext(items: state.upNext),
+                                ),
+                              ),
+                            SliverToBoxAdapter(
+                              child: LuxeReveal(
+                                index: 3,
+                                child: _CategoryFilter(
+                                  selected: _filter,
+                                  state: state,
+                                  onSelected: (c) =>
+                                      setState(() => _filter = c),
+                                ),
+                              ),
+                            ),
+                            SliverPadding(
+                              padding: const EdgeInsets.fromLTRB(12, 4, 12, 40),
+                              sliver: SliverGrid(
+                                // QA 138 (QA-08): tiles grow with the text.
+                                gridDelegate:
+                                    SliverGridDelegateWithMaxCrossAxisExtent(
+                                      maxCrossAxisExtent: 130,
+                                      mainAxisExtent:
+                                          168 +
+                                          (MediaQuery.textScalerOf(
+                                                    context,
+                                                  ).scale(1) -
+                                                  1) *
+                                              40,
+                                      crossAxisSpacing: 6,
+                                      mainAxisSpacing: 6,
+                                    ),
+                                delegate: SliverChildBuilderDelegate(
+                                  (context, i) => LuxeReveal(
+                                    key: ValueKey(
+                                      '${_filter?.name}-${items[i].def.id}',
+                                    ),
+                                    index: 4 + (i % 9),
+                                    child: _MedalTile(progress: items[i]),
+                                  ),
+                                  childCount: items.length,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -165,49 +194,6 @@ class _AchievementsScreenState extends ConsumerState<AchievementsScreen> {
       ),
     );
   }
-
-  Widget _header(BuildContext context, AchievementsState state) => Padding(
-    padding: const EdgeInsets.fromLTRB(8, 4, 16, 6),
-    child: Row(
-      children: [
-        // QA 141: the glass back button every other page uses.
-        Padding(
-          padding: const EdgeInsets.only(left: 8),
-          child: LuxeCircleButton(
-            icon: Icons.arrow_back_rounded,
-            tooltip: 'Quay lại',
-            onPressed: () => Navigator.of(context).maybePop(),
-          ),
-        ),
-        const SizedBox(width: 10),
-        const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Thành tựu',
-                style: TextStyle(
-                  color: LuxeColors.text,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: -0.3,
-                ),
-              ),
-              Text('Bộ sưu tập huy hiệu', style: LuxeText.caption),
-            ],
-          ),
-        ),
-        if (state.syncing)
-          const SizedBox.square(
-            dimension: 18,
-            child: CircularProgressIndicator(
-              strokeWidth: 1.6,
-              color: LuxeColors.platinumMid,
-            ),
-          ),
-      ],
-    ),
-  );
 }
 
 /// Rank medallion with an orbit ring (progress to the next rank), a
@@ -417,45 +403,50 @@ class _StatsStrip extends StatelessWidget {
       ),
       ('${stats.currentWeekStreak}', 'tuần liên tiếp'),
     ];
-    return Row(
-      children: [
-        for (var i = 0; i < cells.length; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(
-            child: LuxeGlass(
-              radius: 16,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-              child: Column(
-                children: [
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      cells[i].$1,
-                      style: const TextStyle(
-                        color: LuxeColors.text,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w300,
-                        fontFeatures: [ui.FontFeature.tabularFigures()],
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < cells.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(
+              child: LuxeGlass(
+                radius: 16,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 12,
+                ),
+                child: Column(
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        cells[i].$1,
+                        style: const TextStyle(
+                          color: LuxeColors.text,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w300,
+                          fontFeatures: [ui.FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
+                    const SizedBox(height: 2),
+                    // QA 171 C11: one label size; a long one wraps.
+                    Text(
                       cells[i].$2,
+                      textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: LuxeColors.dim,
                         fontSize: 11.5,
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -563,52 +554,14 @@ class _CategoryFilter extends StatelessWidget {
       final on = selected == c;
       return Padding(
         padding: const EdgeInsets.only(right: 8),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(99),
-            onTap: () {
-              HapticFeedback.selectionClick();
-              onSelected(c);
-            },
-            child: AnimatedContainer(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 240),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(99),
-                gradient: on
-                    ? const LinearGradient(
-                        colors: [LuxeColors.platinumHi, LuxeColors.platinum],
-                      )
-                    : null,
-                color: on ? null : LuxeColors.glass,
-                border: Border.all(
-                  color: on ? Colors.transparent : LuxeColors.hairline,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    icon,
-                    size: 15,
-                    color: on ? LuxeColors.shell : LuxeColors.muted,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '$label  ${count(c)}',
-                    style: TextStyle(
-                      color: on ? LuxeColors.shell : LuxeColors.text,
-                      fontSize: 13,
-                      fontWeight: on ? FontWeight.w600 : FontWeight.w400,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+        child: LuxeFilterChip(
+          icon: icon,
+          label: '$label  ${count(c)}',
+          selected: on,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onSelected(c);
+          },
         ),
       );
     }

@@ -26,7 +26,11 @@ class LuxeSocDial extends StatefulWidget {
     this.onEditCurrent,
     this.etaLabel,
     this.enabled = true,
+    this.currentReadoutKey,
   });
+
+  /// Anchor of the guide: the "PIN HIỆN TẠI" number block (QA 171 A7).
+  final Key? currentReadoutKey;
 
   final double current;
   final double target;
@@ -102,7 +106,8 @@ class _LuxeSocDialState extends State<LuxeSocDial>
   double _clampTarget(double v, double current) =>
       v.clamp(math.min(current + 1, 100.0), 100.0).roundToDouble();
 
-  bool get _full => _shownCurrent >= 100;
+  // QA 171 C9: 99% already counts as full (no target to plan to).
+  bool get _full => _shownCurrent >= 99;
 
   @override
   void initState() {
@@ -315,6 +320,19 @@ class _LuxeSocDialState extends State<LuxeSocDial>
   Widget build(BuildContext context) {
     final current = _shownCurrent.round();
     final target = _shownTarget.round();
+    // QA 171 B1: the text in the ring follows the device text size, up to
+    // ×1.3 so it never leaves the ring. (scale(14), not scale(100): Android 14
+    // scales non-linearly.)
+    final media = MediaQuery.of(context);
+    return MediaQuery(
+      data: media.copyWith(
+        textScaler: media.textScaler.clamp(maxScaleFactor: 1.3),
+      ),
+      child: _ringBody(current, target),
+    );
+  }
+
+  Widget _ringBody(int current, int target) {
     return LayoutBuilder(
       builder: (context, constraints) {
         // QA 170: the ring also yields to the screen's height (about 30%,
@@ -360,6 +378,7 @@ class _LuxeSocDialState extends State<LuxeSocDial>
                               ? 0
                               : 1,
                           enabled: widget.enabled,
+                          full: _full,
                         ),
                       ),
                     ),
@@ -412,6 +431,7 @@ class _LuxeSocDialState extends State<LuxeSocDial>
                 onDecrease: widget.enabled ? () => _stepCurrent(-1) : null,
                 onTap: widget.enabled ? widget.onEditCurrent : null,
                 child: GestureDetector(
+                  key: widget.currentReadoutKey,
                   behavior: HitTestBehavior.opaque,
                   onTap: widget.enabled ? widget.onEditCurrent : null,
                   child: ExcludeSemantics(
@@ -420,6 +440,7 @@ class _LuxeSocDialState extends State<LuxeSocDial>
                       // Same small caps as the target beside it.
                       label: 'PIN HIỆN TẠI',
                       accent: false,
+                      plain: _full,
                       editable: widget.onEditCurrent != null,
                     ),
                   ),
@@ -477,7 +498,7 @@ class _LuxeSocDialState extends State<LuxeSocDial>
                 const SizedBox(width: 6),
                 Text(
                   _full
-                      ? 'Pin đã đầy · kéo núm tối để sửa'
+                      ? 'Pin đã đầy'
                       : '+${target - current}%${widget.etaLabel == null ? '' : ' · ${widget.etaLabel}'}',
                   style: TextStyle(
                     color: _full ? LuxeColors.muted : accent,
@@ -500,6 +521,8 @@ class _LuxeSocDialState extends State<LuxeSocDial>
     required String label,
     required bool accent,
     bool editable = false,
+    // QA 171 C9: a full battery's number in the main text colour.
+    bool plain = false,
   }) {
     final plan = PlanStyle.of(context);
     return Column(
@@ -515,7 +538,9 @@ class _LuxeSocDialState extends State<LuxeSocDial>
               shaderCallback: (b) => LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: accent
+                colors: plain
+                    ? const [LuxeColors.text, LuxeColors.text]
+                    : accent
                     ? [plan.accentColors[0], plan.accent]
                     : const [LuxeColors.platinum, LuxeColors.platinumLow],
               ).createShader(b),
@@ -647,7 +672,12 @@ class LuxeDialPainter extends CustomPainter {
     this.charging = false,
     this.accent = defaultAccent,
     this.energy,
+    this.full = false,
   });
+
+  /// QA 171 C9: a full battery: the whole ring in the plan's colours at half
+  /// strength instead of the neutral "current" arc.
+  final bool full;
 
   final double current;
   final double? target;
@@ -781,7 +811,7 @@ class LuxeDialPainter extends CustomPainter {
     );
 
     // Existing charge: brushed platinum 0 → current.
-    final curSweep = _sweep * (current / 100) * e;
+    final curSweep = _sweep * (full ? 1.0 : current / 100) * e;
     if (curSweep > 0.001) {
       canvas.drawArc(
         rect,
@@ -799,6 +829,12 @@ class LuxeDialPainter extends CustomPainter {
                     LuxeColors.emeraldDeep,
                     LuxeColors.emerald,
                     Color(0xFFCFF7E6),
+                  ]
+                : full
+                ? [
+                    accent[2].withValues(alpha: 0.5),
+                    accent[1].withValues(alpha: 0.5),
+                    accent[0].withValues(alpha: 0.5),
                   ]
                 // Graphite: what is already in the battery, so the
                 // window above it reads as the part still to charge.
@@ -1035,6 +1071,7 @@ class LuxeDialPainter extends CustomPainter {
       old.active != active ||
       old.enabled != enabled ||
       old.charging != charging ||
+      old.full != full ||
       old.energy != energy ||
       !listEquals(old.accent, accent);
 }

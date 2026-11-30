@@ -30,7 +30,6 @@ import 'package:vinfast_battery/features/settings/assistant_memory_screen.dart';
 import 'package:vinfast_battery/features/settings/guide_screen.dart';
 import 'package:vinfast_battery/features/settings/personal_ai_settings_screen.dart';
 import 'package:vinfast_battery/features/settings/profile_screen.dart';
-import 'package:vinfast_battery/features/settings/settings_screen.dart';
 import 'package:vinfast_battery/features/settings/vehicle_garage_screen.dart';
 import 'package:vinfast_battery/features/smart_charging/night_charging_screen.dart';
 import 'package:vinfast_battery/features/smart_charging/shelly_connect_screen.dart';
@@ -123,11 +122,6 @@ final List<_Screen> _screens = [
     name: 'Xe của tôi',
     tier: PlanTier.free,
     build: () => const VehicleGarageScreen(),
-  ),
-  (
-    name: 'Cài đặt hệ thống',
-    tier: PlanTier.free,
-    build: () => const SettingsScreen(),
   ),
   (
     name: 'Giao diện',

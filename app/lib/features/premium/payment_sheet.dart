@@ -455,23 +455,28 @@ class _Row extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Text(label, style: strong ? LuxeText.item : LuxeText.body),
-        ),
-        const SizedBox(width: 12),
-        Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
-            style: strong
-                ? LuxeText.item.copyWith(color: context.planAccent)
-                : LuxeText.body.copyWith(color: LuxeColors.text),
+    // QA 171 C16: the value sits at the right edge of the row (it used to
+    // start where the label's half of the row ended).
+    child: LayoutBuilder(
+      builder: (context, box) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Text(label, style: strong ? LuxeText.item : LuxeText.body),
           ),
-        ),
-      ],
+          const SizedBox(width: 12),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: box.maxWidth * 0.55),
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: strong
+                  ? LuxeText.item.copyWith(color: context.planAccent)
+                  : LuxeText.body.copyWith(color: LuxeColors.text),
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }

@@ -82,6 +82,10 @@ class MaintenanceTaskModel {
   final int? costVnd;
   final String? completionNote;
 
+  /// QA 171 E1: `due_soon` or `overdue` once a phone showed the reminder
+  /// (`reminderSentAt` is set on the document), else null.
+  final String? reminderState;
+
   /// An appointment this close counts as due soon.
   static const dueSoonDays = 7;
 
@@ -105,6 +109,7 @@ class MaintenanceTaskModel {
     this.completedOdo,
     this.costVnd,
     this.completionNote,
+    this.reminderState,
   }) : createdAt = createdAt ?? DateTime.now();
 
   /// Whole days from [now] to the appointment (negative once it has
@@ -170,6 +175,9 @@ class MaintenanceTaskModel {
       serviceType: _parseServiceType(data['serviceType']),
       completedOdo: _optionalInt(data['completedOdo']),
       costVnd: _optionalInt(data['costVnd']),
+      reminderState: data['reminderSentAt'] == null
+          ? null
+          : data['reminderState']?.toString() ?? 'due_soon',
       completionNote: switch (data['completionNote']) {
         final String note when note.trim().isNotEmpty => note.trim(),
         _ => null,

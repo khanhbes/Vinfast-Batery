@@ -18,6 +18,7 @@ import 'data/services/notification_service.dart';
 import 'data/services/push_notification_service.dart';
 import 'features/ai/services/learning_flow.dart';
 import 'features/auth/auth_gate.dart';
+import 'features/smart_charging/night_charging_screen.dart';
 import 'features/support/help_center_screen.dart';
 import 'navigation/app_navigation.dart';
 import 'core/providers/app_providers.dart';
@@ -78,6 +79,28 @@ class _VinFastBatteryAppState extends State<VinFastBatteryApp> {
         final context = AppPopup.navigatorKey.currentContext;
         if (context == null || vehicleId.isEmpty) return;
         TrainingReadiness.openSettings(context, vehicleId);
+      });
+      return;
+    }
+    if (payload.startsWith('night_charge/')) {
+      // QA 171 A5: the 21:00 notification opens the night charging screen.
+      final vehicleId = Uri.decodeComponent(payload.substring(13));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final context = AppPopup.navigatorKey.currentContext;
+        if (context == null || vehicleId.isEmpty) return;
+        final container = ProviderScope.containerOf(context, listen: false);
+        final vehicle = container.read(vehicleProvider(vehicleId)).valueOrNull;
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => NightChargingScreen(
+              vehicleId: vehicleId,
+              currentSoc: vehicle?.hasBatteryData == true
+                  ? vehicle!.currentBattery.toDouble()
+                  : null,
+              currentOdoKm: vehicle?.currentOdo.toDouble(),
+            ),
+          ),
+        );
       });
       return;
     }

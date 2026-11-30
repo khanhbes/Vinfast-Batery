@@ -7,12 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/beta_capabilities.dart';
 import '../../core/providers/app_providers.dart';
+import '../../core/providers/entitlement_provider.dart';
 import '../../core/utils/number_text.dart';
 import '../../core/services/guide_registry.dart';
 import '../../core/theme/luxe_theme.dart';
 import '../../core/widgets/app_popup.dart';
 import '../../core/widgets/luxe_expand_route.dart';
 import '../../core/widgets/luxe_settings.dart';
+import '../../core/widgets/floating_battery_bot.dart';
 import '../../data/models/entitlement.dart';
 import '../../data/models/maintenance_task_model.dart';
 import '../../data/models/vehicle_model.dart';
@@ -31,6 +33,7 @@ import '../smart_charging/night_charging_screen.dart';
 import '../tips/tip_library.dart';
 import '../tips/tips_screen.dart';
 import '../trip_planner/trip_planner_wrapper.dart';
+import 'utility_tile_cache.dart';
 
 /// The vehicle's maintenance milestones for the Bảo dưỡng tile (QA 170).
 /// The same Firestore query as the Bảo dưỡng screen, so the SDK shares one
@@ -151,6 +154,21 @@ class UtilitiesScreen extends ConsumerWidget {
       vehicle?.hasOdoData == true ? vehicle!.currentOdo : null,
       now: DateTime.now(),
     );
+    // QA 171 C4: the last line each page found, kept on the phone.
+    String? cached(String tile) => selectedId.isEmpty
+        ? null
+        : ref
+              .watch(
+                utilityTileCacheProvider((vehicleId: selectedId, tile: tile)),
+              )
+              .valueOrNull;
+    // A locked tile keeps today's description (QA 171 C4).
+    final nightAllowed = ref
+        .watch(entitlementProvider)
+        .allows(PremiumFeature.nightCharging);
+    final habitsText = cached(UtilityTileCache.habits);
+    final monitorText = cached(UtilityTileCache.monitor);
+    final nightText = nightAllowed ? cached(UtilityTileCache.night) : null;
     final tips = TipLibrary.instance;
     if (!tips.loaded) unawaited(tips.load());
 
@@ -179,11 +197,17 @@ class UtilitiesScreen extends ConsumerWidget {
         children: [
           const LuxeBackdrop(),
           ListView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
+            padding: const EdgeInsets.fromLTRB(
+              16,
+              10,
+              16,
+              FloatingBatteryBot.clearance,
+            ),
             children: [
               const LuxeSectionLabel('PIN & SẠC'),
               LuxeReveal(
                 child: LuxeTileGrid(
+                  compact: true,
                   tiles: [
                     LuxeTile(
                       key: GuideRegistry.keyUtilitiesHealth,
@@ -206,7 +230,9 @@ class UtilitiesScreen extends ConsumerWidget {
                       key: const ValueKey('utilities-habits'),
                       icon: Icons.insights_rounded,
                       title: 'Thói quen sạc',
-                      value: 'Đánh giá cách sạc, biểu đồ và lịch gợi ý',
+                      value:
+                          habitsText ??
+                          'Đánh giá cách sạc, biểu đồ và lịch gợi ý',
                       onTap: () {
                         final id = vehicleId();
                         if (id != null) ChargeHabitsScreen.open(context, id);
@@ -217,7 +243,7 @@ class UtilitiesScreen extends ConsumerWidget {
                       key: const ValueKey('utilities-charge-monitor'),
                       icon: Icons.shield_rounded,
                       title: 'Giám sát sạc',
-                      value: 'Bất thường, điểm từng lần sạc',
+                      value: monitorText ?? 'Bất thường, điểm từng lần sạc',
                       onTap: () {
                         final id = vehicleId();
                         if (id != null) ChargeMonitorScreen.open(context, id);
@@ -227,7 +253,7 @@ class UtilitiesScreen extends ConsumerWidget {
                       key: GuideRegistry.keyUtilitiesNight,
                       icon: Icons.nights_stay_rounded,
                       title: 'Sạc đêm an toàn',
-                      value: 'Tới 80–90% đúng giờ thức dậy',
+                      value: nightText ?? 'Tới 80–90% đúng giờ thức dậy',
                       lockedBy: PremiumFeature.nightCharging,
                       onTap: () => NightChargingScreen.open(
                         context,
@@ -252,6 +278,7 @@ class UtilitiesScreen extends ConsumerWidget {
                 child: ListenableBuilder(
                   listenable: tips,
                   builder: (context, _) => LuxeTileGrid(
+                    compact: true,
                     tiles: [
                       // QA 170: moved here so no tile sits alone in a row.
                       if (BetaCapabilities.tripPlanner)

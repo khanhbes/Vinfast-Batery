@@ -49,8 +49,8 @@ void main() {
     // An active session was previously shown as "Đã dừng".
     expect(find.text('Đang sạc'), findsOneWidget);
     expect(find.text('Hoàn thành'), findsOneWidget);
-    expect(find.text('Đã dừng'), findsOneWidget);
-    expect(find.text('Gián đoạn'), findsOneWidget);
+    // QA 171 D1: one name for both sessions stopped before the target.
+    expect(find.text('Dừng sớm'), findsNWidgets(2));
   });
 
   // QA 140: the end is a clock time; the length below follows it.

@@ -199,7 +199,7 @@ class SessionSocSummary extends StatelessWidget {
           Text(
             actualValid
                 ? '% pin lúc kết thúc theo số bạn đã xác nhận.'
-                : '• Số đo SOC ước tính dựa trên công suất nạp lưới và dung lượng xe.',
+                : '• Số đo % pin ước tính dựa trên công suất nạp lưới và dung lượng xe.',
             style: const TextStyle(
               fontSize: 11.5,
               height: 1.4,

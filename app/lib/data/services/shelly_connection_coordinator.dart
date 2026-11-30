@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/services/app_connection.dart';
 import '../models/shelly_connection.dart';
 import '../models/shelly_connection_state.dart';
 import '../models/smart_charger_binding.dart';
@@ -284,6 +285,9 @@ class ShellyConnectionCoordinator {
   ) {
     final now = DateTime.now();
     _lastServerOkAt = now;
+    // QA 171 A3: a plug readback that came through the server is server
+    // contact: the offline banner's time can never be older than "đọc lúc".
+    AppConnection.instance.sawServer();
     final vehicleId = _vehicleId;
     if (vehicleId != null && vehicleId.isNotEmpty && status.online) {
       unawaited(
@@ -1412,7 +1416,7 @@ class ShellyConnectionCoordinator {
       _emit(
         const ShellyConnectionSnapshot(
           state: ShellyConnectionFlowState.connectionFailed,
-          errorMessage: 'Vui lòng nhập Cloud Auth Key.',
+          errorMessage: 'Vui lòng nhập mã xác thực Shelly.',
         ),
       );
       return _current;

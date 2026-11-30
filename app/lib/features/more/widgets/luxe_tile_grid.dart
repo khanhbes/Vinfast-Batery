@@ -39,8 +39,11 @@ class LuxeTile {
 }
 
 class LuxeTileGrid extends StatelessWidget {
-  const LuxeTileGrid({super.key, required this.tiles});
+  const LuxeTileGrid({super.key, required this.tiles, this.compact = false});
   final List<LuxeTile> tiles;
+
+  /// QA 171 C4: shorter tiles (the Tiện ích tab fits nine on one screen).
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -50,11 +53,11 @@ class LuxeTileGrid extends StatelessWidget {
       Widget cell(LuxeTile t) => KeyedSubtree(
         key: t.key,
         child: t.lockedBy == null
-            ? _TileCard(tile: t)
+            ? _TileCard(tile: t, compact: compact)
             : PremiumLocked(
                 feature: t.lockedBy!,
                 tagPadding: const EdgeInsets.all(10),
-                child: _TileCard(tile: t),
+                child: _TileCard(tile: t, compact: compact),
               ),
       );
       if (columns == 1) {
@@ -98,8 +101,9 @@ class LuxeTileGrid extends StatelessWidget {
 }
 
 class _TileCard extends StatelessWidget {
-  const _TileCard({required this.tile});
+  const _TileCard({required this.tile, this.compact = false});
   final LuxeTile tile;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -165,9 +169,11 @@ class _TileCard extends StatelessWidget {
       },
       child: LuxeGlass(
         radius: 22,
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
+        padding: compact
+            ? const EdgeInsets.fromLTRB(14, 11, 14, 12)
+            : const EdgeInsets.fromLTRB(14, 14, 14, 16),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 124),
+          constraints: BoxConstraints(minHeight: compact ? 82 : 124),
           child: ExcludeSemantics(
             excluding: !tile.shelly,
             child: tile.shelly

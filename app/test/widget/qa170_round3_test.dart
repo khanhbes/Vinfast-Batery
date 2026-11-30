@@ -35,10 +35,11 @@ Future<double> _botRight(WidgetTester tester, double scale) async {
 }
 
 void main() {
-  testWidgets('R-09: large text keeps the bot tucked into the edge', (
+  testWidgets('R-09: the bot is tucked into the edge at every text size', (
     tester,
   ) async {
-    expect(await _botRight(tester, 1.0), greaterThan(0));
+    // QA 171 C2: tucked at ×1.0 as well.
+    expect(await _botRight(tester, 1.0), lessThan(0));
     expect(await _botRight(tester, 1.3), lessThan(0));
     expect(await _botRight(tester, 2.0), lessThan(0));
     // Still a button the owner can reach.

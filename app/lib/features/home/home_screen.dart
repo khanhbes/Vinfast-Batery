@@ -408,7 +408,11 @@ class HomeScreen extends ConsumerWidget {
                     ChargeMonitorScreen.open(context, vehicleId);
                   }
                 },
-                onReadDashboard: vehicleId.isEmpty
+                // QA 171 D7: "Việc tiếp theo" already invites the first
+                // reading; one row for it, not two.
+                onReadDashboard:
+                    vehicleId.isEmpty ||
+                        vehicleAsync.valueOrNull?.hasBatteryData == false
                     ? null
                     : () {
                         final vehicle = vehicleAsync.valueOrNull;

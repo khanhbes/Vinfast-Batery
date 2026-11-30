@@ -177,7 +177,7 @@ class _StopChargingConfirmationSheetState
     ),
   );
 
-  Widget _reasonChip(String label, UserStopReason value) => HistoryChip(
+  Widget _reasonChip(String label, UserStopReason value) => LuxeFilterChip(
     label: label,
     selected: _reason == value,
     onTap: () {

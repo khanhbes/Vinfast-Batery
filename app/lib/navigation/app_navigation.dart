@@ -16,6 +16,7 @@ import '../core/widgets/app_tab_stack.dart';
 import '../core/widgets/vehicle_switcher.dart';
 import '../core/widgets/global_charging_pill.dart';
 import '../core/widgets/floating_battery_bot.dart';
+import '../features/smart_charging/night_nudge_scheduler.dart';
 import '../features/notifications/notification_center_screen.dart';
 import '../core/services/guide_registry.dart';
 import '../core/services/dashboard_preferences_service.dart';
@@ -358,6 +359,7 @@ class _AppNavigationState extends ConsumerState<AppNavigation> {
                 child: AppTabStack(index: currentIndex, children: _screens),
               ),
               const FloatingBatteryBot(),
+              const NightNudgeHost(),
             ],
           ),
         ),
@@ -472,7 +474,7 @@ class _AppNavigationState extends ConsumerState<AppNavigation> {
             final unreadCount = uid == null
                 ? 0
                 : ref.watch(unreadCountProvider(uid)).valueOrNull ?? 0;
-            return _NotificationBell(
+            return NotificationBell(
               unreadCount: unreadCount,
               energyMode: energyMode,
               onTap: () => _openNotificationCenter(context),
@@ -550,7 +552,9 @@ class _GlassAction extends StatelessWidget {
             alignment: Alignment.center,
             children: [
               Icon(icon, size: 21, color: iconColor),
-              if (badge != null) Positioned(top: 7, right: 7, child: badge!),
+              // QA 171 B1: out at the corner, so a wider badge ('99+') covers
+              // little of the bell.
+              if (badge != null) Positioned(top: 5, right: 4, child: badge!),
             ],
           ),
         ),
@@ -560,12 +564,13 @@ class _GlassAction extends StatelessWidget {
 }
 
 /// Notification bell with an emerald unread badge that pops in once.
-class _NotificationBell extends StatelessWidget {
+class NotificationBell extends StatelessWidget {
   final int unreadCount;
   final bool energyMode;
   final VoidCallback onTap;
 
-  const _NotificationBell({
+  const NotificationBell({
+    super.key,
     required this.unreadCount,
     required this.energyMode,
     required this.onTap,
@@ -594,9 +599,12 @@ class _NotificationBell extends StatelessWidget {
           duration: pop,
           curve: Curves.easeOutBack,
           scale: unreadCount > 0 ? 1 : 0,
+          // QA 171 B1: a fixed small size anchored at the top-right corner
+          // ('99+' fits by shrinking, never by growing over the bell).
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 3),
-            constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+            width: unreadCount > 99 ? 18 : 16,
+            height: 16,
+            padding: const EdgeInsets.symmetric(horizontal: 2),
             decoration: BoxDecoration(
               color: context.planAccent,
               borderRadius: BorderRadius.circular(8),
@@ -606,13 +614,19 @@ class _NotificationBell extends StatelessWidget {
               ],
             ),
             child: Center(
-              child: Text(
-                unreadCount > 99 ? '99+' : '$unreadCount',
-                style: const TextStyle(
-                  color: Color(0xFF04140D),
-                  fontSize: 9,
-                  fontWeight: FontWeight.w700,
-                  height: 1.1,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  unreadCount > 99 ? '99+' : '$unreadCount',
+                  // QA 171 B1: the badge keeps its size at large text (it
+                  // grew over the bell at ×2).
+                  textScaler: TextScaler.noScaling,
+                  style: const TextStyle(
+                    color: Color(0xFF04140D),
+                    fontSize: 9,
+                    fontWeight: FontWeight.w700,
+                    height: 1.1,
+                  ),
                 ),
               ),
             ),

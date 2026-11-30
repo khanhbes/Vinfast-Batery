@@ -98,17 +98,9 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
         extendBodyBehindAppBar: false,
         floatingActionButton: vehicleId.isEmpty || _noTasks
             ? null
-            : FloatingActionButton.extended(
+            : LuxeExtendedFab(
                 onPressed: () => _showAddEditDialog(context),
-                backgroundColor: LuxeColors.platinum,
-                foregroundColor: LuxeColors.shell,
-                shape: const StadiumBorder(),
-                icon: const Icon(Icons.add_rounded),
-                label: const Text(
-                  'Thêm mốc',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                elevation: 6,
+                label: 'Thêm mốc',
               ),
         body: Stack(
           fit: StackFit.expand,
@@ -354,9 +346,8 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
             if (e.$3 > 0 || e.$2 == _UrgencyFilter.all || _filter == e.$2)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
-                child: _LuxeFilterChip(
-                  label: e.$1,
-                  count: e.$3,
+                child: LuxeFilterChip(
+                  label: '${e.$1}  ${e.$3}',
                   dot: e.$4,
                   selected: _filter == e.$2,
                   onTap: () {
@@ -839,76 +830,6 @@ abstract final class _Lx {
   static const textSecondary = LuxeColors.muted;
   static const textTertiary = LuxeColors.dim;
   static const textHint = LuxeColors.muted; // QA 139 (hint contrast)
-}
-
-class _LuxeFilterChip extends StatelessWidget {
-  const _LuxeFilterChip({
-    required this.label,
-    required this.count,
-    required this.selected,
-    required this.onTap,
-    this.dot,
-  });
-
-  final String label;
-  final int count;
-  final bool selected;
-  final VoidCallback onTap;
-  final Color? dot;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    selected: selected,
-    child: Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(99),
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 240),
-          // QA 170 R-06: 48 dp tall like the chips in Lịch sử sạc.
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(99),
-            gradient: selected
-                ? const LinearGradient(
-                    colors: [LuxeColors.platinumHi, LuxeColors.platinum],
-                  )
-                : null,
-            color: selected ? null : LuxeColors.glass,
-            border: Border.all(
-              color: selected ? Colors.transparent : LuxeColors.hairline,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (dot != null) ...[
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: dot),
-                ),
-                const SizedBox(width: 7),
-              ],
-              Text(
-                '$label  $count',
-                style: TextStyle(
-                  color: selected ? LuxeColors.shell : LuxeColors.text,
-                  fontSize: 13,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 /// One milestone: type medallion, status, distance and progress over the

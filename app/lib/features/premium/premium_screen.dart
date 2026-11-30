@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/entitlement_provider.dart';
@@ -281,39 +282,54 @@ class _PremiumScreenState extends ConsumerState<PremiumScreen> {
             onChanged: (value) => setState(() => _period = value),
           ),
           const SizedBox(height: 12),
-          _Price(tier: _tier, period: _period, promo: promo),
-          const SizedBox(height: 10),
-          _Fold(
-            key: GuideRegistry.keyPremiumPromo,
-            foldKey: const ValueKey('premium-promo-toggle'),
-            icon: Icons.local_offer_rounded,
-            title: promo == null
-                ? 'Có mã khuyến mãi?'
-                : 'Mã ${promo.code} · giảm ${promo.percentOff}%',
-            open: _promoOpen || promo != null,
-            onToggle: () => setState(() => _promoOpen = !_promoOpen),
-            child: _PromoField(
-              controller: _promo,
-              busy: _promoBusy,
-              error: _promoError,
-              applied: promo,
-              onBusyChanged: (busy) => setState(() => _promoBusy = busy),
-              onApply: _applyPromo,
-              onRemove: promo == null
-                  ? null
-                  : () async {
-                      try {
-                        await ref
-                            .read(entitlementProvider.notifier)
-                            .clearPromo();
-                      } on PinovaApiException catch (error) {
-                        AppPopup.showWarning(
-                          error.message ?? 'Chưa bỏ được mã.',
-                        );
-                      }
-                    },
+          // QA 171 D6: a plan a code activated says so, instead of the full
+          // price and an empty code field.
+          if (plan.isPremium &&
+              plan.source == 'promo' &&
+              plan.expiresAt != null)
+            LuxeNotice(
+              key: const ValueKey('premium-promo-activated'),
+              icon: Icons.local_offer_rounded,
+              color: context.planAccent,
+              message:
+                  'Đã kích hoạt bằng mã ưu đãi · dùng đến '
+                  '${DateFormat('dd/MM/yyyy').format(plan.expiresAt!.toLocal())}',
+            )
+          else ...[
+            _Price(tier: _tier, period: _period, promo: promo),
+            const SizedBox(height: 10),
+            _Fold(
+              key: GuideRegistry.keyPremiumPromo,
+              foldKey: const ValueKey('premium-promo-toggle'),
+              icon: Icons.local_offer_rounded,
+              title: promo == null
+                  ? 'Có mã khuyến mãi?'
+                  : 'Mã ${promo.code} · giảm ${promo.percentOff}%',
+              open: _promoOpen || promo != null,
+              onToggle: () => setState(() => _promoOpen = !_promoOpen),
+              child: _PromoField(
+                controller: _promo,
+                busy: _promoBusy,
+                error: _promoError,
+                applied: promo,
+                onBusyChanged: (busy) => setState(() => _promoBusy = busy),
+                onApply: _applyPromo,
+                onRemove: promo == null
+                    ? null
+                    : () async {
+                        try {
+                          await ref
+                              .read(entitlementProvider.notifier)
+                              .clearPromo();
+                        } on PinovaApiException catch (error) {
+                          AppPopup.showWarning(
+                            error.message ?? 'Chưa bỏ được mã.',
+                          );
+                        }
+                      },
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 10),
           const _Fold(
             foldKey: ValueKey('premium-compare-toggle'),

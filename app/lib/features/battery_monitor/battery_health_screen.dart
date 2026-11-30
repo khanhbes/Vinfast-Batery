@@ -858,11 +858,12 @@ class _Body extends ConsumerWidget {
           ),
         const SizedBox(height: 12),
         // QA 140: the overall assessment of the owner's charging habits.
-        FilledButton.icon(
+        TextButton.icon(
           key: const ValueKey('health-assessment'),
           onPressed: () => ChargeHabitsScreen.open(context, vehicleId),
           icon: const Icon(Icons.insights_rounded, size: 18),
           label: const Text('Đánh giá tổng quát cách sạc'),
+          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
         ),
       ],
     );
@@ -1372,15 +1373,35 @@ class _TestCard extends ConsumerWidget {
     return LuxeSettingsGroup(
       children: [
         // QA 165: the owner's view is one row that starts the test.
+        // QA 171 D8: the primary button of the page.
         if (!dev)
-          LuxeSettingsRow(
-            key: const ValueKey('health-test-charge'),
-            icon: Icons.battery_charging_full_rounded,
-            title: 'Làm bài kiểm tra pin',
-            subtitle: 'Sạc đầy, đi xuống ≤ $max% rồi sạc đầy lại',
-            onTap: vehicleId.isNotEmpty
-                ? () => _chargeToFull(context, ref, max)
-                : null,
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FilledButton.icon(
+                  key: const ValueKey('health-test-charge'),
+                  onPressed: vehicleId.isNotEmpty
+                      ? () => _chargeToFull(context, ref, max)
+                      : null,
+                  icon: const Icon(
+                    Icons.battery_charging_full_rounded,
+                    size: 18,
+                  ),
+                  label: const Text('Làm bài kiểm tra pin'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Sạc đầy, đi xuống ≤ $max% rồi sạc đầy lại',
+                  textAlign: TextAlign.center,
+                  style: LuxeText.caption,
+                ),
+              ],
+            ),
           ),
         if (dev)
           for (final (i, (text, icon)) in steps.indexed)
@@ -1399,7 +1420,8 @@ class _TestCard extends ConsumerWidget {
             key: const ValueKey('health-test-result'),
             icon: Icons.verified_rounded,
             accent: LuxeColors.platinum,
-            title: 'Lần kiểm tra gần nhất: ${test.sohPct.round()}%',
+            title:
+                'Lần kiểm tra gần nhất: ${test.sohPct.round()}% dung lượng danh định',
             subtitle:
                 'Từ ${test.startPct?.round() ?? '?'}% lên đầy'
                 '${test.at == null ? '' : ' · ${test.at!.toLocal().day}/${test.at!.toLocal().month}/${test.at!.toLocal().year}'}',

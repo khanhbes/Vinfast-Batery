@@ -42,7 +42,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
-      final adminStep = find.text('Qua Bước 3: Mã Admin');
+      final adminStep = find.text('Qua Mã kết nối');
       await tester.scrollUntilVisible(
         adminStep,
         200,

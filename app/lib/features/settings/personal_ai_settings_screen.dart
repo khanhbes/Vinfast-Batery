@@ -23,6 +23,7 @@ import '../../data/models/entitlement.dart';
 import '../premium/plan_tag.dart';
 import '../premium/premium_gate.dart';
 import '../premium/premium_screen.dart';
+import '../smart_charging/shelly_needed.dart';
 import 'widgets/training_result_sheet.dart';
 import '../../core/theme/plan_style.dart';
 
@@ -171,8 +172,9 @@ class _PersonalAiSettingsState extends ConsumerState<PersonalAiSettingsScreen> {
       final report = result.report;
       if (report == null) {
         AppPopup.showSuccess('Đã huấn luyện xong.');
-      } else {
-        // Objective numbers, not just "done" (Task 127).
+      } else if (DevViewScope.on(context)) {
+        // Objective numbers, not just "done" (Task 127); the owner's view
+        // reads the outcome on the card.
         await TrainingResultSheet.show(
           context,
           title: model == 'charge'
@@ -435,7 +437,11 @@ class _PersonalAiSettingsState extends ConsumerState<PersonalAiSettingsScreen> {
                   title: 'Hao pin theo lộ trình',
                   status: status.trip,
                   unit: 'chuyến',
-                  learned: _tripLearned(status),
+                  learned: DevViewScope.pick(
+                    context,
+                    _tripLearnedShort(status),
+                    _tripLearned(status),
+                  ),
                   sources: DevViewScope.pick(
                     context,
                     'Học từ chuyến đi và ODO + % pin bạn nhập.',
@@ -460,11 +466,15 @@ class _PersonalAiSettingsState extends ConsumerState<PersonalAiSettingsScreen> {
                   LuxeSettingsRow(
                     key: const ValueKey('learning-import-csv'),
                     icon: Icons.upload_file_rounded,
-                    title: 'Nhập file chuyến đi (CSV)',
+                    title: 'Nhập tệp bảng tính chuyến đi',
                     subtitle: _training == 'import'
                         ? 'Đang nhập…'
-                        : 'File bảng tính có quãng đường và % pin đã dùng '
-                              'của từng chuyến',
+                        : DevViewScope.pick(
+                            context,
+                            'Bảng tính các chuyến đi',
+                            'File bảng tính có quãng đường và % pin đã dùng '
+                                'của từng chuyến',
+                          ),
                     onTap: _training == null && consent ? _importCsv : null,
                   ),
                 ],
@@ -547,7 +557,18 @@ class _PersonalAiSettingsState extends ConsumerState<PersonalAiSettingsScreen> {
     final wh = (status.raw['whPerPct'] as num?)?.toDouble();
     return wh == null
         ? 'Đang dùng thông số dòng xe.'
-        : 'Đã học: ${wh.toStringAsFixed(1)} Wh cho 1%.';
+        : 'Dự đoán sạc đã khớp với xe của bạn.';
+  }
+
+  /// QA 171 C5: one result sentence; the km per 1% and the error stay in
+  /// develop mode.
+  static String _tripLearnedShort(VehicleLearningStatus status) {
+    final km = (status.trip.raw['kmPerPct'] as num?)?.toDouble();
+    if (km == null) return 'Chưa có định mức km/% cho xe này.';
+    final model = status.trip.raw['model'];
+    return model is Map && model['source'] == 'model'
+        ? 'Ước tính chuyến đi đã khớp với xe của bạn.'
+        : 'Đang dùng định mức của dòng xe.';
   }
 
   static String _chargeLearned(ModelTrainingStatus status) {
@@ -672,6 +693,16 @@ class _ModelCard extends StatelessWidget {
     final canRetrain = enabled && status.trained + status.pending >= 2;
     final done = count?.done ?? status.pending;
     final need = count?.need ?? status.required;
+    // QA 171 C5: the ring says what was learned; the pending samples are one
+    // small line, and only when there is nothing to train yet.
+    final learnedCount = count?.done ?? status.trained;
+    final develop = DevViewScope.on(context);
+    final missing = status.required - status.pending;
+    final pendingLine = !canTrain && missing > 0
+        ? (unit == 'lần sạc'
+              ? chargesNeeded(status.required, status.pending)
+              : 'Cần thêm $missing $unit để cập nhật')
+        : null;
     return LuxeGlass(
       radius: 24,
       padding: const EdgeInsets.all(18),
@@ -716,16 +747,16 @@ class _ModelCard extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            '$done',
+                            '$learnedCount',
+                            key: ValueKey('ring-count-$unit'),
                             style: const TextStyle(
                               color: LuxeColors.text,
                               fontSize: 19,
                               fontWeight: FontWeight.w300,
                             ),
                           ),
-                          // QA 141: "4 / 3 mới" read as a broken count.
                           Text(
-                            done >= need ? 'đủ' : 'trên $need',
+                            unit,
                             style: LuxeText.label.copyWith(fontSize: 11.5),
                           ),
                         ],
@@ -755,35 +786,59 @@ class _ModelCard extends StatelessWidget {
                             ),
                           ),
                         ),
+                        // QA 171 C5: the rare action in a menu, 48 dp.
+                        if (status.trained > 0)
+                          PopupMenuButton<String>(
+                            key: ValueKey('card-menu-$unit'),
+                            tooltip: 'Tùy chọn khác',
+                            constraints: const BoxConstraints(minWidth: 48),
+                            icon: const Icon(
+                              Icons.more_vert_rounded,
+                              color: LuxeColors.muted,
+                            ),
+                            onSelected: (_) => onRetrain(),
+                            itemBuilder: (context) => [
+                              PopupMenuItem<String>(
+                                key: ValueKey('retrain-$unit'),
+                                value: 'retrain',
+                                enabled: canRetrain,
+                                child: const Text('Huấn luyện lại từ đầu'),
+                              ),
+                            ],
+                          ),
                       ],
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      // The ring counts NEW data for the next training; with
-                      // a trained model "0 / 3 · Đang thu thập" read as "no
-                      // data at all" (QA 129).
-                      status.ready
-                          ? 'Đủ dữ liệu mới — nên huấn luyện'
-                          : status.pending == 0 && status.trained > 0
-                          ? 'Đã học ${status.trained} $unit · cần thêm ${status.required} $unit để cập nhật'
-                          : status.pending == 0
-                          ? 'Đang thu thập dữ liệu'
-                          : '${status.pending} $unit mới đang chờ',
+                      learned,
                       style: LuxeText.item.copyWith(fontSize: 15.5),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      learned,
-                      style: LuxeText.caption.copyWith(fontSize: 12.5),
-                    ),
+                    if (pendingLine != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        pendingLine,
+                        key: ValueKey('pending-line-$unit'),
+                        style: LuxeText.caption.copyWith(fontSize: 12.5),
+                      ),
+                    ],
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Text(sources, style: LuxeText.caption.copyWith(fontSize: 12.5)),
-          if (report != null) ...[
+          if (develop) ...[
+            const SizedBox(height: 12),
+            Text(sources, style: LuxeText.caption.copyWith(fontSize: 12.5)),
+          ],
+          if (!develop && report != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              TrainingResultSheet.plainVerdict(report),
+              key: ValueKey('training-outcome-$unit'),
+              style: LuxeText.caption.copyWith(fontSize: 12.5),
+            ),
+          ],
+          if (develop && report != null) ...[
             const SizedBox(height: 8),
             Text(
               'Lần gần nhất: ${TrainingResultSheet.verdict(report, trained: status.trained)}',
@@ -805,7 +860,7 @@ class _ModelCard extends StatelessWidget {
                 ),
               ),
           ],
-          if (dataRows.isNotEmpty || pendingRows.isNotEmpty) ...[
+          if (develop && (dataRows.isNotEmpty || pendingRows.isNotEmpty)) ...[
             const SizedBox(height: 4),
             Theme(
               data: Theme.of(
@@ -831,42 +886,13 @@ class _ModelCard extends StatelessWidget {
           if (busy)
             const LinearProgressIndicator(minHeight: 2)
           else
-            Wrap(
-              spacing: 10,
-              runSpacing: 8,
-              children: [
-                FilledButton.icon(
-                  key: ValueKey('train-$unit'),
-                  onPressed: canTrain ? onTrain : null,
-                  icon: const Icon(Icons.model_training_rounded),
-                  label: const Text('Huấn luyện'),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                  ),
-                ),
-                // QA 141: a real button (plain text did not look tappable).
-                // QA 170 R-45: nothing trained yet, nothing to train again.
-                if (status.trained > 0)
-                  OutlinedButton.icon(
-                    key: ValueKey('retrain-$unit'),
-                    onPressed: canRetrain ? onRetrain : null,
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                    ),
-                    icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                    label: const Text('Huấn luyện lại từ đầu'),
-                  ),
-              ],
+            FilledButton.icon(
+              key: ValueKey('train-$unit'),
+              onPressed: canTrain ? onTrain : null,
+              icon: const Icon(Icons.model_training_rounded),
+              label: const Text('Huấn luyện'),
+              style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
             ),
-          // QA 150: the dimmed button gave no reason.
-          if (!busy && enabled && !canTrain) ...[
-            const SizedBox(height: 8),
-            Text(
-              'Chưa có dữ liệu mới để huấn luyện.',
-              key: ValueKey('train-idle-$unit'),
-              style: LuxeText.caption,
-            ),
-          ],
         ],
       ),
     );

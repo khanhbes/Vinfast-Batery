@@ -39,7 +39,6 @@ import 'package:vinfast_battery/features/settings/appearance_screen.dart';
 import 'package:vinfast_battery/features/settings/assistant_memory_screen.dart';
 import 'package:vinfast_battery/features/settings/delete_account_sheet.dart';
 import 'package:vinfast_battery/features/settings/guide_screen.dart';
-import 'package:vinfast_battery/features/settings/settings_screen.dart';
 import 'package:vinfast_battery/features/settings/vehicle_garage_screen.dart';
 import 'package:vinfast_battery/features/smart_charging/night_charging_screen.dart';
 import 'package:vinfast_battery/features/smart_charging/shelly_connect_screen.dart';
@@ -193,12 +192,6 @@ final List<_Shot> _shots = [
     name: 'Xe của tôi',
     tier: PlanTier.free,
     build: () => const VehicleGarageScreen(),
-  ),
-  (
-    id: 'settings',
-    name: 'Cài đặt hệ thống',
-    tier: PlanTier.free,
-    build: () => const SettingsScreen(),
   ),
   (
     id: 'appearance',

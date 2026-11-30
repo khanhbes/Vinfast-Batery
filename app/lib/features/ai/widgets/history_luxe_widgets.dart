@@ -10,6 +10,7 @@ import '../../../data/services/charge_estimator.dart';
 
 import '../../../core/theme/luxe_theme.dart';
 import '../../../core/theme/plan_style.dart';
+import '../../../core/widgets/luxe_kit.dart';
 import '../../../data/models/smart_charging_session.dart';
 
 /// Amber shared by "stopped early" states across the history surfaces.
@@ -51,8 +52,9 @@ String historyStrategy(SmartChargingSession session) =>
 (String, Color) historyStatus(SmartChargingSession session) {
   return switch (session.state) {
     ChargingSessionState.completed => ('Hoàn thành', LuxeColors.emerald),
-    ChargingSessionState.cancelled => ('Đã dừng', historyAmber),
-    ChargingSessionState.interrupted => ('Gián đoạn', historyAmber),
+    // QA 171 D1: one name for a session stopped before its target.
+    ChargingSessionState.cancelled => ('Dừng sớm', historyAmber),
+    ChargingSessionState.interrupted => ('Dừng sớm', historyAmber),
     ChargingSessionState.failed => ('Gặp lỗi', LuxeColors.danger),
     ChargingSessionState.stopping => ('Đang dừng', historyAmber),
     _ => ('Đang sạc', LuxeColors.emerald),
@@ -502,7 +504,7 @@ class HistoryKpi extends StatelessWidget {
 
 // ───────────────────────────── Controls ─────────────────────────────
 
-/// Glass pill with a sliding platinum thumb: "Xe này" / "Tất cả xe".
+/// "Xe này" / "Tất cả xe": the shared segmented control (QA 171 C1).
 class HistoryScopeToggle extends StatelessWidget {
   const HistoryScopeToggle({
     super.key,
@@ -513,148 +515,11 @@ class HistoryScopeToggle extends StatelessWidget {
   final ValueChanged<bool> onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    Widget side(String label, bool value) {
-      final on = allVehicles == value;
-      return Expanded(
-        child: Semantics(
-          button: true,
-          selected: on,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: on ? null : () => onChanged(value),
-            child: Center(
-              child: AnimatedDefaultTextStyle(
-                duration: _motion(context, 240),
-                style: TextStyle(
-                  color: on ? LuxeColors.shell : LuxeColors.muted,
-                  fontSize: 13,
-                  fontWeight: on ? FontWeight.w600 : FontWeight.w500,
-                ),
-                child: Text(label, maxLines: 1),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      height: 48,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(99),
-        color: LuxeColors.glass,
-        border: Border.all(color: LuxeColors.hairline),
-      ),
-      child: Stack(
-        children: [
-          AnimatedAlign(
-            duration: _motion(context, 320),
-            curve: LuxeMotion.enter,
-            alignment: allVehicles
-                ? Alignment.centerRight
-                : Alignment.centerLeft,
-            child: FractionallySizedBox(
-              widthFactor: 0.5,
-              heightFactor: 1,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(99),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [LuxeColors.platinumHi, LuxeColors.platinum],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Row(children: [side('Xe này', false), side('Tất cả xe', true)]),
-        ],
-      ),
-    );
-  }
-}
-
-class HistoryChip extends StatelessWidget {
-  const HistoryChip({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.icon,
-    this.dot,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final IconData? icon;
-  final Color? dot;
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = selected ? LuxeColors.shell : LuxeColors.text;
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(99),
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: _motion(context, 240),
-            curve: LuxeMotion.enter,
-            constraints: const BoxConstraints(minHeight: 48),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(99),
-              gradient: selected
-                  ? const LinearGradient(
-                      colors: [LuxeColors.platinumHi, LuxeColors.platinum],
-                    )
-                  : null,
-              color: selected ? null : LuxeColors.glass,
-              border: Border.all(
-                color: selected ? Colors.transparent : LuxeColors.hairline,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (icon != null) ...[
-                  Icon(icon, size: 16, color: fg),
-                  const SizedBox(width: 6),
-                ] else if (dot != null) ...[
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: dot,
-                    ),
-                  ),
-                  const SizedBox(width: 7),
-                ],
-                Flexible(
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      color: fg,
-                      fontSize: 13,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => LuxeSegmented<bool>(
+    segments: const [(false, 'Xe này'), (true, 'Tất cả xe')],
+    selected: allVehicles,
+    onChanged: onChanged,
+  );
 }
 
 /// Round glass icon button (export, close, month arrows).
@@ -727,34 +592,38 @@ class HistoryDayHeader extends StatelessWidget {
   final int count;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            label.toUpperCase(),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: LuxeText.label.copyWith(
-              letterSpacing: 1.6,
-              color: LuxeColors.platinum,
+  Widget build(BuildContext context) {
+    final title = Text(
+      label.toUpperCase(),
+      style: LuxeText.label.copyWith(
+        letterSpacing: 1.6,
+        color: LuxeColors.platinum,
+      ),
+    );
+    final summary = Text(
+      '$count phiên · ${historyEnergy(totalWh)}',
+      textAlign: TextAlign.end,
+      style: LuxeText.label.copyWith(fontSize: 11.5),
+    );
+    // QA 171 B1: at large text the two parts stack on two lines instead of
+    // being cut with an ellipsis.
+    final large = MediaQuery.textScalerOf(context).scale(14) >= 14 * 1.3;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+      child: large
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [title, const SizedBox(height: 2), summary],
+            )
+          : Row(
+              children: [
+                Expanded(child: title),
+                const SizedBox(width: 8),
+                Flexible(child: summary),
+              ],
             ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            '$count phiên · ${historyEnergy(totalWh)}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.end,
-            style: LuxeText.label.copyWith(fontSize: 11.5),
-          ),
-        ),
-      ],
-    ),
-  );
+    );
+  }
 }
 
 /// One session on the vertical rail: node coloured by status, glass card.

@@ -175,6 +175,14 @@ class AppPopup {
     return _privateText.hasMatch(value) ? null : value;
   }
 
+  /// True when a failure with this [text] would reach the owner only as the
+  /// generic [AppErrorFormatter.fallback] (no approved or authored copy).
+  static bool showsFallback(String text) =>
+      (AppNoticeCopy.approved(text) ??
+          _authored(text) ??
+          AppNoticeCopy.error(text)) ==
+      AppErrorFormatter.fallback;
+
   static String _signature(AppNoticeKind kind, String title, String? detail) =>
       '$kind|${AppNoticeCopy.category(title)}|${AppNoticeCopy.category(detail ?? '')}';
 

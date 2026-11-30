@@ -48,6 +48,14 @@ class MaintenanceRepository {
     return tasks;
   }
 
+  /// QA 171 E1: the reminder was shown; a second phone reads this and does
+  /// not remind again. [threshold] is `due_soon` or `overdue`.
+  Future<void> markReminderSent(String taskId, String threshold) =>
+      _tasksRef.doc(taskId).update({
+        'reminderSentAt': FieldValue.serverTimestamp(),
+        'reminderState': threshold,
+      });
+
   /// Tạo task mới
   Future<void> addTask(MaintenanceTaskModel task) async {
     final data = task.toFirestore();
@@ -114,12 +122,13 @@ class MaintenanceRepository {
         .collection('MaintenanceTasks')
         .where('ownerUid', isEqualTo: uid)
         .where('isDeleted', isEqualTo: false)
+        // QA 171 E1: equality filters only (no composite index needed); the
+        // limit is per vehicle now, and the sort stays on the client.
+        .where('vehicleId', isEqualTo: vehicleId)
         .limit(300)
         .snapshots()
         .map((snapshot) {
           final tasks = snapshot.docs
-              // Client-side filter: narrow to the selected vehicle only
-              .where((doc) => doc.data()['vehicleId'] == vehicleId)
               .map((doc) => MaintenanceTaskModel.fromFirestore(doc))
               .toList();
           tasks.sort((a, b) => a.targetOdo.compareTo(b.targetOdo));

@@ -120,7 +120,7 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
   Future<void> _searchCloudDevices() async {
     final key = _cloudKeyController.text.trim();
     if (key.isEmpty) {
-      setState(() => _cloudError = 'Vui lòng nhập Cloud Auth Key');
+      setState(() => _cloudError = 'Vui lòng nhập mã xác thực Shelly');
       return;
     }
     setState(() {
@@ -348,11 +348,11 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
               AppUiColors.of(context),
             ),
             _safetyBullet(
-              'Kích hoạt đóng relay 5 giây không tải để xác thực cảm biến',
+              'Kích hoạt đóng ổ 5 giây không tải để xác thực cảm biến',
               AppUiColors.of(context),
             ),
             _safetyBullet(
-              'Yêu cầu ngắt relay OFF và đọc lại trạng thái an toàn',
+              'Yêu cầu ngắt ổ và đọc lại trạng thái an toàn',
               AppUiColors.of(context),
             ),
             const SizedBox(height: 14),
@@ -639,17 +639,18 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
             padding: EdgeInsets.only(bottom: 10),
             child: Text(
               'Cần ổ Shelly Plug S Gen3 (mua riêng). Cắm ổ vào ổ điện nhà, '
-              'rồi cắm bộ sạc xe vào ổ. Sau đó chọn một cách kết nối: Wi-Fi '
-              'gần, tài khoản Shelly Cloud, hoặc mã 6 ký tự do quản trị viên cấp.',
+              'rồi cắm bộ sạc xe vào ổ. Sau đó chọn một cách kết nối: Cùng '
+              'Wi-Fi, Tài khoản Shelly, hoặc Mã kết nối 6 ký tự do quản trị '
+              'viên cấp.',
               key: ValueKey('shelly-connect-intro'),
               style: LuxeText.caption,
             ),
           ),
           LuxeSegmented<int>(
             segments: const [
-              (1, '1. Wi-Fi gần'),
-              (2, '2. Cloud'),
-              (3, '3. Mã kết nối'),
+              (1, 'Cùng Wi-Fi'),
+              (2, 'Tài khoản Shelly'),
+              (3, 'Mã kết nối'),
             ],
             selected: _activeFlow,
             onChanged: (v) => setState(() => _activeFlow = v),
@@ -708,7 +709,7 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Cách lấy mã xác thực Cloud:',
+                    'Cách lấy mã xác thực Shelly:',
                     style: TextStyle(
                       color: LuxeColors.text,
                       fontSize: 12.5,
@@ -721,7 +722,7 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
                     ui,
                   ),
                   _checkItem(
-                    '2. Vào User Profile -> Authorization Cloud Key',
+                    '2. Vào Cài đặt → Cài đặt người dùng → Authorization cloud key',
                     ui,
                   ),
                   _checkItem('3. Sao chép key và dán vào ô bên dưới', ui),
@@ -875,7 +876,7 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
             ),
             TextButton(
               onPressed: () => setState(() => _activeFlow = 3),
-              child: const Text('Nhập mã Admin'),
+              child: const Text('Nhập mã kết nối'),
             ),
           ],
         ),
@@ -915,7 +916,7 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Nhập mã kết nối từ Admin',
+                        'Nhập mã kết nối',
                         style: TextStyle(
                           color: LuxeColors.text,
                           fontSize: 15.5,
@@ -1043,7 +1044,7 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
             _discover();
           },
           icon: const Icon(Icons.refresh_rounded, size: 18),
-          label: const Text('Quét lại từ Bước 1 (Wi-Fi)'),
+          label: const Text('Quét lại qua Cùng Wi-Fi'),
         ),
       ),
     ];
@@ -1346,7 +1347,7 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
               DevViewScope.pick(
                 context,
                 'App kiểm tra an toàn ổ 5 giây (chưa cắm xe) trước khi dùng.',
-                'Để tránh tai nạn chập cháy và đảm bảo an toàn pin xe, ứng dụng sẽ chạy một bài kiểm tra relay 5 giây không tải trước khi kích hoạt điều khiển.',
+                'Để tránh tai nạn chập cháy và đảm bảo an toàn pin xe, ứng dụng sẽ chạy một bài kiểm tra ổ 5 giây không tải trước khi kích hoạt điều khiển.',
               ),
               style: TextStyle(
                 color: LuxeColors.muted,
@@ -1645,7 +1646,7 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Bạn có thể kết nối từ xa qua Shelly Cloud hoặc yêu cầu mã kết nối từ Admin.',
+              'Bạn có thể kết nối từ xa qua Shelly Cloud hoặc yêu cầu mã kết nối từ quản trị viên.',
               style: TextStyle(color: LuxeColors.muted, fontSize: 12.5),
             ),
             const SizedBox(height: 14),
@@ -1662,7 +1663,7 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
                       });
                     },
                     icon: const Icon(Icons.cloud_rounded, size: 16),
-                    label: const Text('Qua Bước 2: Cloud'),
+                    label: const Text('Qua Tài khoản Shelly'),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 10),
                     ),
@@ -1680,7 +1681,7 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
                       });
                     },
                     icon: const Icon(Icons.vpn_key_rounded, size: 16),
-                    label: const Text('Qua Bước 3: Mã Admin'),
+                    label: const Text('Qua Mã kết nối'),
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 10),
                     ),
@@ -1784,7 +1785,7 @@ class _ShellyConnectScreenState extends ConsumerState<ShellyConnectScreen> {
   String _titleFor(ShellyConnectionFlowState state) {
     if (state == ShellyConnectionFlowState.disconnected) {
       if (_activeFlow == 2) return 'Kết nối qua Shelly Cloud';
-      if (_activeFlow == 3) return 'Hỗ trợ & Nhập mã từ Admin';
+      if (_activeFlow == 3) return 'Nhập mã kết nối';
       return 'Theo dõi điện năng sạc bằng Shelly';
     }
     return switch (state) {

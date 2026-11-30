@@ -372,7 +372,7 @@ class _SetupState extends ConsumerState<SmartChargerSetupHubScreen>
     final dId = deviceId.text.trim();
     if (key.isEmpty || dId.isEmpty) {
       AppPopup.showWarning(
-        'Cần nhập Device ID và Cloud Auth Key',
+        'Cần nhập Device ID và mã xác thực Shelly',
         userInitiated: true,
       );
       return;
@@ -417,12 +417,12 @@ class _SetupState extends ConsumerState<SmartChargerSetupHubScreen>
         AppPopup.showWarning(
           'Không tìm thấy thiết bị đã cấu hình',
           detail:
-              'Auth Key hợp lệ, tìm thấy ${devices.length} thiết bị khác trên tài khoản này.',
+              'Mã xác thực Shelly hợp lệ, tìm thấy ${devices.length} thiết bị khác trên tài khoản này.',
         );
       } else {
         AppPopup.showWarning(
           'Shelly Cloud: Không tìm thấy thiết bị',
-          detail: 'Vui lòng kiểm tra lại Auth Key và Device ID.',
+          detail: 'Vui lòng kiểm tra lại mã xác thực Shelly và Device ID.',
         );
       }
     } catch (e) {

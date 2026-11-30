@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../core/services/dev_view.dart';
 
 /// Model xe VinFast với thông tin mở rộng
 /// Bao gồm SoH, currentBattery, defaultEfficiency cho tính toán chai pin
@@ -437,7 +438,7 @@ String batteryChemistryLabel(String? chemistry) {
   }
   if (isLeadAcidChemistry(value)) return 'Ắc quy chì';
   return switch (value.toLowerCase()) {
-    'lfp' => 'Pin lithium LFP',
+    'lfp' => DevView.instance.on ? 'Pin lithium LFP' : 'Pin lithium sắt',
     'nmc' => 'Pin lithium NMC',
     'li-ion' || 'lithium-ion' || 'lithium' => 'Pin lithium',
     _ => value,

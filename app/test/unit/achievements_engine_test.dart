@@ -255,6 +255,34 @@ void main() {
       c.dispose();
     });
 
+    test(
+      'QA 171 E2: sync goes past 500 sessions until the cursor ends',
+      () async {
+        var calls = 0;
+        Future<SmartChargeHistoryPage> page({String? cursor}) async {
+          calls++;
+          final from = cursor == null ? 0 : int.parse(cursor);
+          final last = from + 50 >= 730;
+          return SmartChargeHistoryPage(
+            items: [
+              for (var i = from; i < from + 50 && i < 730; i++) session('s$i'),
+            ],
+            nextCursor: last ? null : '${from + 50}',
+          );
+        }
+
+        final c = AchievementsController(
+          uid: 'u4',
+          historyPage: page,
+          remote: FakeRemote(),
+        );
+        await c.sync(force: true);
+        expect(calls, 15);
+        expect(c.state.stats.sessions, 730);
+        c.dispose();
+      },
+    );
+
     test('a new rider is pointed at the first charge', () {
       const fresh = AchievementsState();
       expect(fresh.upNext.first.def.id, 'ses_1');

@@ -263,7 +263,7 @@ class _TipsScreenState extends ConsumerState<TipsScreen> {
                   child: Row(
                     children: [
                       for (final (id, label, icon) in filters) ...[
-                        _FilterPill(
+                        LuxeFilterChip(
                           key: ValueKey('tips-filter-$id'),
                           label: label,
                           icon: icon,
@@ -459,65 +459,6 @@ class _GroupHeader extends StatelessWidget {
           Expanded(child: Text(label.toUpperCase(), style: LuxeText.eyebrow)),
           Text('$count mẹo', style: LuxeText.caption),
         ],
-      ),
-    ),
-  );
-}
-
-class _FilterPill extends StatelessWidget {
-  const _FilterPill({
-    super.key,
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    selected: selected,
-    child: Material(
-      color: selected
-          ? context.planAccent.withValues(alpha: 0.18)
-          : LuxeColors.glass,
-      shape: StadiumBorder(
-        side: BorderSide(
-          color: selected ? context.planAccent : LuxeColors.hairline,
-        ),
-      ),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  icon,
-                  size: 17,
-                  color: selected ? context.planAccent : LuxeColors.muted,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: LuxeText.label.copyWith(
-                    color: selected ? LuxeColors.text : LuxeColors.muted,
-                    fontSize: 13,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     ),
   );
