@@ -29,6 +29,11 @@ DEFAULT_TAPER_POWER_RATIO = 0.75
 # Learned values outside these bands are measurement errors, not batteries.
 WH_PER_PCT_BAND = (0.6, 1.6)  # x the catalog default
 POWER_BAND_W = (60.0, 2450.0)
+# Owner's choice (13/11/2026): one charge runs at most 7 hours, timed or to a
+# target (the Shelly ceiling of a target charge included). It was 10 hours.
+# Here so Pinova Bot (assistant/engine.py) reads it without the service
+# (QA 172); shelly/service.py re-exports it.
+SESSION_MAX_MINUTES = 420
 # Shelly timer for a target charge: generous ceiling over the estimate. The
 # server cuts at the target; the device timer only bounds a server outage.
 # Owner's measured charges (Task 126, charging_merged.csv) ran up to 1.24x the

@@ -20,4 +20,5 @@ def test_assistant_knows_trip_is_pro():
     plans = next(item for item in knowledge.BUILTIN if item["id"] == "premium-plans")
     pro, ultra = plans["body"].split("Ultra (", 1)
     assert "Lộ trình" in pro and "lộ trình" not in ultra.lower()
-    assert "lộ trình, % pin chai" in engine.PERSONA
+    # QA 172: the rules carry the same plans, read from billing.features.
+    assert knowledge.plan_summary() in engine.PERSONA

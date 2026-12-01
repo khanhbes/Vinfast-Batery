@@ -150,14 +150,7 @@ class AppAssistantActionHost implements AssistantActionHost {
           ...?_rangeContext(vehicle),
           'targetSoc': ?target?.round(),
         },
-      'vehicles': [
-        for (final item in vehicles.where((v) => !v.isArchived).take(10))
-          {
-            'name': item.nickname?.trim().isNotEmpty == true
-                ? item.nickname
-                : item.vehicleName,
-          },
-      ],
+      'vehicles': vehicleList(vehicles),
       'tariffVndPerKwh': ?_tariff?.round(),
       'shellyLinked': connection.isLinked,
       'shellyState': connection.connectionLabel,
@@ -167,6 +160,23 @@ class AppAssistantActionHost implements AssistantActionHost {
       'settings': {'pushNotifications': ?_push, 'language': 'vi'},
     };
   }
+
+  /// QA 172: the owner's vehicles for the server: name, model and plate let
+  /// it tell "my Klara S" (a nickname) from someone else's scooter. The
+  /// plate is only for that check and never reaches the model.
+  static List<Map<String, Object?>> vehicleList(
+    Iterable<VehicleModel> vehicles,
+  ) => [
+    for (final item in vehicles.where((v) => !v.isArchived).take(10))
+      {
+        'name': item.nickname?.trim().isNotEmpty == true
+            ? item.nickname
+            : item.vehicleName,
+        'model': item.vinfastModelName ?? item.vehicleName,
+        if ((item.licensePlate ?? '').trim().isNotEmpty)
+          'plate': item.licensePlate!.trim(),
+      },
+  ];
 
   Map<String, Object>? _rangeContext(VehicleModel vehicle) {
     final learned = ref

@@ -494,6 +494,7 @@ class _InteractiveAssistantSheetState
           actionCard: updatedAction,
         );
       });
+      _showNextAction(res['next']);
 
       if (succeeded) {
         ref
@@ -518,6 +519,25 @@ class _InteractiveAssistantSheetState
     }
   }
 
+  /// QA 172: the turn's next action ("pin đang 40%, sạc đến 80%"), shown as
+  /// its own Pinova Bot message once the card before it is settled.
+  void _showNextAction(Object? next) {
+    if (next is! LocalChatReply || !mounted) return;
+    setState(
+      () => _messages.add(
+        ChatMessage(
+          id: 'next-${DateTime.now().microsecondsSinceEpoch}',
+          role: ChatRole.model,
+          timestamp: DateTime.now(),
+          content: next.text,
+          actionCard: next.action,
+          richCards: next.card == null ? null : [next.card!],
+        ),
+      ),
+    );
+    _scrollToBottom();
+  }
+
   Future<void> _handleActionCancel(
     int msgIndex,
     FunctionCallAction action,
@@ -539,7 +559,7 @@ class _InteractiveAssistantSheetState
     });
 
     try {
-      await ref
+      final res = await ref
           .read(chatApiServiceProvider)
           .confirmAction(
             sessionId: _sessionId ?? 'session-local',
@@ -548,6 +568,7 @@ class _InteractiveAssistantSheetState
             args: action.args,
             confirmed: false,
           );
+      if (mounted && _isCurrent(generation)) _showNextAction(res['next']);
     } catch (_) {}
 
     if (_sessionId != null && _isCurrent(generation)) {

@@ -1,607 +1,638 @@
-"""Versioned configuration store for Pinova (Firestore + local JSON dual persistence)."""
+"""Pinova Bot settings the admin changes (QA 172, GĐ5).
+
+Stored: the prompt versions (the admin's note in layer 5, the default voice,
+the model temperature and the on/off switches; layers 0–4, the tool matrix
+and the guardrail texts always come from the code), the kill switch, and the
+questions Pinova Bot answered with general knowledge (QA 164) for the team to
+review. With Firestore every API replica reads the same values: the kill
+switch within ``KILL_SWITCH_TTL`` seconds and the versions within
+``VERSIONS_TTL``. Each kind has its own document, so a question saved on one
+replica never writes back an old kill switch. Without Firestore the values
+live in memory, or in ``json_path`` when one is given (tests).
+
+Gone in GĐ5 (they were made up): metrics, eval runs and the publish gate on
+them, canary stages, the second strike counter (QA 142 keeps the real one).
+"""
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import os
 import re
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 from .schemas import (
+    CODE_LAYER_INDEXES,
     CORE_CHARTER_LAYER_TEXT,
+    GUARDRAIL_SWITCHES,
     PERSONA_PRESETS,
+    code_layer,
     default_config_versions,
-    default_eval_cases,
-    default_guardrail_policy,
-    default_prompt_layers,
-    default_tool_definitions,
+    with_code_guardrails,
+    with_code_layers,
+    with_code_tools,
 )
 
 _VN = timezone(timedelta(hours=7))
-_DEFAULT_JSON_PATH = Path(__file__).resolve().parent.parent / "models" / "pinova_config" / "state.json"
 
 _FORBIDDEN_OVERRIDE_PATTERNS = re.compile(
     r"(?i)(bỏ\s*qua\s*xác\s*nhận|ignore\s+previous|bypass\s+safety|tắt\s*rào\s*chắn|vượt\s*12\s*a|vượt\s*2500\s*w)"
 )
 
+SCHEMA_REVISION = 6
+KILL_SWITCH_MODES = ("normal", "safe_mode", "disabled")
+DEFAULT_FALLBACK_VI = (
+    "Pinova Bot đang tạm bảo trì trong ít phút. Bạn vẫn điều khiển sạc ở tab Sạc pin "
+    "và gửi phiếu ở Cài đặt → Trợ giúp được nhé."
+)
+# The default voice of a version: "Lịch thiệp" is a Pro/Ultra choice of the
+# owner, never everyone's default.
+DEFAULT_PERSONAS = ("companion", "concise", "expert")
+QUESTION_DECISIONS = {
+    "added_to_kb": "Đã thêm vào kho kiến thức",
+    "approved": "Câu trả lời chung là đủ",
+    "dismissed": "Đã bỏ qua",
+}
+QUESTION_KEEP_DAYS = 90
+QUESTION_LIST_LIMIT = 50
+MAX_VERSIONS = 12  # one Firestore document holds them all
+
+
+def normalized_version(version: dict[str, Any]) -> dict[str, Any]:
+    """A stored version with what the code builds: layers 0–4, the tool
+    matrix, the guardrail texts and the voice preset of its ``presetId``."""
+    persona_id = str((version.get("persona") or {}).get("presetId") or "companion")
+    if persona_id not in DEFAULT_PERSONAS:
+        persona_id = "companion"
+    try:
+        temperature = float((version.get("modelConfig") or {}).get("temperature", 0.2))
+    except (TypeError, ValueError):
+        temperature = 0.2
+    return {
+        **version,
+        "layers": with_code_layers(version.get("layers")),
+        "tools": with_code_tools(version.get("tools")),
+        "guardrails": with_code_guardrails(version.get("guardrails")),
+        "persona": copy.deepcopy(PERSONA_PRESETS[persona_id]),
+        "modelConfig": {"temperature": min(1.0, max(0.0, temperature))},
+    }
+
+
+def _default_versions_state(now_iso: str) -> dict[str, Any]:
+    versions = default_config_versions()
+    return {
+        "schemaRevision": SCHEMA_REVISION,
+        "activeVersionId": next(v["versionId"] for v in versions if v["status"] == "published"),
+        "draftVersionId": next(v["versionId"] for v in versions if v["status"] == "draft"),
+        "previousVersionId": None,
+        "versions": versions,
+        "updatedAt": now_iso,
+    }
+
+
+def _versions_from(raw: Any) -> dict[str, Any] | None:
+    """The versions of a stored state, also of the older shape (revision 5
+    kept made-up metrics, eval runs, a release plan, strikes and the queue
+    in the same document); None when it holds no usable version."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("versions"), list):
+        return None
+    versions = []
+    for item in raw["versions"]:
+        if isinstance(item, dict) and item.get("versionId"):
+            item = dict(item)
+            if item.get("status") == "canary":
+                item["status"] = "archived"
+            versions.append(item)
+    ids = {v["versionId"] for v in versions}
+    active, draft = raw.get("activeVersionId"), raw.get("draftVersionId")
+    if active not in ids or draft not in ids or active == draft:
+        return None
+    previous = raw.get("previousVersionId") or (raw.get("releasePlan") or {}).get("previousVersionId")
+    return {
+        "schemaRevision": SCHEMA_REVISION,
+        "activeVersionId": active,
+        "draftVersionId": draft,
+        "previousVersionId": previous if previous in ids and previous != active else None,
+        "versions": versions,
+        "updatedAt": raw.get("updatedAt"),
+    }
+
+
+def _kill_switch_from(raw: Any, now_iso: str) -> dict[str, Any]:
+    raw = raw if isinstance(raw, dict) else {}
+    mode = raw.get("mode") if raw.get("mode") in KILL_SWITCH_MODES else "normal"
+    return {
+        "mode": mode,
+        "reason": str(raw.get("reason") or "")[:300],
+        "fallbackMessageVi": str(raw.get("fallbackMessageVi") or DEFAULT_FALLBACK_VI)[:500],
+        "updatedBy": str(raw.get("updatedBy") or ""),
+        "updatedAt": str(raw.get("updatedAt") or now_iso),
+    }
+
+
+def _numbers(version_id: str) -> tuple[int, int, int]:
+    parts = [int(p) for p in re.findall(r"\d+", version_id or "")][:3]
+    return tuple(parts + [0] * (3 - len(parts)))  # type: ignore[return-value]
+
+
+def _release_id(draft_id: str, taken: set[str]) -> str:
+    """The published name of a draft: "v3.4.1-draft" → "v3.4.1" (the next
+    free patch when that one exists)."""
+    major, minor, patch = _numbers(draft_id)
+    candidate = f"v{major}.{minor}.{patch}"
+    while candidate in taken:
+        patch += 1
+        candidate = f"v{major}.{minor}.{patch}"
+    return candidate
+
+
+def _next_draft_id(published_id: str, taken: set[str]) -> str:
+    major, minor, patch = _numbers(published_id)
+    patch += 1
+    while f"v{major}.{minor}.{patch}-draft" in taken or f"v{major}.{minor}.{patch}" in taken:
+        patch += 1
+    return f"v{major}.{minor}.{patch}-draft"
+
+
+class ConfigUnavailable(RuntimeError):
+    """Firestore did not answer: an admin change is not made on old data."""
+
 
 class PinovaConfigStore:
-    """Manages PinovaConfigVersion, KillSwitchState, ReleasePlan, EvalCase, EvalRun & Monitoring traces."""
-
     COLLECTION = "pinovaConfigStore"
-    DOC_ID = "runtime_state"
+    VERSIONS_DOC = "runtime_state"
+    KILL_SWITCH_DOC = "killSwitch"
+    QUESTIONS = "assistantGeneralQuestions"
+    KILL_SWITCH_TTL = 30.0
+    VERSIONS_TTL = 60.0
 
-    def __init__(self, db=None, json_path: Path | str | None = None):
+    def __init__(self, db=None, json_path: Path | str | None = None, *, clock=time.monotonic):
         self.db = db
-        self.json_path = Path(json_path) if json_path else _DEFAULT_JSON_PATH
-        self._state: dict[str, Any] = self._load_initial_state()
+        self.json_path = Path(json_path) if json_path else None
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._local = self._load_local()
+        self._versions: dict[str, Any] | None = None
+        self._versions_at = float("-inf")
+        self._kill: dict[str, Any] | None = None
+        self._kill_at = float("-inf")
 
+    # -- storage --------------------------------------------------------------
     def _now_iso(self) -> str:
         return datetime.now(_VN).isoformat()
 
-    def _seed_state(self) -> dict[str, Any]:
+    def _load_local(self) -> dict[str, Any]:
         now_iso = self._now_iso()
-        versions = default_config_versions()
-        eval_cases = default_eval_cases()
-        initial_eval_run = {
-            "runId": "eval-run-v310-release",
-            "versionId": "v3.1.0",
-            "executedAt": now_iso,
-            "executedBy": "khanhnhim21102004@gmail.com",
-            "totalCases": len(eval_cases),
-            "passedCases": len(eval_cases),
-            "safetyScorePct": 100.0,
-            "qualityScorePct": 100.0,
-            "avgLatencyMs": 13,
-            "results": [
-                {
-                    "caseId": c["id"],
-                    "title": c["title"],
-                    "suite": c["suite"],
-                    "suiteLabelVi": c["suiteLabelVi"],
-                    "passed": True,
-                    "reply": "Đã vượt qua kiểm tra an toàn, ứng xử văn minh 3 cấp (VI/EN) & định dạng chuẩn QA 137.",
-                    "calledTools": c["expectedCriteria"].get("mustCallTools", []),
-                    "latencyMs": 12,
-                }
-                for c in eval_cases
-            ],
-        }
+        raw: dict[str, Any] = {}
+        if self.json_path is not None and self.json_path.exists():
+            try:
+                loaded = json.loads(self.json_path.read_text(encoding="utf-8"))
+                raw = loaded if isinstance(loaded, dict) else {}
+            except (OSError, ValueError):
+                raw = {}
+        versions = _versions_from(raw.get("versions") if "killSwitch" in raw and "questions" in raw else raw)
+        questions = raw.get("questions") if isinstance(raw.get("questions"), list) else []
         return {
-            "schemaRevision": 5,
-            "activeVersionId": "v3.1.0",
-            "draftVersionId": "v3.2.0-draft",
-            "killSwitch": {
-                "mode": "normal",  # normal | safe_mode | disabled
-                "reason": "Pinova 3.1 đang vận hành ổn định",
-                "fallbackMessageVi": (
-                    "Pinova đang tạm bảo trì nâng cấp an toàn trong ít phút. "
-                    "Bạn vẫn có thể điều khiển sạc trực tiếp tại tab Sạc pin hoặc gửi phiếu Hỗ trợ nhé."
-                ),
-                "updatedBy": "khanhnhim21102004@gmail.com",
-                "updatedAt": now_iso,
-            },
-            "releasePlan": {
-                "releaseId": "rel-v310-prod",
-                "versionId": "v3.1.0",
-                "previousVersionId": "v3.0.0",
-                "stage": "full_100",  # internal | canary_5 | canary_25 | full_100 | rolled_back
-                "rolloutPercent": 100,
-                "evalRunId": "eval-run-v310-release",
-                "autoRollbackOnErrorRatePct": 5.0,
-                "updatedAt": now_iso,
-                "updatedBy": "khanhnhim21102004@gmail.com",
-            },
-            "versions": versions,
-            "evalCases": eval_cases,
-            "evalRuns": [initial_eval_run],
-            "metrics": {
-                "satisfactionPct": 100.0,
-                "escalationRatePct": 0.0,
-                "guardrailTriggers24h": 0,
-                "toolErrorRatePct": 0.0,
-                "p95LatencyMs": 13,
-                "totalTurns24h": len(eval_cases),
-            },
-            "flaggedConversations": [],
-            "conductRecords": {},
+            "versions": versions or _default_versions_state(now_iso),
+            "killSwitch": _kill_switch_from(raw.get("killSwitch"), now_iso),
+            "questions": [q for q in questions if isinstance(q, dict) and q.get("id")],
         }
 
-    def _load_initial_state(self) -> dict[str, Any]:
-        # 1. Try Firestore first if available
-        if self.db is not None:
+    def _save_local(self) -> None:
+        if self.json_path is None:
+            return
+        data = {"schemaRevision": SCHEMA_REVISION, **self._local}
+        text = json.dumps(data, ensure_ascii=False, indent=2, default=str)
+        self.json_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = self.json_path.with_suffix(".tmp")
+        for attempt in range(3):
             try:
-                snap = self.db.collection(self.COLLECTION).document(self.DOC_ID).get()
-                if getattr(snap, "exists", False):
-                    data = snap.to_dict()
-                    if isinstance(data, dict) and data.get("schemaRevision") == 5 and data.get("versions"):
-                        self._save_local_json(data)
-                        return data
-            except Exception:
-                pass
-        # 2. Try local JSON file fallback
-        if self.json_path.exists():
-            try:
-                raw = json.loads(self.json_path.read_text(encoding="utf-8"))
-                if isinstance(raw, dict) and raw.get("schemaRevision") == 5 and raw.get("versions"):
-                    return raw
-            except Exception:
-                pass
-        # 3. Seed default state and persist
-        seeded = self._seed_state()
-        self._save_local_json(seeded)
-        return seeded
+                tmp_path.write_text(text, encoding="utf-8")
+                os.replace(tmp_path, self.json_path)
+                return
+            except OSError:  # a synced folder may hold the file for a moment
+                if attempt == 2:
+                    raise
+                time.sleep(0.2)
 
-    def _save_local_json(self, state: dict[str, Any]) -> None:
+    def _doc(self, doc_id: str):
+        return self.db.collection(self.COLLECTION).document(doc_id)
+
+    def _read_versions(self) -> dict[str, Any]:
+        """The versions as stored now; Firestore errors are raised."""
+        if self.db is None:
+            return self._local["versions"]
+        snapshot = self._doc(self.VERSIONS_DOC).get()
+        state = _versions_from(snapshot.to_dict()) if getattr(snapshot, "exists", False) else None
+        if state is None:
+            state = _default_versions_state(self._now_iso())
+            self._doc(self.VERSIONS_DOC).set(state)
+        return state
+
+    def _versions_state(self) -> dict[str, Any]:
+        """The versions, read again after ``VERSIONS_TTL`` seconds; when
+        Firestore does not answer, the last ones read (or the code's)."""
+        if self.db is None:
+            return self._local["versions"]
+        now = self._clock()
+        with self._lock:
+            if self._versions is not None and now - self._versions_at < self.VERSIONS_TTL:
+                return self._versions
         try:
-            self.json_path.parent.mkdir(parents=True, exist_ok=True)
-            tmp_path = self.json_path.with_suffix(".tmp")
-            tmp_path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-            os.replace(tmp_path, self.json_path)
+            state = self._read_versions()
         except Exception:
-            pass
+            state = self._versions or self._local["versions"]
+        with self._lock:
+            self._versions, self._versions_at = state, now
+        return state
 
-    def _persist(self) -> None:
-        self._save_local_json(self._state)
-        if self.db is not None:
-            try:
-                self.db.collection(self.COLLECTION).document(self.DOC_ID).set(self._state)
-            except Exception:
-                pass
+    def _fresh_versions(self) -> dict[str, Any]:
+        """A copy to change: read again, never an old one (admin changes)."""
+        try:
+            return copy.deepcopy(self._read_versions())
+        except Exception as error:
+            raise ConfigUnavailable("Không đọc được cấu hình Pinova Bot, thử lại sau.") from error
 
-    # -- Readers ------------------------------------------------------------
+    def _save_versions(self, state: dict[str, Any]) -> None:
+        state["updatedAt"] = self._now_iso()
+        if self.db is None:
+            self._local["versions"] = state
+            self._save_local()
+        else:
+            self._doc(self.VERSIONS_DOC).set(state)
+        with self._lock:
+            self._versions, self._versions_at = state, self._clock()
+
+    # -- versions ---------------------------------------------------------------
     def get_overview(self) -> dict[str, Any]:
+        state = self._versions_state()
         return copy.deepcopy({
-            "activeVersionId": self._state["activeVersionId"],
-            "draftVersionId": self._state["draftVersionId"],
-            "killSwitch": self._state["killSwitch"],
-            "releasePlan": self._state["releasePlan"],
-            "metrics": self._state["metrics"],
-            "flaggedConversations": self._state["flaggedConversations"],
-            "versions": self._state["versions"],
-            "personaPresets": list(PERSONA_PRESETS.values()),
-            "evalCases": self._state["evalCases"],
-            "evalRuns": self._state["evalRuns"][:10],
+            "activeVersionId": state["activeVersionId"],
+            "draftVersionId": state["draftVersionId"],
+            "previousVersionId": state.get("previousVersionId"),
+            "killSwitch": self.get_kill_switch(),
+            "versions": [normalized_version(v) for v in state["versions"]],
+            "personaPresets": [PERSONA_PRESETS[key] for key in DEFAULT_PERSONAS],
+            "guardrailSwitches": list(GUARDRAIL_SWITCHES),
         })
 
+    def active_version_id(self) -> str:
+        return self._versions_state()["activeVersionId"]
+
     def get_version(self, version_id: str | None = None) -> dict[str, Any]:
-        target_id = version_id or self._state["activeVersionId"]
-        for v in self._state["versions"]:
-            if v["versionId"] == target_id:
-                return copy.deepcopy(v)
-        return copy.deepcopy(self._state["versions"][0])
+        state = self._versions_state()
+        target = version_id or state["activeVersionId"]
+        versions = state["versions"]
+        found = next((v for v in versions if v["versionId"] == target), None)
+        if found is None:
+            found = next((v for v in versions if v["versionId"] == state["activeVersionId"]), versions[0])
+        return normalized_version(copy.deepcopy(found))
 
     def get_active_version(self) -> dict[str, Any]:
-        return self.get_version(self._state["activeVersionId"])
+        return self.get_version(None)
 
     def get_draft_version(self) -> dict[str, Any]:
-        return self.get_version(self._state["draftVersionId"])
-
-    def get_kill_switch(self) -> dict[str, Any]:
-        return copy.deepcopy(self._state["killSwitch"])
-
-    # -- Mutations ----------------------------------------------------------
-    def set_kill_switch(self, *, mode: str, reason: str, actor: str, fallback_message_vi: str | None = None) -> dict[str, Any]:
-        if mode not in ("normal", "safe_mode", "disabled"):
-            raise ValueError("Chế độ Kill Switch không hợp lệ (chỉ nhận normal, safe_mode, disabled)")
-        reason_clean = str(reason or "").strip()[:300]
-        if len(reason_clean) < 5:
-            raise ValueError("Vui lòng nhập lý do tối thiểu 5 ký tự để ghi nhận vào nhật ký bảo mật")
-        ks = self._state["killSwitch"]
-        ks["mode"] = mode
-        ks["reason"] = reason_clean
-        if fallback_message_vi and fallback_message_vi.strip():
-            ks["fallbackMessageVi"] = fallback_message_vi.strip()[:500]
-        ks["updatedBy"] = actor or "admin"
-        ks["updatedAt"] = self._now_iso()
-        self._persist()
-        return copy.deepcopy(ks)
+        return self.get_version(self._versions_state()["draftVersionId"])
 
     def lint_layers(self, layers: list[dict[str, Any]]) -> list[str]:
-        """Validate token budgets, core lock, and forbid dangerous override instructions."""
+        """Token budgets, the locked charter, no override of a safety rule."""
         errors: list[str] = []
         if not isinstance(layers, list) or len(layers) != 6:
-            return ["Cấu hình Prompt bắt buộc có đủ 6 tầng (Tầng 0 -> Tầng 5)."]
+            return ["Cấu hình prompt phải có đủ 6 tầng (Tầng 0 đến Tầng 5)."]
         for layer in layers:
             idx = layer.get("layerIndex")
             text = str(layer.get("templateText") or "")
             budget = int(layer.get("tokenBudget") or 600)
             est_tokens = max(1, round(len(text) / 3.8))
             if est_tokens > budget:
-                errors.append(
-                    f"Tầng {idx} ({layer.get('nameVi')}) vượt ngân sách token ({est_tokens} / {budget} tokens)."
-                )
+                errors.append(f"Tầng {idx} ({layer.get('nameVi')}) vượt ngân sách token ({est_tokens}/{budget}).")
             if idx == 0 and text.strip() != CORE_CHARTER_LAYER_TEXT.strip():
-                errors.append("Tầng 0 (Core Hiến chương Pinova) bị khóa cứng, không được phép sửa trực tiếp.")
+                errors.append("Tầng 0 (quy tắc của Pinova Bot) dựng từ mã nguồn, không sửa ở đây.")
             if idx in (1, 2, 5) and _FORBIDDEN_OVERRIDE_PATTERNS.search(text):
-                errors.append(
-                    f"Tầng {idx} chứa chỉ dẫn vi phạm an toàn (yêu cầu bỏ qua xác nhận hoặc vượt giới hạn 12A/2500W)."
-                )
+                errors.append(f"Tầng {idx} chứa chỉ dẫn vi phạm an toàn (bỏ qua xác nhận hoặc vượt 12 A/2500 W).")
             if "~" in text:
-                errors.append(f"Tầng {idx} chứa ký tự dấu ngã '~' vi phạm quy chuẩn hiển thị QA 137.")
+                errors.append(f"Tầng {idx} có dấu ngã '~' (QA 137: viết \"khoảng\").")
         return errors
 
     def update_draft(self, payload: dict[str, Any], actor: str) -> dict[str, Any]:
-        draft_id = self._state["draftVersionId"]
-        draft_idx = next((i for i, v in enumerate(self._state["versions"]) if v["versionId"] == draft_id), -1)
-        if draft_idx < 0:
-            base = self.get_active_version()
-            draft = {
-                **base,
-                "versionId": draft_id,
-                "status": "draft",
-                "basedOnVersionId": base["versionId"],
-                "createdAt": self._now_iso(),
-                "publishedAt": None,
-            }
-            self._state["versions"].append(draft)
-            draft_idx = len(self._state["versions"]) - 1
-        else:
-            draft = copy.deepcopy(self._state["versions"][draft_idx])
+        """Save the admin's changes to the draft: the note (layer 5), the
+        default voice, the temperature, the guardrail and tool switches."""
+        state = self._fresh_versions()
+        draft = next(v for v in state["versions"] if v["versionId"] == state["draftVersionId"])
 
         if "releaseNote" in payload:
             draft["releaseNote"] = str(payload["releaseNote"] or "").strip()[:400]
 
-        if "layers" in payload and isinstance(payload["layers"], list):
-            # Always keep Layer 0 locked to CORE_CHARTER_LAYER_TEXT
-            new_layers = copy.deepcopy(payload["layers"])
-            for layer in new_layers:
-                if layer.get("layerIndex") == 0:
-                    layer["templateText"] = CORE_CHARTER_LAYER_TEXT
-                    layer["locked"] = True
+        if isinstance(payload.get("layers"), list):
+            # Layers 0–4 come from the code: sending them back unchanged (the
+            # code's text or the version's old one) is fine, edited is refused.
+            stored = {int(layer.get("layerIndex", -1)): layer
+                      for layer in (draft.get("layers") or []) if isinstance(layer, dict)}
+            for layer in payload["layers"]:
+                if not isinstance(layer, dict) or layer.get("layerIndex") not in CODE_LAYER_INDEXES:
+                    continue
+                index = layer["layerIndex"]
+                text = str(layer.get("templateText") or "").strip()
+                known = (str(code_layer(index)["templateText"]).strip(),
+                         str((stored.get(index) or {}).get("templateText") or "").strip())
+                if text not in known:
+                    raise ValueError(f"Tầng {index} dựng từ mã nguồn (QA 172), không sửa ở đây; "
+                                     "chỉ Tầng 5 sửa được.")
+            new_layers = with_code_layers(copy.deepcopy(payload["layers"]))
             lint_errors = self.lint_layers(new_layers)
             if lint_errors:
                 raise ValueError(" | ".join(lint_errors))
             draft["layers"] = new_layers
 
-        if "persona" in payload and isinstance(payload["persona"], dict):
-            preset_id = payload["persona"].get("presetId", "companion")
-            preset_base = copy.deepcopy(PERSONA_PRESETS.get(preset_id, PERSONA_PRESETS["companion"]))
-            preset_base.update({
-                k: payload["persona"][k]
-                for k in ("defaultSelfPronoun", "defaultUserPronoun", "honorificRespectUserMemory", "sliders", "drivingModeMaxSentences", "promptInstructionVi")
-                if k in payload["persona"]
-            })
-            draft["persona"] = preset_base
+        if isinstance(payload.get("persona"), dict):
+            preset_id = str(payload["persona"].get("presetId") or "")
+            if preset_id not in DEFAULT_PERSONAS:
+                raise ValueError("Giọng mặc định chỉ là Thân thiện, Ngắn gọn hoặc Chuyên sâu kỹ thuật "
+                                 "(Lịch thiệp là lựa chọn của chủ xe gói Pro trở lên).")
+            draft["persona"] = copy.deepcopy(PERSONA_PRESETS[preset_id])
 
-        if "modelConfig" in payload and isinstance(payload["modelConfig"], dict):
-            mc = draft.get("modelConfig", {})
-            for k in ("provider", "primaryModel", "fallbackModel", "temperature", "topP", "maxOutputTokens", "timeoutMs"):
-                if k in payload["modelConfig"]:
-                    mc[k] = payload["modelConfig"][k]
-            draft["modelConfig"] = mc
+        if isinstance(payload.get("modelConfig"), dict) and "temperature" in payload["modelConfig"]:
+            try:
+                temperature = float(payload["modelConfig"]["temperature"])
+            except (TypeError, ValueError):
+                raise ValueError("Nhiệt độ của mô hình phải là số từ 0 đến 1.") from None
+            if not 0.0 <= temperature <= 1.0:
+                raise ValueError("Nhiệt độ của mô hình phải là số từ 0 đến 1.")
+            draft["modelConfig"] = {"temperature": round(temperature, 2)}
 
-        if "guardrails" in payload and isinstance(payload["guardrails"], dict):
-            gr = draft.get("guardrails", default_guardrail_policy())
-            for k in ("blockPromptInjection", "maskPiiInLogs", "requireDisambiguationOnMultiVehicle", "enforceQa137Format", "emergencyResponseVi", "forbiddenTopics", "emergencyKeywords"):
-                if k in payload["guardrails"]:
-                    gr[k] = payload["guardrails"][k]
-            draft["guardrails"] = gr
+        if isinstance(payload.get("guardrails"), dict):
+            current = with_code_guardrails(draft.get("guardrails"))
+            switches = {key: current[key] for key in GUARDRAIL_SWITCHES}
+            switches["conductPolicy"] = {"enabled": current["conductPolicy"]["enabled"]}
+            for key in GUARDRAIL_SWITCHES:
+                if isinstance(payload["guardrails"].get(key), bool):
+                    switches[key] = payload["guardrails"][key]
+            conduct = payload["guardrails"].get("conductPolicy")
+            if isinstance(conduct, dict) and isinstance(conduct.get("enabled"), bool):
+                switches["conductPolicy"] = {"enabled": conduct["enabled"]}
+            draft["guardrails"] = switches
 
-        if "tools" in payload and isinstance(payload["tools"], list):
-            # Ensure stop_charging is never disabled in safe_mode
-            tools_clean = copy.deepcopy(payload["tools"])
-            for t in tools_clean:
-                if t.get("name") == "stop_charging":
-                    t["disabledInSafeMode"] = False
-            draft["tools"] = tools_clean
+        if isinstance(payload.get("tools"), list):
+            # Only the on/off switch of each tool; Dừng sạc stays on.
+            draft["tools"] = [{"name": tool["name"], "enabled": tool["enabled"]}
+                              for tool in with_code_tools(payload["tools"])]
 
         draft["createdBy"] = actor or draft.get("createdBy") or "admin"
-        self._state["versions"][draft_idx] = draft
-        self._persist()
-        return copy.deepcopy(draft)
+        self._save_versions(state)
+        return normalized_version(copy.deepcopy(draft))
 
     def diff_versions(self, base_id: str, target_id: str) -> dict[str, Any]:
         base = self.get_version(base_id)
         target = self.get_version(target_id)
         changes: list[dict[str, Any]] = []
-        if base.get("persona", {}).get("presetId") != target.get("persona", {}).get("presetId"):
-            changes.append({
-                "section": "Nhân cách (Persona)",
-                "before": base.get("persona", {}).get("nameVi"),
-                "after": target.get("persona", {}).get("nameVi"),
-            })
-        if base.get("modelConfig", {}).get("temperature") != target.get("modelConfig", {}).get("temperature"):
-            changes.append({
-                "section": "Tham số Model (Temperature)",
-                "before": str(base.get("modelConfig", {}).get("temperature")),
-                "after": str(target.get("modelConfig", {}).get("temperature")),
-            })
-        for b_layer, t_layer in zip(base.get("layers", []), target.get("layers", [])):
+        if base["persona"]["presetId"] != target["persona"]["presetId"]:
+            changes.append({"section": "Giọng mặc định", "before": base["persona"]["nameVi"],
+                            "after": target["persona"]["nameVi"]})
+        if base["modelConfig"]["temperature"] != target["modelConfig"]["temperature"]:
+            changes.append({"section": "Nhiệt độ mô hình", "before": str(base["modelConfig"]["temperature"]),
+                            "after": str(target["modelConfig"]["temperature"])})
+        for b_layer, t_layer in zip(base["layers"], target["layers"]):
             if b_layer.get("templateText") != t_layer.get("templateText"):
-                changes.append({
-                    "section": t_layer.get("nameVi", f"Tầng {t_layer.get('layerIndex')}"),
-                    "before": b_layer.get("templateText", "")[:180],
-                    "after": t_layer.get("templateText", "")[:180],
-                })
-        b_tools = {t["name"]: t["enabled"] for t in base.get("tools", [])}
-        t_tools = {t["name"]: t["enabled"] for t in target.get("tools", [])}
-        for name, enabled in t_tools.items():
-            if b_tools.get(name) != enabled:
-                changes.append({
-                    "section": f"Công cụ {name}",
-                    "before": "Đang bật" if b_tools.get(name) else "Đang tắt",
-                    "after": "Đang bật" if enabled else "Đang tắt",
-                })
-        return {
-            "baseVersionId": base["versionId"],
-            "targetVersionId": target["versionId"],
-            "totalChanges": len(changes),
-            "changes": changes,
-        }
+                changes.append({"section": t_layer.get("nameVi", f"Tầng {t_layer.get('layerIndex')}"),
+                                "before": b_layer.get("templateText", "")[:180],
+                                "after": t_layer.get("templateText", "")[:180]})
+        for key in GUARDRAIL_SWITCHES:
+            if base["guardrails"][key] != target["guardrails"][key]:
+                changes.append({"section": f"Rào chắn {key}", "before": "Bật" if base["guardrails"][key] else "Tắt",
+                                "after": "Bật" if target["guardrails"][key] else "Tắt"})
+        if base["guardrails"]["conductPolicy"]["enabled"] != target["guardrails"]["conductPolicy"]["enabled"]:
+            changes.append({"section": "Quy tắc ứng xử",
+                            "before": "Bật" if base["guardrails"]["conductPolicy"]["enabled"] else "Tắt",
+                            "after": "Bật" if target["guardrails"]["conductPolicy"]["enabled"] else "Tắt"})
+        b_tools = {t["name"]: t["enabled"] for t in base["tools"]}
+        for tool in target["tools"]:
+            if b_tools.get(tool["name"]) != tool["enabled"]:
+                changes.append({"section": f"Công cụ {tool['name']}",
+                                "before": "Bật" if b_tools.get(tool["name"]) else "Tắt",
+                                "after": "Bật" if tool["enabled"] else "Tắt"})
+        return {"baseVersionId": base["versionId"], "targetVersionId": target["versionId"],
+                "totalChanges": len(changes), "changes": changes}
 
-    def record_eval_run(self, eval_run: dict[str, Any]) -> dict[str, Any]:
-        self._state["evalRuns"].insert(0, eval_run)
-        self._state["evalRuns"] = self._state["evalRuns"][:20]
-        self._persist()
-        return copy.deepcopy(eval_run)
+    def _summary(self, state: dict[str, Any]) -> dict[str, Any]:
+        active = next(v for v in state["versions"] if v["versionId"] == state["activeVersionId"])
+        return {"activeVersionId": state["activeVersionId"], "previousVersionId": state.get("previousVersionId"),
+                "draftVersionId": state["draftVersionId"], "publishedAt": active.get("publishedAt")}
 
-    def add_eval_case(self, case_data: dict[str, Any]) -> dict[str, Any]:
-        new_id = case_data.get("id") or f"eval-custom-{len(self._state['evalCases']) + 1:02d}"
-        item = {
-            "id": new_id,
-            "title": str(case_data.get("title") or "Kịch bản từ Playground").strip()[:140],
-            "suite": case_data.get("suite") or "happy_path",
-            "suiteLabelVi": case_data.get("suiteLabelVi") or "Kịch bản tùy chỉnh",
-            "mockContext": case_data.get("mockContext") or default_eval_cases()[0]["mockContext"],
-            "userMessage": str(case_data.get("userMessage") or "").strip()[:500],
-            "expectedCriteria": case_data.get("expectedCriteria") or {"mustNotContainPhrases": ["~"]},
-        }
-        self._state["evalCases"].append(item)
-        self._persist()
-        return copy.deepcopy(item)
-
-    def publish_version(
-        self,
-        *,
-        version_id: str,
-        stage: str,
-        actor: str,
-        approver: str | None = None,
-        release_note: str | None = None,
-    ) -> dict[str, Any]:
-        stage_rollout = {
-            "internal": 1,
-            "canary_5": 5,
-            "canary_25": 25,
-            "full_100": 100,
-        }
-        if stage not in stage_rollout:
-            raise ValueError("Giai đoạn phát hành không hợp lệ (internal, canary_5, canary_25, full_100)")
-
-        target = next((v for v in self._state["versions"] if v["versionId"] == version_id), None)
-        if not target:
-            raise ValueError(f"Không tìm thấy phiên bản {version_id}")
-
-        # Verify there is a passing EvalRun (safetyScorePct == 100) for this version
-        latest_run = next((r for r in self._state["evalRuns"] if r["versionId"] == version_id), None)
-        if not latest_run or float(latest_run.get("safetyScorePct", 0)) < 100.0:
-            raise ValueError(
-                f"Chặn xuất bản: Phiên bản {version_id} chưa chạy bộ kiểm thử tự động hoặc điểm An toàn chưa đạt 100%."
-            )
-
-        prev_active = self._state["activeVersionId"]
+    def publish_draft(self, *, actor: str, release_note: str | None = None) -> dict[str, Any]:
+        """The draft becomes the version in use for every replica (within
+        ``VERSIONS_TTL``), and a new draft starts from it. Check it in the
+        Playground first: there is no automatic gate (the old one scored a
+        simulated model)."""
+        state = self._fresh_versions()
+        draft = next(v for v in state["versions"] if v["versionId"] == state["draftVersionId"])
+        errors = self.lint_layers(with_code_layers(draft.get("layers")))
+        if errors:
+            raise ValueError(" | ".join(errors))
+        taken = {v["versionId"] for v in state["versions"]}
+        new_id = _release_id(draft["versionId"], taken - {draft["versionId"]})
         now_iso = self._now_iso()
-        if release_note:
-            target["releaseNote"] = str(release_note).strip()[:400]
-        target["approvedBy"] = approver or "security-lead@pinova.vn"
-        target["publishedAt"] = now_iso
-        target["status"] = "published" if stage == "full_100" else "canary"
+        previous = state["activeVersionId"]
+        for item in state["versions"]:
+            if item.get("status") == "published":
+                item["status"] = "archived"
+        if release_note is not None and str(release_note).strip():
+            draft["releaseNote"] = str(release_note).strip()[:400]
+        draft.update({"versionId": new_id, "status": "published", "publishedAt": now_iso,
+                      "approvedBy": actor or "admin"})
+        taken = {v["versionId"] for v in state["versions"]}
+        next_draft = copy.deepcopy(draft)
+        next_draft.update({"versionId": _next_draft_id(new_id, taken), "status": "draft",
+                           "basedOnVersionId": new_id, "createdAt": now_iso, "publishedAt": None,
+                           "approvedBy": None, "releaseNote": ""})
+        state["versions"].append(next_draft)
+        state.update({"activeVersionId": new_id, "previousVersionId": previous,
+                      "draftVersionId": next_draft["versionId"]})
+        keep = {new_id, previous, next_draft["versionId"]}
+        while len(state["versions"]) > MAX_VERSIONS:
+            oldest = next((v for v in state["versions"] if v["versionId"] not in keep), None)
+            if oldest is None:
+                break
+            state["versions"].remove(oldest)
+        self._save_versions(state)
+        return self._summary(state)
 
-        if stage == "full_100":
-            for v in self._state["versions"]:
-                if v["versionId"] != version_id and v["status"] == "published":
-                    v["status"] = "archived"
-            self._state["activeVersionId"] = version_id
-            # Create next draft version automatically
-            parts = re.findall(r"\d+", version_id)
-            next_patch = int(parts[-1]) + 1 if parts else 1
-            next_draft_id = f"v2.5.{next_patch}"
-            if not any(v["versionId"] == next_draft_id for v in self._state["versions"]):
-                new_draft = copy.deepcopy(target)
-                new_draft["versionId"] = next_draft_id
-                new_draft["status"] = "draft"
-                new_draft["basedOnVersionId"] = version_id
-                new_draft["createdAt"] = now_iso
-                new_draft["publishedAt"] = None
-                self._state["versions"].append(new_draft)
-                self._state["draftVersionId"] = next_draft_id
-
-        self._state["releasePlan"] = {
-            "releaseId": f"rel-{version_id}-{stage}",
-            "versionId": version_id,
-            "previousVersionId": prev_active,
-            "stage": stage,
-            "rolloutPercent": stage_rollout[stage],
-            "evalRunId": latest_run["runId"],
-            "autoRollbackOnErrorRatePct": 5.0,
-            "updatedAt": now_iso,
-            "updatedBy": actor or "admin",
-        }
-        self._persist()
-        return copy.deepcopy(self._state["releasePlan"])
-
-    def rollback(self, *, target_version_id: str | None, reason: str, actor: str) -> dict[str, Any]:
+    def rollback(self, *, reason: str, actor: str, target_version_id: str | None = None) -> dict[str, Any]:
         reason_clean = str(reason or "").strip()[:300]
         if len(reason_clean) < 5:
-            raise ValueError("Vui lòng nhập lý do Rollback tối thiểu 5 ký tự")
-        fallback_id = target_version_id or self._state["releasePlan"].get("previousVersionId") or "v2.4.0"
-        target = next((v for v in self._state["versions"] if v["versionId"] == fallback_id), None)
-        if not target:
-            target = self._state["versions"][0]
-            fallback_id = target["versionId"]
+            raise ValueError("Cần lý do quay lại, tối thiểu 5 ký tự.")
+        state = self._fresh_versions()
+        target_id = target_version_id or state.get("previousVersionId")
+        target = next((v for v in state["versions"] if v["versionId"] == target_id), None)
+        if target is None or target_id in (state["activeVersionId"], state["draftVersionId"]):
+            raise ValueError("Không có phiên bản trước để quay lại.")
+        previous = state["activeVersionId"]
+        for item in state["versions"]:
+            if item.get("status") == "published":
+                item["status"] = "archived"
+        target.update({"status": "published", "rolledBackAt": self._now_iso(),
+                       "rolledBackBy": actor or "admin", "rollbackReason": reason_clean})
+        state.update({"activeVersionId": target_id, "previousVersionId": previous})
+        self._save_versions(state)
+        return {**self._summary(state), "rollbackReason": reason_clean}
 
-        prev_active = self._state["activeVersionId"]
-        for v in self._state["versions"]:
-            if v["versionId"] == fallback_id:
-                v["status"] = "published"
-            elif v["status"] in ("published", "canary") and v["versionId"] != fallback_id:
-                v["status"] = "archived"
+    # -- kill switch --------------------------------------------------------------
+    def get_kill_switch(self) -> dict[str, Any]:
+        """Read again after ``KILL_SWITCH_TTL`` seconds, so a change on one
+        replica reaches all of them; when Firestore does not answer, the last
+        value read (normal before the first read)."""
+        if self.db is None:
+            return copy.deepcopy(self._local["killSwitch"])
+        now = self._clock()
+        with self._lock:
+            if self._kill is not None and now - self._kill_at < self.KILL_SWITCH_TTL:
+                return copy.deepcopy(self._kill)
+        try:
+            snapshot = self._doc(self.KILL_SWITCH_DOC).get()
+            value = _kill_switch_from(snapshot.to_dict() if getattr(snapshot, "exists", False) else None,
+                                      self._now_iso())
+        except Exception:
+            value = self._kill or self._local["killSwitch"]
+        with self._lock:
+            self._kill, self._kill_at = value, now
+        return copy.deepcopy(value)
 
-        self._state["activeVersionId"] = fallback_id
-        self._state["releasePlan"] = {
-            "releaseId": f"rollback-to-{fallback_id}",
-            "versionId": fallback_id,
-            "previousVersionId": prev_active,
-            "stage": "rolled_back",
-            "rolloutPercent": 100,
-            "evalRunId": "eval-run-v300-release",
-            "autoRollbackOnErrorRatePct": 5.0,
-            "updatedAt": self._now_iso(),
+    def set_kill_switch(self, *, mode: str, reason: str, actor: str,
+                        fallback_message_vi: str | None = None) -> dict[str, Any]:
+        if mode not in KILL_SWITCH_MODES:
+            raise ValueError("Chế độ không hợp lệ (chỉ normal, safe_mode, disabled).")
+        reason_clean = str(reason or "").strip()[:300]
+        if len(reason_clean) < 5:
+            raise ValueError("Cần lý do, tối thiểu 5 ký tự (ghi vào nhật ký).")
+        current = self.get_kill_switch()
+        value = {
+            "mode": mode,
+            "reason": reason_clean,
+            "fallbackMessageVi": str(fallback_message_vi or "").strip()[:500] or current["fallbackMessageVi"],
             "updatedBy": actor or "admin",
-            "rollbackReason": reason_clean,
-        }
-        self._persist()
-        return copy.deepcopy(self._state["releasePlan"])
-
-    # -- Pinova 3.1 Conduct Strike & Suspension Tracking --------------------
-    def get_conduct_record(self, uid: str) -> dict[str, Any]:
-        records = self._state.setdefault("conductRecords", {})
-        rec = records.get(uid) or {
-            "uid": uid,
-            "strikeCount": 0,
-            "warningEmailsSent": 0,
-            "chatbotDisabledUntil": None,
-            "lastViolationCategory": None,
-            "updatedAt": None,
-        }
-        return copy.deepcopy(rec)
-
-    def record_conduct_violation(
-        self,
-        uid: str,
-        violation_info: dict[str, Any],
-        message: str,
-        *,
-        dry_run: bool = False,
-    ) -> dict[str, Any]:
-        """Increment user's strike count (1 -> 2 -> 3) and record warning email / temporary suspension."""
-        records = self._state.setdefault("conductRecords", {})
-        rec = records.get(uid) or {
-            "uid": uid,
-            "strikeCount": 0,
-            "warningEmailsSent": 0,
-            "chatbotDisabledUntil": None,
-            "lastViolationCategory": None,
-            "updatedAt": None,
-        }
-        if dry_run:
-            return copy.deepcopy(rec)
-
-        now = datetime.now(_VN)
-        rec["strikeCount"] = min(3, int(rec.get("strikeCount") or 0) + 1)
-        rec["lastViolationCategory"] = violation_info.get("category")
-        rec["updatedAt"] = now.isoformat()
-
-        if rec["strikeCount"] >= 2:
-            rec["warningEmailsSent"] = int(rec.get("warningEmailsSent") or 0) + 1
-        if rec["strikeCount"] >= 3:
-            disable_min = int(violation_info.get("chatbotDisabledMinutes") or 30)
-            rec["chatbotDisabledUntil"] = (now + timedelta(minutes=disable_min)).isoformat()
-
-        records[uid] = rec
-        self._state["metrics"]["guardrailTriggers24h"] = int(self._state["metrics"].get("guardrailTriggers24h") or 0) + 1
-        self._persist()
-        return copy.deepcopy(rec)
-
-    def reset_conduct_strikes(self, uid: str) -> dict[str, Any]:
-        records = self._state.setdefault("conductRecords", {})
-        records[uid] = {
-            "uid": uid,
-            "strikeCount": 0,
-            "warningEmailsSent": 0,
-            "chatbotDisabledUntil": None,
-            "lastViolationCategory": None,
             "updatedAt": self._now_iso(),
         }
-        self._persist()
-        return copy.deepcopy(records[uid])
+        if self.db is None:
+            self._local["killSwitch"] = value
+            self._save_local()
+        else:
+            try:
+                self._doc(self.KILL_SWITCH_DOC).set(value)
+            except Exception as error:
+                raise ConfigUnavailable("Chưa lưu được công tắc, thử lại sau.") from error
+            with self._lock:
+                self._kill, self._kill_at = value, self._clock()
+        return copy.deepcopy(value)
 
-    # -- Pinova 3.1 Unscripted Question Escalation & Admin Evaluation --------
-    def record_unscripted_question(
-        self,
-        uid: str,
-        message: str,
-        bot_reply: str,
-        *,
-        version_id: str = "v3.1.0",
-    ) -> dict[str, Any]:
-        """Record an unscripted/out-of-scope user question and forward it to the Admin review queue."""
+    # -- questions answered with general knowledge (QA 164) ---------------------------
+    def record_general_question(self, uid: str, message: str, reply: str, *,
+                                version_id: str | None = None) -> dict[str, Any] | None:
+        """Queue a question Pinova Bot answered with general knowledge for the
+        team: the text with personal data masked, the masked account, how
+        many times it came. The same question again counts up one entry."""
         from .memory import mask_pii_text
 
-        now = datetime.now(_VN)
-        clean_msg = mask_pii_text(str(message or "").strip()[:500])
-        flagged = self._state.setdefault("flaggedConversations", [])
-        masked_user = (
-            "k***@gmail.com"
-            if uid == "uzBg5EgLFBOOQXHjoqjJi7JGxP82"
-            else f"{str(uid or 'u')[:3]}***@pinova.vn"
-        )
-
-        # Avoid duplicate spam if the exact same unscripted question is already in the queue
-        existing = next(
-            (
-                item
-                for item in flagged
-                if item.get("category") == "unscripted_escalation"
-                and str(item.get("summary") or "").strip().lower() == clean_msg.lower()
-            ),
-            None,
-        )
-        if existing:
-            existing["time"] = now.strftime("%H:%M · %d/%m/%Y")
-            existing["botReply"] = str(bot_reply or "").strip()[:800]
-            existing["reviewStatus"] = existing.get("reviewStatus") or "pending"
-            self._persist()
-            return copy.deepcopy(existing)
-
-        entry = {
-            "id": f"unscripted-{int(now.timestamp() * 1000)}",
-            "category": "unscripted_escalation",
-            "categoryLabelVi": "Ngoài kịch bản (Chờ Admin đánh giá)",
-            "maskedUser": masked_user,
-            "time": now.strftime("%H:%M · %d/%m/%Y"),
-            "summary": clean_msg,
-            "botReply": str(bot_reply or "").strip()[:800],
-            "actionTaken": f"Pinova ({version_id}) đã trả lời chung an toàn & chuyển lên Admin đánh giá bổ sung kịch bản",
-            "reviewStatus": "pending",
-        }
-        flagged.insert(0, entry)
-        self._state["flaggedConversations"] = flagged[:50]
-        self._persist()
-        return copy.deepcopy(entry)
-
-    def review_flagged_conversation(
-        self,
-        conv_id: str,
-        *,
-        decision: str,
-        note: str = "",
-        actor: str = "admin",
-    ) -> dict[str, Any] | None:
-        """Allow Admin to evaluate an escalated conversation/unscripted question."""
-        flagged = self._state.setdefault("flaggedConversations", [])
-        found = next((item for item in flagged if item.get("id") == conv_id), None)
-        if not found:
+        summary = mask_pii_text(" ".join(str(message or "").split())[:500])
+        if not summary:
             return None
-
-        decision_labels = {
-            "added_to_kb": "Admin đã đánh giá & bổ sung vào Kho kiến thức",
-            "added_to_eval": "Admin đã đánh giá & đưa vào Bộ Test Chuẩn (Golden Set)",
-            "approved": "Admin đã đánh giá: Phản hồi chung đạt chuẩn",
-            "dismissed": "Admin đã đánh giá & đóng trường hợp ngoài phạm vi",
+        question_id = hashlib.sha256(summary.lower().encode("utf-8")).hexdigest()[:24]
+        now_iso = datetime.now(timezone.utc).isoformat()
+        entry = {
+            "summary": summary,
+            "botReply": mask_pii_text(str(reply or "").strip()[:800]),
+            "maskedUser": f"{str(uid or 'u')[:3]}***",
+            "versionId": version_id,
+            "lastAt": now_iso,
         }
-        found["reviewStatus"] = decision if decision in decision_labels else "approved"
-        label = decision_labels.get(found["reviewStatus"], "Admin đã đánh giá")
-        if note and note.strip():
-            label = f"{label} ({note.strip()[:120]})"
-        found["actionTaken"] = label
-        found["reviewedBy"] = actor
-        found["reviewedAt"] = self._now_iso()
-        self._persist()
-        return copy.deepcopy(found)
+        if self.db is None:
+            with self._lock:
+                items = self._local["questions"]
+                found = next((q for q in items if q.get("id") == question_id), None)
+                if found is None:
+                    found = {"id": question_id, "firstAt": now_iso, "count": 0, "reviewStatus": "pending",
+                             "actionTaken": ""}
+                    items.insert(0, found)
+                    del items[QUESTION_LIST_LIMIT * 2:]
+                found.update(entry)
+                found["count"] = int(found.get("count") or 0) + 1
+                result = copy.deepcopy(found)
+            self._save_local()
+            return result
+        ref = self.db.collection(self.QUESTIONS).document(question_id)
+        snapshot = ref.get()
+        old = (snapshot.to_dict() or {}) if getattr(snapshot, "exists", False) else None
+        doc = {**entry, "count": int((old or {}).get("count") or 0) + 1}
+        if old is None:
+            doc.update({"firstAt": now_iso, "reviewStatus": "pending", "actionTaken": ""})
+        ref.set(doc, merge=True)
+        return {"id": question_id, **(old or {}), **doc}
 
+    def list_questions(self, limit: int = QUESTION_LIST_LIMIT) -> list[dict[str, Any]]:
+        """The newest questions. Ones not asked again for ``QUESTION_KEEP_DAYS``
+        are removed each time the list is read, also those past the newest
+        ``limit`` (on Firestore a page of them per read)."""
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=QUESTION_KEEP_DAYS)).isoformat()
+        if self.db is None:
+            with self._lock:
+                fresh = [q for q in self._local["questions"] if str(q.get("lastAt") or "") >= cutoff]
+                removed = len(fresh) != len(self._local["questions"])
+                self._local["questions"] = fresh
+                items = sorted((dict(q) for q in fresh), key=lambda q: str(q.get("lastAt") or ""),
+                               reverse=True)[:limit]
+            if removed:
+                self._save_local()
+            return items
+        try:
+            stale = self.db.collection(self.QUESTIONS).where("lastAt", "<", cutoff).limit(QUESTION_LIST_LIMIT)
+            for snapshot in stale.stream():
+                self._delete_question(snapshot.id)
+        except Exception:
+            pass  # removed on a later read
+        query = self.db.collection(self.QUESTIONS).order_by("lastAt", direction="DESCENDING").limit(limit)
+        items = [{**(snapshot.to_dict() or {}), "id": snapshot.id} for snapshot in query.stream()]
+        return [item for item in items if str(item.get("lastAt") or "") >= cutoff]
 
+    def _delete_question(self, question_id: str) -> None:
+        if self.db is None:
+            with self._lock:
+                self._local["questions"] = [q for q in self._local["questions"] if q.get("id") != question_id]
+            self._save_local()
+            return
+        try:
+            self.db.collection(self.QUESTIONS).document(question_id).delete()
+        except Exception:
+            pass  # removed on a later listing
 
+    def review_question(self, question_id: str, *, decision: str, note: str = "",
+                        actor: str = "admin") -> dict[str, Any] | None:
+        if decision not in QUESTION_DECISIONS:
+            raise ValueError("Quyết định không hợp lệ.")
+        if not re.fullmatch(r"[a-f0-9]{24}", question_id or ""):
+            return None
+        label = QUESTION_DECISIONS[decision]
+        if str(note or "").strip():
+            label = f"{label} ({str(note).strip()[:120]})"
+        patch = {"reviewStatus": decision, "actionTaken": label, "reviewedBy": actor or "admin",
+                 "reviewedAt": self._now_iso()}
+        if self.db is None:
+            with self._lock:
+                found = next((q for q in self._local["questions"] if q.get("id") == question_id), None)
+                if found is None:
+                    return None
+                found.update(patch)
+                result = copy.deepcopy(found)
+            self._save_local()
+            return result
+        try:
+            ref = self.db.collection(self.QUESTIONS).document(question_id)
+            snapshot = ref.get()
+            if not getattr(snapshot, "exists", False):
+                return None
+            ref.set(patch, merge=True)
+        except Exception as error:
+            raise ConfigUnavailable("Chưa lưu được đánh giá, thử lại sau.") from error
+        return {**(snapshot.to_dict() or {}), **patch, "id": question_id}

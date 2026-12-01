@@ -52,6 +52,14 @@ class _Pending {
   bool consumed = false;
 }
 
+/// QA 172: a turn's second action, waiting for the first card.
+class _Queued {
+  _Queued(this.action, this.uid, this.generation);
+  final AssistantAction action;
+  final String? uid;
+  final int generation;
+}
+
 /// BatteryBot v2: Gemini through the API for understanding and answers, the
 /// existing on-device engine for anything that touches the charger or the
 /// reminder store (its verified gateway, cards and slide-to-confirm stay the
@@ -71,6 +79,7 @@ class HybridAssistantEngine implements LocalChatEngine {
 
   final List<Map<String, String>> _history = [];
   final Map<String, _Pending> _pending = {};
+  final Map<String, _Queued> _queued = {};
   AssistantUndo? _lastUndo;
   int _generation = 0;
   bool _disposed = false;
@@ -104,6 +113,29 @@ class HybridAssistantEngine implements LocalChatEngine {
     'start_trial',
     'apply_promo_code',
   };
+
+  /// What [_act] opens at once, without a card.
+  static bool _opensScreen(String name) =>
+      name == 'navigate' || _prepare.contains(name);
+
+  /// QA 172: data cards first, charge and reminder cards next, a screen
+  /// last (the server sends this order; an older server may not).
+  static List<AssistantAction> _ordered(List<AssistantAction> actions) {
+    int rank(AssistantAction action) => _opensScreen(action.name)
+        ? 2
+        : _riskyLocal.contains(action.name)
+        ? 1
+        : 0;
+    if (actions.length == 2 && rank(actions[0]) > rank(actions[1])) {
+      return [actions[1], actions[0]];
+    }
+    return actions;
+  }
+
+  static String _join(String first, String second) => [
+    first.trim(),
+    second.trim(),
+  ].where((part) => part.isNotEmpty).join('\n\n');
 
   void _remember(String role, String text) {
     if (text.trim().isEmpty) return;
@@ -181,7 +213,25 @@ class HybridAssistantEngine implements LocalChatEngine {
     if (turn.actions.isEmpty) {
       return LocalChatReply(turn.reply, card: turn.card);
     }
-    final acted = await _act(turn.actions.first, turn.reply, uid);
+    // QA 172: "pin đang 40%, sạc đến 80%" is two actions; only the first ran.
+    // The first shows now; the next waits for its card and comes back from
+    // [confirm] as `next`.
+    final actions = _ordered(turn.actions.take(2).toList());
+    var acted = await _act(actions.first, turn.reply, uid);
+    if (actions.length > 1) {
+      final callId = acted.action?.callId;
+      if (callId != null) {
+        _queued[callId] = _Queued(actions[1], uid, _generation);
+      } else if (!_opensScreen(actions.first.name)) {
+        // Nothing to confirm (it could not be prepared): the next one now.
+        final next = await _act(actions[1], null, uid);
+        acted = LocalChatReply(
+          _join(acted.text, next.text),
+          card: next.card ?? acted.card,
+          action: next.action,
+        );
+      }
+    }
     return turn.card == null || acted.card != null
         ? acted
         : LocalChatReply(acted.text, card: turn.card, action: acted.action);
@@ -211,9 +261,11 @@ class HybridAssistantEngine implements LocalChatEngine {
     );
   }
 
+  /// Runs one server action. [reply] is the turn's answer; null for the
+  /// turn's next action (QA 172), which then says only what it prepared.
   Future<LocalChatReply> _act(
     AssistantAction action,
-    String reply,
+    String? reply,
     String? uid,
   ) async {
     final name = action.name;
@@ -226,7 +278,7 @@ class HybridAssistantEngine implements LocalChatEngine {
       );
       return LocalChatReply(
         opened
-            ? reply
+            ? reply ?? ''
             : 'Mình chưa mở được màn hình đó. Bạn tìm trong Cài đặt nhé.',
       );
     }
@@ -234,7 +286,7 @@ class HybridAssistantEngine implements LocalChatEngine {
       final opened = await host.prepare(name, args);
       return LocalChatReply(
         opened
-            ? reply
+            ? reply ?? ''
             : name == 'plan_trip'
             ? 'Mình chưa mở được Lộ trình. Bạn hãy chọn xe trước nhé.'
             : name == 'open_premium' || name == 'contact_support'
@@ -253,7 +305,7 @@ class HybridAssistantEngine implements LocalChatEngine {
       // confirmation (slide-to-confirm for ON) and the verified command.
       final proposal = await local.reply(phrase);
       if (proposal.action == null) return LocalChatReply(proposal.text);
-      return LocalChatReply(reply, action: proposal.action);
+      return LocalChatReply(reply ?? proposal.text, action: proposal.action);
     }
     if (name == 'set_app_setting' && args['setting'] != 'push_notifications') {
       // Only push notifications are adjustable; the app is Vietnamese only.
@@ -267,7 +319,7 @@ class HybridAssistantEngine implements LocalChatEngine {
       _pending[id] = _Pending(name, Map.unmodifiable(args), uid);
       final card = _card(name, args);
       return LocalChatReply(
-        reply,
+        reply ?? 'Còn một việc nữa bạn nhờ. Bạn kiểm tra rồi xác nhận nhé.',
         action: FunctionCallAction(
           callId: id,
           toolName: 'app_$name',
@@ -279,7 +331,7 @@ class HybridAssistantEngine implements LocalChatEngine {
         ),
       );
     }
-    return LocalChatReply(reply);
+    return LocalChatReply(reply ?? '');
   }
 
   static String? _localPhrase(String name, Map<String, dynamic> args) {
@@ -379,8 +431,30 @@ class HybridAssistantEngine implements LocalChatEngine {
     'message': message,
   };
 
+  /// Settles a card. When the turn had a second action, the result carries
+  /// it as `next` (a [LocalChatReply]) for the sheet to show (QA 172). A
+  /// screen opens only after a card that was confirmed and done; after
+  /// "Hủy" the owner stays in the chat.
   @override
   Future<Map<String, dynamic>> confirm(String callId, bool confirmed) async {
+    final result = await _settle(callId, confirmed);
+    final queued = _queued.remove(callId);
+    if (queued == null ||
+        _disposed ||
+        queued.generation != _generation ||
+        queued.uid != uidResolver()) {
+      return result;
+    }
+    final done = confirmed && result['success'] == true;
+    if (_opensScreen(queued.action.name) && !done) return result;
+    final next = await _act(queued.action, null, queued.uid);
+    if (next.text.trim().isEmpty && next.action == null && next.card == null) {
+      return result;
+    }
+    return {...result, 'next': next};
+  }
+
+  Future<Map<String, dynamic>> _settle(String callId, bool confirmed) async {
     final pending = _pending[callId];
     if (pending == null) return local.confirm(callId, confirmed);
     if (pending.uid != uidResolver()) {
@@ -434,6 +508,7 @@ class HybridAssistantEngine implements LocalChatEngine {
     _generation++;
     _history.clear();
     _pending.clear();
+    _queued.clear();
     _lastUndo = null;
     for (final (role, text) in turns) {
       _remember(role, text);
@@ -448,6 +523,7 @@ class HybridAssistantEngine implements LocalChatEngine {
     _generation++;
     _history.clear();
     _pending.clear();
+    _queued.clear();
     _lastUndo = null;
     local.cancel();
   }
@@ -456,6 +532,7 @@ class HybridAssistantEngine implements LocalChatEngine {
   void dispose() {
     _disposed = true;
     _pending.clear();
+    _queued.clear();
     local.dispose();
     api.close();
   }

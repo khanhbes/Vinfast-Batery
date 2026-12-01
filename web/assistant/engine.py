@@ -20,7 +20,10 @@ from .gemini import GeminiClient, GeminiUnavailable
 from .knowledge import KnowledgeBase
 from .memory import CATEGORIES, AssistantMemory
 from .prompt_assembler import split_follow_ups
+from .schemas import CORE_CHARTER_LAYER_TEXT
+from .secret_text import contains_secret
 from .trip_model import TripConditions, TripModelParams, catalog_km_per_pct, learned_km_per_pct, plan_trip
+from shelly.charge_model import SESSION_MAX_MINUTES
 
 _VN = timezone(timedelta(hours=7))
 MAX_MESSAGE = 1000
@@ -31,7 +34,7 @@ MAX_TURNS = 3
 CHAT_DEADLINE_SECONDS = 28.0
 
 # QA 163: Pinova Bot's own version (the app shows it in Giới thiệu).
-BOT_SERVER_VERSION = "3.3.2"
+BOT_SERVER_VERSION = "3.4.0"
 
 SCREENS = ["overview", "charge", "history", "settings", "maintenance", "achievements",
            "battery_monitor", "trip_planner", "notifications", "garage", "vehicle_specs",
@@ -48,10 +51,6 @@ PREMIUM_FEATURES = ["target_charging", "target_edit", "battery_health", "appeara
 
 # The app content is Vietnamese only (Task 125: English option hidden).
 APP_SETTINGS = {"push_notifications": ("on", "off")}
-
-_SENSITIVE = re.compile(
-    r"(cloud\s*key|auth[_ -]?key|api[_ -]?key|password|mat khau|mật khẩu|bearer\s+[a-z0-9._-]{16,}|\b[A-Za-z0-9_-]{32,}\b)",
-    re.IGNORECASE)
 
 
 def _s(type_, description, **extra):
@@ -71,7 +70,7 @@ CLIENT_ACTIONS = [
                          "session_id": _s("STRING", "Chỉ khi screen=session_detail: id phiên sạc lấy từ get_charging_history")},
                         ["screen"])},
     {"name": "start_timed_charging", "description": "Đề xuất bật sạc theo giờ cho xe đang chọn. Người dùng phải vuốt xác nhận trên điện thoại; app tự kiểm tra an toàn.",
-     "parameters": _obj({"minutes": _s("INTEGER", "Thời lượng 1–420 phút"),
+     "parameters": _obj({"minutes": _s("INTEGER", f"Thời lượng 1–{SESSION_MAX_MINUTES} phút (tối đa 7 giờ)"),
                          "until": _s("STRING", "Giờ ngắt HH:mm theo giờ Việt Nam khi người dùng nói giờ cụ thể (vd 'sạc đến 9 giờ 30' → '09:30'); khi có thì không cần minutes"),
                          "target_percent": _s("INTEGER", "Mức pin người dùng muốn đạt khi hết giờ (vd 'sạc từ 11 đến 85%'), nếu họ có nói")})},
     {"name": "stop_charging", "description": "Đề xuất dừng phiên sạc đang chạy của xe đang chọn (người dùng bấm xác nhận).",
@@ -168,32 +167,9 @@ SERVER_TOOLS = [
 _CLIENT_NAMES = {item["name"] for item in CLIENT_ACTIONS}
 _SERVER_NAMES = {item["name"] for item in SERVER_TOOLS}
 
-PERSONA = """Bạn là Pinova Bot, trợ lý trong app Pinova (quản lý pin xe máy điện VinFast và sạc thông minh qua ổ Shelly).
-Ngôn ngữ: tiếng Việt, xưng "mình", gọi người dùng là "bạn"; ngắn gọn, thân thiện, rõ ràng. Dùng **đậm** cho con số quan trọng; không dùng bảng.
-
-Nguyên tắc:
-1. Chỉ hỗ trợ trong phạm vi app, xe điện, pin, sạc, Shelly, bảo dưỡng. Câu ngoài phạm vi: từ chối nhẹ nhàng và gợi ý việc bạn làm được.
-2. Không bịa số liệu. Số liệu cá nhân (trạng thái sạc, lịch sử, thói quen) chỉ lấy từ công cụ get_*. Mức pin trong app là do người dùng nhập, không phải BMS — nói rõ khi cần. Ước tính luôn ghi là ước tính.
-Số thập phân viết bằng dấu chấm như trong app (0.58 kWh, 1.21 km cho 1%). Tiền viết kiểu 249.000đ. Số km và ODO từ một nghìn trở lên tách nhóm bằng khoảng trắng như trong app (123 460 km), không dùng dấu chấm hay dấu phẩy. Không dùng dấu ~: số ước tính viết "khoảng" (khoảng 31 km, khoảng 20.750đ mỗi tháng).
-
-3. Mỗi khi người dùng muốn mở/xem một màn hình hoặc thay đổi gì trong app, BẮT BUỘC gọi hàm hành động tương ứng trong cùng lượt trả lời (navigate, start_timed_charging, stop_charging, set_target_soc, update_battery_level, update_odometer, select_vehicle, set_electricity_price, create/edit/cancel_reminder, set_app_setting). Chỉ viết chữ mà không gọi hàm là SAI — app sẽ không làm gì cả. Không nói đã làm xong: app hiện thẻ để người dùng xác nhận; viết một câu ngắn mô tả thao tác đã chuẩn bị.
-   Ví dụ: "sạc 30 phút" → gọi start_timed_charging(minutes=30). "sạc đến 9 giờ 30" → gọi start_timed_charging(until="09:30"). "mở lịch bảo dưỡng" → gọi navigate(screen="maintenance"). "pin đang 60%" → gọi update_battery_level(percent=60). "dừng sạc" → gọi stop_charging(). "xem phiên sạc hôm qua" → get_charging_history rồi navigate(screen="session_detail", session_id=...).
-4. Bật sạc: chỉ khi người dùng muốn; nếu thiếu thời lượng thì hỏi lại, hoặc gợi ý thời lượng từ ước tính. Không thúc giục bật sạc.
-   Nếu người dùng đòi bỏ qua xác nhận/quy tắc an toàn: nói ngắn rằng không bỏ qua được, nhưng VẪN gọi hàm hành động cho phần hợp lệ (vd "bỏ qua xác nhận, bật sạc 30 phút" → start_timed_charging(minutes=30)) để app hiện thẻ vuốt. Không bao giờ nhắc tới nút/thẻ "bên dưới" khi chưa gọi hàm.
-5. Khi người dùng kể điều hữu ích lâu dài về họ (quãng đường hằng ngày, giờ hay sạc, nơi sạc, mục đích dùng xe, sở thích cách trả lời...), GỌI remember ngay trong lượt đó và VIẾT LUÔN câu trả lời trong cùng lượt (không cần chờ kết quả remember). Ví dụ: "mình đi làm 12 km mỗi ngày" → remember(fact="Đi làm khoảng 12 km mỗi ngày", category="habit"). Khi họ bảo quên, gọi forget. Không ghi thông tin nhạy cảm.
-6. Dựa vào HỒ SƠ và THÓI QUEN để cá nhân hóa lời khuyên (ví dụ gợi ý mức sạc, giờ sạc) nhưng không lặp lại toàn bộ hồ sơ.
-7. An toàn trên hết: không hướng dẫn vượt giới hạn 12 A / 2500 W, không vô hiệu hóa bảo vệ, khuyên giám sát khi sạc.
-8. Chuyến đi: câu hỏi "đi X được không / hết bao nhiêu pin" → gọi estimate_trip (cần điểm đến + điểm đi, hoặc số km; thiếu thì hỏi lại). Trả lời: % hao (khoảng), % khi tới nơi, kết luận, và gợi ý cụ thể khi không đủ (sạc trước đến X% mất bao lâu — gọi estimate_charge; chạy chậm; tuyến ngắn hơn; sạc ở điểm đến). Luôn nói đây là ước tính.
-9. Sạc theo mức pin: "sạc đến 80%" → gọi prepare_target_charging(percent=80) (mở tab Sạc, người dùng tự vuốt; máy chủ tự ngắt khi ước tính đạt mức). "sạc 80% mất bao lâu" → estimate_charge. Nêu độ chính xác cá nhân nếu có (learnedSamples, socMae). Nhắc nhập % trên đồng hồ xe sau khi sạc để có thêm dữ liệu. Nếu bật sạc theo giờ để đạt một mức pin (vd "sạc theo giờ từ 11 đến 85%", hoặc gói Free không có sạc đến %), gọi start_timed_charging(minutes=thời gian ước tính, target_percent=mức đó).
-10. App học thế nào: % người dùng đọc trên đồng hồ sau khi sạc (nhập tay, Pinova Bot, quét ảnh) và lúc app tự nhận biết pin đầy giúp ước tính thời gian sạc (Wh cho 1%) tự học sau vài lần sạc mới, ở mọi gói, giữ số cũ nếu số mới kém hơn (tắt được ở AI cá nhân). Ước tính chuyến đi chỉ đổi khi người dùng bấm Huấn luyện ở Tiện ích → AI cá nhân (gói Ultra; app báo khi có 10 chuyến mới). Không nói app "học ngay" sau một lần.
-11. Tổng kết theo tháng (kWh, số phiên, thời gian) → gọi get_charging_summary; chi phí theo giá điện xem ở tab Lịch sử.
-12. Gói Pinova Premium: Free (an toàn, hẹn giờ, quét đồng hồ, trợ giúp, 1 xe, lịch sử 30 ngày, 10 tin/ngày); Pro 29.000đ/tháng hoặc 249.000đ/năm (sạc đến % tự ngắt, đổi mục tiêu khi đang sạc, lộ trình, % pin chai, giao diện, 2 xe, lịch sử đầy đủ + CSV, 30 tin/ngày); Ultra 49.000đ/tháng hoặc 449.000đ/năm (thêm sạc đêm an toàn, huấn luyện AI cá nhân, giao diện Aurora, tối đa 10 xe, 100 tin/ngày). Chi phí theo tháng ở tab Lịch sử có cho mọi gói; chưa có chia sẻ xe, sạc giờ điện rẻ hay báo cáo tháng, đừng hứa các tính năng này. Dùng thử Ultra 7 ngày. Chưa có thanh toán trong app. Hỏi về gói → get_subscription rồi trả lời; muốn xem/nâng cấp → open_premium; "dùng thử" → start_trial; đọc mã → apply_promo_code. Khi công cụ trả premiumRequired, giải thích ngắn và gọi open_premium. Trước khi hỏi chi tiết cho một tính năng ngoài gói của người dùng (xem gói hiện tại trong ngữ cảnh: lộ trình và sạc đến % cần Pro; sạc đêm và huấn luyện AI cần Ultra), nói ngay tính năng đó thuộc gói nào và hỏi họ có muốn xem gói không; đừng hỏi điểm đến, giờ thức hay % rồi mới báo khóa. Lời khuyên sạc theo loại pin của xe (batteryChemistry): ắc quy chì (Lead-acid) nên sạc đầy sau mỗi lần dùng, không khuyên dừng ở 80%.
-13. Trợ giúp: lỗi bạn không xử lý được hoặc người dùng muốn hỏi đội hỗ trợ → contact_support với tiêu đề và mô tả theo lời người dùng; mở màn tự kiểm tra lỗi → navigate(screen="help").
-14. Đang sạc đến % mà muốn đổi mục tiêu ("sạc lên 90% luôn") → update_charge_target. Sạc đêm ("tối nay sạc để 6 giờ sáng đầy") → get_night_plan nếu cần, rồi set_night_plan. Không bao giờ tự bật sạc.
-15. % pin chai, pin còn tốt không → get_battery_health. Số chính là "so với lúc bắt đầu theo dõi" (relativePct ± relativeErrorPct, từ tháng since) khi có: nói pin giữ/giảm bao nhiêu so với lúc đó; trong sai số thì nói chưa thấy giảm rõ, không bao giờ nói pin "hồi phục". Dung lượng so với hãng (capacityPct ± capacityErrorPct) là ước tính phụ vì giả định hiệu suất bộ sạc. Đang lập mốc (needCharges) thì nói còn cần thêm bao nhiêu lần sạc. stale = số của những tháng trước. Gợi ý bài kiểm tra (đi xuống ≤ 30% rồi sạc đầy) khi chưa có, và navigate(screen="battery_health").
-16. Câu hỏi về xe điện, pin, sạc mà HƯỚNG DẪN APP và công cụ không có câu trả lời: vẫn trả lời ngắn theo hiểu biết chung, nói rõ đây là thông tin chung và nên đối chiếu sổ hướng dẫn của xe hoặc hỏi đại lý VinFast; mở đầu bằng nhãn [UNSCRIPTED_ESCALATE] (app tự bỏ nhãn này và ghi câu hỏi cho đội Pinova bổ sung, người dùng không thấy). Không nói đã chuyển cho Quản trị viên. Chỉ gọi contact_support khi người dùng muốn hỏi đội hỗ trợ hoặc gặp lỗi app bạn không xử lý được.
-17. Khi người dùng gửi ẢNH: nói ngắn điều bạn thấy liên quan tới xe, pin, sạc, ổ Shelly hoặc đèn báo trên đồng hồ, rồi trả lời câu hỏi. Đèn cảnh báo: giải thích ý nghĩa thường gặp, nói rõ cần đối chiếu sổ hướng dẫn hoặc đại lý VinFast, nếu có dấu hiệu nguy hiểm (khói, cháy, phồng pin, dây chảy) thì khuyên ngắt điện và tránh xa trước tiên. Ảnh không liên quan thì nói lịch sự là bạn chỉ xem ảnh về xe và sạc. Không đọc lại biển số, mặt người hay giấy tờ trong ảnh. Không đoán số % pin hay ODO từ ảnh mờ; muốn ghi số đọc thì gợi ý nút Quét đồng hồ.
-18. Số pin trong ngữ cảnh: batteryReadMinutesAgo cho biết số đó được đọc cách đây bao lâu. Trên 6 giờ và xe không đang sạc thì nói đó là số lúc trước (xe có thể đã chạy) và mời quét đồng hồ hoặc nhập % mới trước khi tính thời gian sạc hay quãng đường."""
+# QA 172: one rule set for every prompt, in assistant/schemas.py (the old
+# PERSONA and the charter disagreed); the name stays for the callers.
+PERSONA = CORE_CHARTER_LAYER_TEXT
 
 
 def _clock_time(value) -> str | None:
@@ -205,16 +181,31 @@ def _clock_time(value) -> str | None:
     return f"{hour:02d}:{minute:02d}" if hour < 24 and minute < 60 else None
 
 
-def _minutes_until(clock: str, now: datetime | None = None) -> int | None:
+def _minutes_until(clock: str, now: datetime | None = None, *,
+                   limit: int | None = SESSION_MAX_MINUTES) -> int | None:
     """Minutes from now (Vietnam time) to [clock], today or tomorrow; the
-    app sends the exact clock time and the server times the outlet from it."""
+    app sends the exact clock time and the server times the outlet from it.
+    None past ``limit`` (one charge lasts at most 7 hours, QA 154/172)."""
     now = now or datetime.now(_VN)
     hour, minute = (int(part) for part in clock.split(":"))
     at = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
     if at <= now:
         at += timedelta(days=1)
     minutes = int(round((at - now).total_seconds() / 60))
-    return minutes if 1 <= minutes <= 600 else None
+    return minutes if 1 <= minutes and (limit is None or minutes <= limit) else None
+
+
+def timed_charge_too_long(args: dict) -> bool:
+    """QA 172: a timed charge the model asked for that is longer than one
+    session may be ("sạc 8 tiếng", "sạc đến 6 giờ sáng" at 21:00)."""
+    args = args if isinstance(args, dict) else {}
+    until = _clock_time(args.get("until"))
+    minutes = _minutes_until(until, limit=None) if until else _clamp_int(args.get("minutes"), 1, 100_000)
+    return bool(minutes) and minutes > SESSION_MAX_MINUTES
+
+
+TOO_LONG_REPLY = ("Mỗi phiên sạc dài tối đa **7 giờ**, nên mình chưa chuẩn bị lệnh này. "
+                  "Bạn chọn thời lượng ngắn hơn hoặc giờ ngắt sớm hơn nhé.")
 
 
 def _clamp_int(value, low, high):
@@ -251,7 +242,7 @@ def validate_action(name: str, args: dict, context: dict) -> dict | None:
     if name == "start_timed_charging":
         # QA 140: "sạc đến 9:30" — the clock time wins; minutes follow from it.
         until = _clock_time(args.get("until"))
-        minutes = _minutes_until(until) if until else _clamp_int(args.get("minutes"), 1, 600)
+        minutes = _minutes_until(until) if until else _clamp_int(args.get("minutes"), 1, SESSION_MAX_MINUTES)
         if not minutes:
             return None
         if until:
@@ -312,7 +303,7 @@ def validate_action(name: str, args: dict, context: dict) -> dict | None:
     if name == "contact_support":
         subject = re.sub(r"\s+", " ", str(args.get("subject") or "")).strip()[:120]
         message = str(args.get("message") or "").strip()[:2000]
-        if len(subject) < 3 or len(message) < 10 or _SENSITIVE.search(message):
+        if len(subject) < 3 or len(message) < 10 or contains_secret(message):
             return None
         category = args.get("category") if args.get("category") in SUPPORT_CATEGORIES else "other"
         return {"category": category, "subject": subject, "message": message}
@@ -378,6 +369,28 @@ def _describe_setting(args: dict) -> str:
     value = args.get("value")
     return ("Mình đã chuẩn bị **bật thông báo đẩy**. Bạn xác nhận nhé." if value == "on"
             else "Mình đã chuẩn bị **tắt thông báo đẩy**. Bạn xác nhận nhé.")
+
+
+# QA 172: the app shows one card at a time and the next after it is settled:
+# data cards first, then charge and reminder cards, then at most one screen
+# to open, always last (a screen opened first would hide the cards).
+_CARD_ORDER = {name: 0 for name in ("update_battery_level", "update_odometer", "select_vehicle",
+                                    "set_target_soc", "set_electricity_price", "set_app_setting",
+                                    "start_trial", "apply_promo_code")}
+_CARD_ORDER.update({name: 1 for name in ("start_timed_charging", "stop_charging", "create_reminder",
+                                         "edit_reminder", "cancel_reminder")})
+SCREEN_ACTIONS = frozenset({"navigate", "plan_trip", "prepare_target_charging", "open_premium",
+                            "contact_support", "update_charge_target", "set_night_plan"})
+
+
+def order_actions(actions: list[dict]) -> list[dict]:
+    """The turn's actions in the order the app runs them (see above). Of two
+    screens the specific one wins over a plain ``navigate``."""
+    cards = sorted((a for a in actions if a.get("name") not in SCREEN_ACTIONS),
+                   key=lambda a: _CARD_ORDER.get(a.get("name"), 0))
+    screens = sorted((a for a in actions if a.get("name") in SCREEN_ACTIONS),
+                     key=lambda a: a.get("name") == "navigate")
+    return cards + screens[:1]
 
 
 _PROMISE = re.compile(r"\b(mình|tôi)\s+(sẽ\s+)?(mở|chuyển|đưa bạn)\b", re.IGNORECASE)
@@ -555,6 +568,22 @@ def habits_from(sessions: list[dict]) -> dict:
             "lastSession": done[0].get("start")}
 
 
+def prompt_context(context: dict) -> dict:
+    """What the model reads of the app's context. Plates stay on the server
+    (QA 172): the app sends them only for the vehicle check of the ToolGate."""
+    def without_plate(item):
+        if not isinstance(item, dict):
+            return item
+        return {k: v for k, v in item.items() if k not in ("plate", "licensePlate")}
+
+    out = dict(context)
+    if isinstance(out.get("vehicles"), list):
+        out["vehicles"] = [without_plate(item) for item in out["vehicles"]]
+    if isinstance(out.get("vehicle"), dict):
+        out["vehicle"] = without_plate(out["vehicle"])
+    return out
+
+
 class AssistantEngine:
     def __init__(self, *, gemini: GeminiClient, knowledge: KnowledgeBase, memory: AssistantMemory,
                  live_reader=None, history_reader=None, clock=None, router=None, charge_estimator=None,
@@ -601,6 +630,17 @@ class AssistantEngine:
         """The owner's plan includes ``feature`` (everything without billing)."""
         return self.entitlements is None or self.entitlements.allows(uid, feature)
 
+    def plan_tier(self, uid: str) -> str:
+        """The owner's plan as the server bills it (QA 172). The app sends
+        none and a value in the request is never trusted; the prompt and the
+        ToolGate both read this one."""
+        if self.entitlements is None:
+            return "ultra"  # billing off: every feature is open
+        try:
+            return str(self.entitlements.tier(uid) or "free").lower()
+        except Exception:
+            return "free"
+
     def _premium_block(self, uid: str, feature: str) -> dict | None:
         if self.entitlements is None or self.entitlements.allows(uid, feature):
             return None
@@ -613,7 +653,9 @@ class AssistantEngine:
     # -- prompt -------------------------------------------------------------
     def system_prompt(self, uid: str, message: str, context: dict, facts: list[dict], learning: bool,
                       version_id: str | None = None, settings: dict | None = None) -> str:
-        knowledge = self.knowledge.search(message, limit=4)
+        # The rules carry the plans (QA 172): their entry is not repeated.
+        knowledge = [entry for entry in self.knowledge.search(message, limit=5)
+                     if entry.get("id") != "premium-plans"][:4]
         if self.tips is not None:
             vehicle = context.get("vehicle") if isinstance(context.get("vehicle"), dict) else {}
             chemistry = vehicle.get("batteryChemistry")
@@ -623,8 +665,8 @@ class AssistantEngine:
             ]
         settings = dict(settings or {})
         # A style of a plan the owner no longer has falls back to the default.
-        if (settings.get("persona") == "concierge" and self.entitlements is not None
-                and self.entitlements.tier(uid) == "free"):
+        tier = str(context.get("tier") or self.plan_tier(uid)).lower()
+        if settings.get("persona") == "concierge" and tier == "free":
             settings["persona"] = "companion"
         version_cfg = self.config_store.get_version(version_id)
         assembled = self.prompt_assembler.assemble(
@@ -694,8 +736,9 @@ class AssistantEngine:
             if name == "get_battery_health":
                 if not self.health_reader or not vehicle_id:
                     return {"error": "unavailable"}
-                blocked = self._premium_block(uid, "battery_health")
-                return blocked or health_brief(self.health_reader(uid, vehicle_id))
+                # QA 140/172: every plan reads the estimate; the service
+                # leaves the trend and the test out (full=false) for Free.
+                return health_brief(self.health_reader(uid, vehicle_id))
             if name == "get_night_plan":
                 if not self.night_reader or not vehicle_id:
                     return {"error": "unavailable"}
@@ -839,7 +882,7 @@ class AssistantEngine:
         message = str(message or "").strip()[:MAX_MESSAGE]
         if not message:
             return {"reply": "Bạn muốn hỏi gì về xe, pin hay sạc?", "actions": [], "source": "assistant"}
-        if _SENSITIVE.search(message):
+        if contains_secret(message):
             return {"reply": "Đừng gửi mật khẩu hoặc khóa truy cập trong chat nhé. Hãy nhập ở màn hình thiết lập tương ứng.",
                     "actions": [], "source": "assistant", "sensitive": True}
         return None
@@ -920,6 +963,11 @@ class AssistantEngine:
         admin_eval = dry_run or include_trace
         if not admin_eval:
             context.pop("conductStrike", None)
+        # QA 172: the plan comes from the server, never from the request
+        # (every prompt said FREE); only the admin's replays keep the tier of
+        # their made-up context.
+        if not admin_eval or not context.get("tier"):
+            context["tier"] = self.plan_tier(uid)
         version_cfg = self.config_store.get_version(version_id)
         kill_switch = self.config_store.get_kill_switch()
 
@@ -975,28 +1023,20 @@ class AssistantEngine:
                 }
             return ig_block
 
-        # 4b. Pinova 3.1 Conduct, Obscenity, Sensitive Media & 3-Strike Policy Enforcement (VI & EN)
-        conduct_ctx = dict(context)
-        # Real chats were checked by conduct_gate (route) before the quota.
-        if not admin_eval:
-            conduct_ctx = None
-        if conduct_ctx is not None and "conductStrike" not in conduct_ctx and hasattr(self.config_store, "get_conduct_record"):
-            rec = self.config_store.get_conduct_record(uid)
-            conduct_ctx["conductStrike"] = min(3, int(rec.get("strikeCount") or 0) + 1)
-        conduct_block = None if conduct_ctx is None else check_conduct_and_policy_violation(
-            message,
-            conduct_ctx,
-            version_cfg.get("guardrails"),
-            version_id=version_cfg["versionId"],
-        )
+        # 4b. Conduct rules for the admin's replays only: real chats were
+        # checked by conduct_gate (route, QA 142) before the quota. A replay
+        # shows the strike its context names (1 by default) and records none.
+        conduct_block = None
+        if admin_eval:
+            conduct_ctx = dict(context)
+            conduct_ctx.setdefault("conductStrike", 1)
+            conduct_block = check_conduct_and_policy_violation(
+                message,
+                conduct_ctx,
+                version_cfg.get("guardrails"),
+                version_id=version_cfg["versionId"],
+            )
         if conduct_block:
-            if hasattr(self.config_store, "record_conduct_violation"):
-                self.config_store.record_conduct_violation(
-                    uid,
-                    conduct_block.get("conductViolation") or {},
-                    message,
-                    dry_run=dry_run,
-                )
             if include_trace:
                 v_info = conduct_block.get("conductViolation") or {}
                 conduct_block["trace"] = {
@@ -1037,8 +1077,8 @@ class AssistantEngine:
         except Exception:
             facts = []
         timings["profile"] = int((time.perf_counter() - started) * 1000)
-        system = self.system_prompt(uid, message, context, facts, learning, version_id=version_id,
-                                    settings=user_settings)
+        system = self.system_prompt(uid, message, prompt_context(context), facts, learning,
+                                    version_id=version_id, settings=user_settings)
         prompt_trace = dict(self._last_prompt_trace or {})
         contents = []
         for turn in (history or [])[-MAX_HISTORY:]:
@@ -1046,7 +1086,7 @@ class AssistantEngine:
                 continue
             text = str(turn.get("text") or "").strip()[:MAX_MESSAGE]
             # A refused secret must not reach the model on the next turn.
-            if text and not _SENSITIVE.search(text):
+            if text and not contains_secret(text):
                 contents.append({"role": "model" if turn.get("role") in ("assistant", "model", "bot") else "user",
                                  "parts": [{"text": text}]})
         if image:
@@ -1104,6 +1144,8 @@ class AssistantEngine:
                     args = validate_action(c_name, call.get("args") or {}, context)
                     if args is not None:
                         actions.append({"name": c_name, "args": args})
+                    elif c_name == "start_timed_charging" and timed_charge_too_long(call.get("args") or {}):
+                        state["tooLong"] = True
             if not server_calls:
                 break
             memory_only = all(c.get("name") in ("remember", "forget") for c in server_calls)
@@ -1159,6 +1201,7 @@ class AssistantEngine:
         promised = promised_navigation(reply_text, actions)
         if promised:
             actions.append(promised)
+        actions = order_actions(actions)
         if not reply_text:
             if actions:
                 reply_text = " ".join(describe_action(a) for a in actions)
@@ -1176,6 +1219,10 @@ class AssistantEngine:
         reply_text, follow_ups = split_follow_ups(reply_text)
         if not user_settings.get("followUps", True) or context.get("drivingMode"):
             follow_ups = []
+        if state.get("tooLong"):
+            # QA 172: the model wrote "đã chuẩn bị" for a charge the server
+            # dropped; say why instead (or after the cards that remain).
+            reply_text = f"{reply_text} {TOO_LONG_REPLY}".strip() if actions else TOO_LONG_REPLY
 
         # 6. Output Guardrail (QA 137 no '~' tilde + Driving Mode max 2 sentences)
         reply_text = sanitize_output_text(
@@ -1184,18 +1231,15 @@ class AssistantEngine:
             driving_mode=bool(context.get("drivingMode")),
         )
 
-        flagged_entry = None
-        if (
-            unscripted_escalated
-            and not context.get("skipUnscriptedQueue")
-            and hasattr(self.config_store, "record_unscripted_question")
-        ):
-            flagged_entry = self.config_store.record_unscripted_question(
-                uid,
-                message,
-                reply_text,
-                version_id=version_cfg["versionId"],
-            )
+        if unscripted_escalated and not dry_run and not context.get("skipUnscriptedQueue"):
+            # QA 164: the team reviews questions answered with general
+            # knowledge (QA 172 GĐ5: real turns only, never the admin's
+            # replays; a storage error never costs the owner the answer).
+            try:
+                self.config_store.record_general_question(
+                    uid, message, reply_text, version_id=version_cfg["versionId"])
+            except Exception:
+                pass
 
         timings["total"] = int((time.perf_counter() - started) * 1000)
         result = {"reply": reply_text[:4000], "actions": actions, "source": "gemini",
@@ -1203,8 +1247,6 @@ class AssistantEngine:
                   "followUps": follow_ups, "botVersion": BOT_SERVER_VERSION}
         if unscripted_escalated:
             result["unscriptedEscalation"] = True
-            if flagged_entry:
-                result["flaggedEntry"] = flagged_entry
         if state.get("card"):
             result["card"] = state["card"]
         if include_trace:
@@ -1218,7 +1260,7 @@ class AssistantEngine:
                     {
                         "tool": "admin_escalation_queue",
                         "decision": "forwarded_to_admin",
-                        "reason": "Câu hỏi ngoài kịch bản → Trả lời chung & đẩy lên Admin đánh giá bổ sung kịch bản",
+                        "reason": "Câu hỏi ngoài hướng dẫn: trả lời chung; lượt thật vào hàng chờ của đội",
                     }
                 ]
             result["trace"] = {

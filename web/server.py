@@ -7073,8 +7073,13 @@ def _register_assistant():
     app.register_blueprint(create_trip_route_blueprint(
         router=router, auth_resolver=_verify_token, entitlements=app.extensions.get('billing')))
 
+    from assistant.config_store import PinovaConfigStore
+
     engine = AssistantEngine(
         gemini=GeminiClient(), knowledge=knowledge, memory=memory,
+        # QA 172 (GĐ5): versions, kill switch and the question queue in
+        # Firestore, read by every API replica (it was a file per container).
+        config_store=PinovaConfigStore(db),
         live_reader=live_reader if service else None,
         history_reader=history_reader if repository else None,
         # Task 126: trip estimates (OpenStreetMap) and learned charge times.

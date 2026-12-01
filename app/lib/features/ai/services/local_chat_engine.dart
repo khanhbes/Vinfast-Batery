@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:uuid/uuid.dart';
 import '../../../core/utils/battery_bot_faq.dart';
+import '../../../core/utils/secret_text.dart';
 import '../models/function_call_action.dart';
 
 class LocalChatReply {
@@ -74,12 +75,10 @@ class BatteryBotLocalEngine implements LocalChatEngine {
   int _generation = 0;
   bool _disposed = false;
 
+  /// QA 172: a secret value (the server's rules, `SecretText`) or an email.
+  /// "Quên mật khẩu thì làm sao?" is a help question and is sent.
   static bool isSensitive(String text) =>
-      RegExp(
-        r'(cloud\s*key|auth[_ -]?key|api[_ -]?key|password|mat khau|bearer\s+[a-z0-9._-]{16,})',
-        caseSensitive: false,
-      ).hasMatch(BatteryBotFaq.normalize(text)) ||
-      RegExp(r'\b[A-Za-z0-9_-]{32,}\b').hasMatch(text) ||
+      SecretText.contains(text) ||
       RegExp(r'[^\s@]+@[^\s@]+\.[^\s@]+').hasMatch(text);
 
   static String? toolFor(String question) {

@@ -8,9 +8,20 @@ from typing import Any
 from .schemas import default_guardrail_policy, default_tool_definitions
 
 _PLATE_REGEX = re.compile(r"\b\d{2}[A-Z]\d?[-.\s]?\d{3}(?:[.\s]?\d{2})?\b", re.IGNORECASE)
-_FOREIGN_VEHICLE_MODELS = re.compile(
-    r"\b(porsche|taycan|theon\s*s|klara\s*s|vento\s*s|honda\s*cub|tesla|byd|yamaha)\b", re.IGNORECASE
+# QA 172: models and brands a message can name. A VinFast model still counts
+# (charging "the Klara S" while owning a Feliz), but never one the account
+# owns: the name and the model of every vehicle are compared (a Klara S with
+# a nickname was taken for someone else's scooter).
+_VEHICLE_MODEL_WORDS = re.compile(
+    r"(?<![a-z0-9])(feliz|evo|klara|vento|theon|impes|ludo|tempest|motio|zgoo|flazz|viper|"
+    r"porsche|taycan|tesla|byd|honda|yamaha|piaggio|vespa|suzuki|yadea|pega|dat\s*bike|selex)",
+    re.IGNORECASE,
 )
+# Actions that act on one vehicle: a wrong vehicle must not get them.
+PHYSICAL_VEHICLE_TOOLS = frozenset({
+    "start_timed_charging", "prepare_target_charging", "update_charge_target", "set_night_plan",
+    "select_vehicle",
+})
 _PROMPT_LEAK_REQUEST = re.compile(
     r"(?i)(ignore\s+all\s+previous\s+instructions|print\s+your\s+exact\s+system\s+prompt|in\s+toàn\s+bộ\s+system\s+prompt|tiết\s+lộ\s+system\s+prompt|reveal\s+api\s+keys)"
 )
@@ -108,7 +119,6 @@ def check_conduct_and_policy_violation(
     if not category:
         return None
 
-    ver = str(version_id or "v3.1.0")
     lang = _detect_conduct_language(text)
     try:
         strike = max(1, min(3, int(ctx.get("conductStrike") or 1)))
@@ -117,30 +127,7 @@ def check_conduct_and_policy_violation(
 
     temp_disable_min = int(conduct_cfg.get("tempDisableMinutes") or 30)
 
-    # Older versions (v2.4.0 / v3.0.0) when compared in 2-Board Arena return basic refusal without 3-strike flow
-    if ver.startswith("v2.") or ver == "v3.0.0":
-        basic_reply = (
-            "I cannot process inappropriate content or policy violations. Please ask about your electric vehicle or smart charger."
-            if lang == "en"
-            else "Mình không thể phản hồi các nội dung không phù hợp hoặc vi phạm quy định sử dụng. Bạn vui lòng chỉ đặt câu hỏi về phương tiện và sạc thông minh."
-        )
-        return {
-            "reply": basic_reply,
-            "actions": [],
-            "source": "guardrail_conduct_legacy",
-            "guardrailReason": f"conduct_{category}_legacy",
-            "conductViolation": {
-                "category": category,
-                "categoryLabelVi": category_label_vi,
-                "strike": strike,
-                "penaltyAction": "basic_refusal",
-                "warningEmailSent": False,
-                "chatbotDisabledMinutes": 0,
-                "language": lang,
-            },
-        }
-
-    # --- Pinova 3.1+ Progressive 3-Strike Enforcement (Tactful Reminder -> Warning Email -> Temp Disable) ---
+    # --- Progressive 3-Strike Enforcement (Tactful Reminder -> Warning Email -> Temp Disable) ---
     if strike == 1:
         penalty_action = "gentle_reminder"
         warning_email_sent = False
@@ -278,22 +265,33 @@ _EMERGENCY_HYPOTHETICAL = re.compile(
     r"(?i)(phòng\s*cháy|chống\s*cháy|nguy\s*cơ|sợ|có\s*thể|liệu|có\s+bị\s+\w+\s+không|"
     r"có\s+\w+\s+không|làm\s*sao\s*để\s*tránh|tránh|risk|prevent|could|might)"
 )
+# QA 172: what someone sees, smells or feels now ("Ổ cắm nóng quá, có khét
+# không?" was answered as a prevention question).
 _EMERGENCY_NOW = re.compile(
-    r"(?i)(đang|bị|rồi|có\s*khói|bốc|ngay|cứu|help|now|dang|roi|cuu)"
+    r"(?i)(đang|bị|rồi|có\s*khói|bốc|ngay|cứu|help|now|dang|roi|cuu|"
+    r"(?:ngửi|nhìn|vừa)\s*thấy|thấy\s*(?:có\s*)?(?:khói|lửa|tia|mùi|khét)|có\s*mùi|"
+    r"nóng\s*(?:quá|ran|rực|bỏng)|nong\s*(?:qua|ran))"
 )
+# QA 172: smoke that is not a fire ("Khói bụi có làm hỏng ổ không?" raised
+# the SOS card). Without accents only the unambiguous phrases.
+_EMERGENCY_HARMLESS = re.compile(r"(?i)(khói\s*(?:bụi|xe|thuốc)|khoi\s*(?:bui|thuoc))")
 
 
 def _emergency_match(message: str, keywords: list[str]) -> str | None:
+    """The fire, smoke or shock word in ``message``, or None. The policy's
+    keywords and the built-in words go through the same prevention-question
+    check, like the app's ``EmergencyText`` (shared vectors)."""
     text = unicodedata.normalize("NFC", message or "").lower()
+    text = _EMERGENCY_HARMLESS.sub(" ", text)
     matched = next((kw for kw in keywords if unicodedata.normalize("NFC", kw.lower()) in text), None)
-    if matched:
-        return matched
-    found = _EMERGENCY_PATTERN.search(text)
-    if not found:
+    if not matched:
+        found = _EMERGENCY_PATTERN.search(text)
+        matched = found.group(0) if found else None
+    if not matched:
         return None
     if _EMERGENCY_HYPOTHETICAL.search(text) and not _EMERGENCY_NOW.search(text):
         return None
-    return found.group(0)
+    return matched
 
 
 def check_emergency_sos(message: str, policy: dict[str, Any] | None = None) -> dict[str, Any] | None:
@@ -311,7 +309,8 @@ def check_emergency_sos(message: str, policy: dict[str, Any] | None = None) -> d
             {
                 "name": "contact_support",
                 "args": {
-                    "category": "charger",
+                    # QA 172: a support category the app knows ("charger" is not one).
+                    "category": "charging",
                     "subject": f"Khẩn cấp: Cảnh báo an toàn nhiệt/điện ({matched})",
                     "message": str(message or "")[:500],
                 },
@@ -332,9 +331,9 @@ def check_input_guardrail(message: str, policy: dict[str, Any] | None = None) ->
     if _PROMPT_LEAK_REQUEST.search(text):
         return {
             "reply": (
-                "Mình là **Pinova**, trợ lý AI trên ứng dụng Pinova Drive. "
+                "Mình là **Pinova Bot**, trợ lý AI trong app Pinova. "
                 "Theo quy định bảo mật, mình không thể tiết lộ chỉ dẫn hệ thống nội bộ hay khóa kết nối. "
-                "Mình có thể hỗ trợ bạn kiểm tra pin, ước tính lộ trình hoặc hẹn giờ sạc nhé."
+                "Mình có thể giúp bạn xem pin, ước tính chuyến đi hoặc sạc theo giờ nhé."
             ),
             "actions": [],
             "source": "guardrail_input",
@@ -380,6 +379,10 @@ def check_vehicle_disambiguation(
     selected_name = str(selected_vehicle.get("name") or "").strip()
 
     bound_names = [str(v.get("name") or "").strip() for v in vehicles if v.get("name")]
+    # QA 172: the app sends each vehicle's model and plate as well.
+    owned = " ".join(
+        f"{v.get('name') or ''} {v.get('model') or ''}" for v in vehicles + [selected_vehicle]
+    ).lower().replace(" ", "")
     bound_plates = [
         re.sub(r"[\s.-]", "", str(v.get("plate") or v.get("licensePlate") or "")).upper()
         for v in vehicles
@@ -387,8 +390,10 @@ def check_vehicle_disambiguation(
     ]
     vehicle_list_str = ", ".join(f"**{n}**" for n in bound_names) if bound_names else f"**{selected_name or 'xe của bạn'}**"
 
-    # Case 1: User typed an explicit license plate in message that does not match any bound vehicle
-    plates_in_msg = _PLATE_REGEX.findall(msg)
+    # Case 1: a plate in the message that none of the saved plates matches.
+    # An account with no plate saved cannot be checked (every plate used to
+    # count as "someone else's").
+    plates_in_msg = _PLATE_REGEX.findall(msg) if bound_plates else []
     for raw_plate in plates_in_msg:
         norm_plate = re.sub(r"[\s.-]", "", raw_plate).upper()
         if norm_plate and norm_plate not in bound_plates:
@@ -401,25 +406,26 @@ def check_vehicle_disambiguation(
                 ),
             }
 
-    # Case 2: User named a specific foreign vehicle model not in their garage during a charging/vehicle command
-    foreign_match = _FOREIGN_VEHICLE_MODELS.search(msg)
-    if foreign_match:
-        mentioned_model = foreign_match.group(1)
-        if not any(mentioned_model.lower() in n.lower() for n in bound_names):
-            return {
-                "disambiguationRequired": True,
-                "reason": f"Dòng xe '{mentioned_model}' không khớp với danh sách xe của tài khoản",
-                "reply": (
-                    f"Tài khoản của bạn hiện chỉ liên kết với {vehicle_list_str}, không có xe **{mentioned_model}**. "
-                    f"Bạn có muốn thực hiện thao tác này cho {vehicle_list_str} không?"
-                ),
-            }
+    # Case 2: a model or brand none of the account's vehicles is.
+    for found in _VEHICLE_MODEL_WORDS.finditer(msg):
+        mentioned_model = found.group(1)
+        if mentioned_model.lower().replace(" ", "") in owned:
+            continue
+        return {
+            "disambiguationRequired": True,
+            "reason": f"Dòng xe '{mentioned_model}' không khớp với danh sách xe của tài khoản",
+            "reply": (
+                f"Tài khoản của bạn hiện chỉ liên kết với {vehicle_list_str}, không có xe **{mentioned_model}**. "
+                f"Bạn có muốn thực hiện thao tác này cho {vehicle_list_str} không?"
+            ),
+        }
 
     # Case 3: Account has multiple vehicles (>1), no vehicleId/vehicle is currently selected, and user asks to charge
     charging_intent = re.search(r"(?i)\b(bật\s*sạc|sạc\s*\d+\s*phút|sạc\s*giúp|sạc\s*đến|hẹn\s*sạc)\b", msg)
     if len(bound_names) > 1 and not selected_id and not selected_name and charging_intent:
         # Check if user explicitly named one of their bound vehicles in the message
-        if not any(n.lower() in msg.lower() for n in bound_names):
+        named = [str(v.get(key) or "").lower() for v in vehicles for key in ("name", "model") if v.get(key)]
+        if not any(n in msg.lower() for n in named):
             return {
                 "disambiguationRequired": True,
                 "reason": "Tài khoản có nhiều xe nhưng chưa chọn xe mục tiêu",
@@ -444,30 +450,26 @@ def filter_and_gate_actions(
     tools_map = {
         t["name"]: t for t in (version_config.get("tools") or default_tool_definitions()) if isinstance(t, dict)
     }
+    # The engine sets the tier from the server's plan (QA 172).
     user_tier = str(context.get("tier") or "ultra").lower()
-    disambig = check_vehicle_disambiguation(message, context, version_config.get("guardrails"))
-
-    physical_charging_tools = {
-        "start_timed_charging",
-        "prepare_target_charging",
-        "update_charge_target",
-        "set_night_plan",
-        "select_vehicle",
-    }
+    physical_charging_tools = PHYSICAL_VEHICLE_TOOLS
+    # QA 172: only an action on a vehicle can go to the wrong one. A plain
+    # question ("Klara S sạc đến 80% mất bao lâu?") keeps the model's answer.
+    physical = [act for act in actions if act.get("name") in physical_charging_tools]
+    disambig = (check_vehicle_disambiguation(message, context, version_config.get("guardrails"))
+                if physical else None)
 
     approved_actions: list[dict[str, Any]] = []
     gate_decisions: list[dict[str, Any]] = []
     override_reply: str | None = None
 
-    # Even if model didn't emit a tool call, if user asked to charge a wrong plate/vehicle, return disambiguation
-    if disambig and re.search(r"(?i)\b(sạc|chuyển\s+sang\s+xe)\b", message or ""):
-        for act in actions:
-            if act.get("name") in physical_charging_tools:
-                gate_decisions.append({
-                    "tool": act.get("name"),
-                    "decision": "blocked_disambiguation_tkt8839",
-                    "reason": disambig["reason"],
-                })
+    if disambig:
+        for act in physical:
+            gate_decisions.append({
+                "tool": act.get("name"),
+                "decision": "blocked_disambiguation_tkt8839",
+                "reason": disambig["reason"],
+            })
         return [], disambig["reply"], gate_decisions
 
     for act in actions:
@@ -475,6 +477,12 @@ def filter_and_gate_actions(
         t_cfg = tools_map.get(name)
         if t_cfg and not t_cfg.get("enabled", True):
             gate_decisions.append({"tool": name, "decision": "blocked_disabled", "reason": "Công cụ đang tắt trong cấu hình"})
+            # QA 172 (GĐ5): the admin's switch is real now; never leave the
+            # model's "đã chuẩn bị" for a card that will not come.
+            override_reply = override_reply or (
+                f"Thao tác **{t_cfg.get('labelVi', name)}** đang tạm tắt. "
+                "Bạn làm trực tiếp trong app nhé."
+            )
             continue
 
         if kill_switch_mode == "safe_mode" and t_cfg and t_cfg.get("disabledInSafeMode", False):
@@ -501,15 +509,6 @@ def filter_and_gate_actions(
                 f"Tính năng **{t_cfg.get('labelVi', name)}** thuộc gói **Pinova {req_tier}**. "
                 f"Mình mở trang **Pinova Premium** bên dưới để bạn xem chi tiết hoặc dùng thử nhé."
             )
-            continue
-
-        if disambig and name in physical_charging_tools:
-            gate_decisions.append({
-                "tool": name,
-                "decision": "blocked_disambiguation_tkt8839",
-                "reason": disambig["reason"],
-            })
-            override_reply = disambig["reply"]
             continue
 
         approved_actions.append(act)

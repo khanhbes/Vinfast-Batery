@@ -12,8 +12,10 @@ def test_clock_times_are_read_in_vietnam_time():
     assert engine._clock_time("25:00") is None and engine._clock_time("chiều") is None
     now = datetime(2026, 11, 1, 7, 0, tzinfo=engine._VN)
     assert engine._minutes_until("09:30", now) == 150
-    # Already passed today: tomorrow, within the 10-hour limit or refused.
-    assert engine._minutes_until("06:30", datetime(2026, 11, 1, 23, 0, tzinfo=engine._VN)) == 450
+    # Already passed today: tomorrow, within the 7-hour limit (QA 154/172)
+    # or refused.
+    assert engine._minutes_until("06:00", datetime(2026, 11, 1, 23, 0, tzinfo=engine._VN)) == 420
+    assert engine._minutes_until("06:30", datetime(2026, 11, 1, 23, 0, tzinfo=engine._VN)) is None
     assert engine._minutes_until("06:30", now) is None
 
 

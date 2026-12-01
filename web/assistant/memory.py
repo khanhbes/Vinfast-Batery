@@ -1,4 +1,4 @@
-"""Per-account assistant memory: facts the user told Pinova + privacy/lifecycle governance (Stage 4).
+"""Per-account Pinova Bot memory: facts the owner told it and their settings.
 
 Firestore ``users/{uid}/assistantMemory/{id}`` (one doc per fact) and
 ``users/{uid}/assistant/settings``. Learning is on by default; the user can
@@ -7,7 +7,6 @@ stored server-side.
 """
 from __future__ import annotations
 
-import copy
 import re
 import threading
 import uuid
@@ -30,7 +29,30 @@ _SECRET = re.compile(
     r"(mat khau|mật khẩu|password|otp|cvv|cccd|cmnd|auth[_ -]?key|api[_ -]?key|bearer\s|\b\d{9,}\b|[^\s@]+@[^\s@]+\.|bệnh\s*án|tiểu\s*đường|huyết\s*áp|tôn\s*giáo|chính\s*trị)",
     re.IGNORECASE,
 )
-_VN = timezone(timedelta(hours=7))
+# What a saved fact keeps in Firestore (QA 172).
+STORED_FIELDS = ("text", "category", "createdAt", "confidence", "status", "source", "scope",
+                 "sensitivity", "expiresAt")
+
+
+def is_expired(value, now: datetime | None = None) -> bool:
+    """A fact's ``expiresAt`` (ISO text or a datetime) has passed."""
+    if not value:
+        return False
+    try:
+        when = value if isinstance(value, datetime) else datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return when <= (now or datetime.now(timezone.utc))
+
+
+def fact_shape(text: str) -> str:
+    """A fact without its numbers, accents and case: "Đi làm 12 km" and
+    "đi làm 15,5 km" have the same shape (a number in parts is one)."""
+    from .knowledge import fold
+
+    return re.sub(r"#(?: #)*", "#", re.sub(r"\d+", "#", fold(text)))
 
 
 def mask_pii_text(text: str) -> str:
@@ -104,77 +126,7 @@ class AssistantMemory:
         self.db = db
         self._local_facts: dict[str, dict[str, dict[str, Any]]] = {}
         self._local_settings: dict[str, dict[str, Any]] = {}
-        self._admin_profiles: dict[str, dict[str, Any]] = self._seed_admin_profiles()
         self._lock = threading.Lock()
-
-    def _seed_admin_profiles(self) -> dict[str, dict[str, Any]]:
-        now = datetime.now(_VN)
-        exp_180 = (now + timedelta(days=180)).strftime("%d/%m/%Y")
-        exp_30 = (now + timedelta(days=30)).strftime("%d/%m/%Y")
-        return {
-            "uzBg5EgLFBOOQXHjoqjJi7JGxP82": {
-                "uid": "uzBg5EgLFBOOQXHjoqjJi7JGxP82",
-                "userName": "Phan Nam Khánh",
-                "email": "khanhnhim21102004@gmail.com",
-                "maskedEmail": "k***@gmail.com",
-                "consentGranted": True,
-                "consentDate": "18/10/2026",
-                "tier": "ultra",
-                "vehicleModel": "VinFast Feliz 2025",
-                "shellyDevice": "Shelly 1 (d0cf13de932c)",
-                "maskedShellyDevice": "Shelly 1 (d0cf***932c)",
-                "salutation": "Anh Khánh",
-                "chargingHabits": {
-                    "preferredTime": "22:00 – 05:30",
-                    "targetSoc": 90,
-                    "autoStopAtIdle": True,
-                },
-                "drivingHabits": {
-                    "dailyAvgKm": 28,
-                    "avgSpeedKmh": 36,
-                    "ecoPreference": "Ưu tiên tuổi thọ pin LFP",
-                },
-                "dynamicFields": {
-                    "wh_per_pct_learned": 34.2,
-                    "preferred_display_style": "luxe_dial",
-                    "safety_cutoff_watts": 2200,
-                },
-                "items": [
-                    {
-                        "id": "mem-khanh-01",
-                        "uid": "uzBg5EgLFBOOQXHjoqjJi7JGxP82",
-                        "scope": "user",
-                        "category": "profile",
-                        "categoryLabelVi": "Hồ sơ",
-                        "text": "Chủ xe: Anh Khánh · Phương tiện liên kết: VinFast Feliz 2025",
-                        "maskedText": "Chủ xe: Anh Khánh · Phương tiện liên kết: VinFast Feliz 2025",
-                        "confidence": 1.0,
-                        "sensitivity": "normal",
-                        "status": "active",
-                        "source": "user_explicit",
-                        "createdAt": "18/10/2026 09:15",
-                        "expiresAt": None,
-                    },
-                    {
-                        "id": "mem-khanh-02",
-                        "uid": "uzBg5EgLFBOOQXHjoqjJi7JGxP82",
-                        "scope": "vehicle",
-                        "category": "habit",
-                        "categoryLabelVi": "Thói quen sạc/lái",
-                        "text": "Thiết bị sạc liên kết: Shelly 1 (d0cf13de932c) · Ngưỡng bảo vệ 12 A / 2500 W",
-                        "maskedText": "Thiết bị sạc liên kết: Shelly 1 (d0cf***932c) · Ngưỡng bảo vệ 12 A / 2500 W",
-                        "confidence": 1.0,
-                        "sensitivity": "sensitive",
-                        "status": "active",
-                        "source": "telemetry_learned",
-                        "createdAt": "22/10/2026 22:40",
-                        "expiresAt": exp_180,
-                    },
-                ],
-                "lastInteraction": "Hôm nay",
-                "updatedAt": "28/10/2026",
-            }
-        }
 
     # -- settings ---------------------------------------------------------
     def settings(self, uid: str) -> dict:
@@ -199,8 +151,6 @@ class AssistantMemory:
         else:
             with self._lock:
                 self._local_settings.setdefault(uid, {}).update(payload)
-                if "learningEnabled" in payload and uid in self._admin_profiles:
-                    self._admin_profiles[uid]["consentGranted"] = payload["learningEnabled"]
         return self.settings(uid)
 
     def set_learning(self, uid: str, enabled: bool) -> dict:
@@ -211,21 +161,20 @@ class AssistantMemory:
         else:
             with self._lock:
                 self._local_settings.setdefault(uid, {}).update(payload)
-                if uid in self._admin_profiles:
-                    self._admin_profiles[uid]["consentGranted"] = bool(enabled)
         return self.settings(uid)
 
     # -- facts ------------------------------------------------------------
     def _collection(self, uid: str):
         return self.db.collection("users").document(uid).collection("assistantMemory")
 
-    def facts(self, uid: str) -> list[dict]:
+    def _stored(self, uid: str, *, limit: int = MAX_FACTS * 2) -> list[dict]:
+        """Every saved fact, oldest first: active, waiting for confirmation or
+        past its date. QA 172: the newest ones (it read any 60 by id)."""
         if self.db is not None:
             items = []
-            for snapshot in self._collection(uid).limit(MAX_FACTS).stream():
+            query = self._collection(uid).order_by("createdAt", direction="DESCENDING").limit(limit)
+            for snapshot in query.stream():
                 data = snapshot.to_dict() or {}
-                if data.get("status", "active") != "active":
-                    continue
                 items.append({
                     "id": snapshot.id,
                     "text": data.get("text", ""),
@@ -233,17 +182,23 @@ class AssistantMemory:
                     "createdAt": data.get("createdAt"),
                     "confidence": float(data.get("confidence", 1.0)),
                     "status": data.get("status", "active"),
+                    "source": data.get("source", "user_explicit"),
+                    "scope": data.get("scope", "user"),
+                    "sensitivity": data.get("sensitivity", "normal"),
                     "expiresAt": data.get("expiresAt"),
                 })
         else:
             with self._lock:
-                items = [
-                    dict(item)
-                    for item in self._local_facts.get(uid, {}).values()
-                    if item.get("status", "active") == "active"
-                ]
+                items = [dict(item) for item in self._local_facts.get(uid, {}).values()]
         items.sort(key=lambda item: str(item.get("createdAt") or ""))
         return items
+
+    def facts(self, uid: str) -> list[dict]:
+        """The active facts that are not past their date, oldest first: what
+        the owner sees in "Pinova Bot đang nhớ gì" and the prompt may use."""
+        now = datetime.now(timezone.utc)
+        return [item for item in self._stored(uid)
+                if item.get("status", "active") == "active" and not is_expired(item.get("expiresAt"), now)]
 
     @staticmethod
     def clean(text: str) -> str | None:
@@ -269,19 +224,26 @@ class AssistantMemory:
         if text is None:
             return None
         category = category if category in CATEGORIES else "other"
-        existing = self.facts(uid)
-        lowered = text.lower()
-        for item in existing:
-            if item["text"].lower() == lowered:
-                return item
-        if len(existing) >= MAX_FACTS:
-            self.forget(uid, existing[0]["id"])  # oldest goes first
-
+        status = "active" if float(confidence) >= 0.85 else "pending_confirmation"
         now_utc = datetime.now(timezone.utc)
+        kept = []
+        for item in self._stored(uid):
+            if is_expired(item.get("expiresAt"), now_utc):
+                self.forget(uid, item["id"])  # past its date: gone, not counted (QA 172)
+                continue
+            if item["text"].lower() == text.lower() and (item.get("status") == status or status != "active"):
+                return item
+            if item.get("category") == category and fact_shape(item["text"]) == fact_shape(text):
+                # QA 172: the same fact with a new number ("đi làm 12 km" then
+                # "15 km"): the new one replaces it instead of both staying.
+                self.forget(uid, item["id"])
+                continue
+            kept.append(item)
+        while len(kept) >= MAX_FACTS:
+            self.forget(uid, kept.pop(0)["id"])  # oldest goes first
+
         ttl_days = 180 if category in ("habit", "preference", "vehicle") else (None if category in ("personal", "profile") else 30)
         expires_at = (now_utc + timedelta(days=ttl_days)).isoformat() if ttl_days else None
-        status = "active" if float(confidence) >= 0.85 else "pending_confirmation"
-
         fact = {
             "id": uuid.uuid4().hex[:16],
             "text": text,
@@ -297,9 +259,9 @@ class AssistantMemory:
             "expiresAt": expires_at,
         }
         if self.db is not None:
-            self._collection(uid).document(fact["id"]).set(
-                {"text": text, "category": category, "createdAt": fact["createdAt"]}
-            )
+            # QA 172: the date, status and confidence are kept too (only the
+            # text, group and time were, so nothing ever expired).
+            self._collection(uid).document(fact["id"]).set({key: fact[key] for key in STORED_FIELDS})
         else:
             with self._lock:
                 self._local_facts.setdefault(uid, {})[fact["id"]] = fact
@@ -340,129 +302,8 @@ class AssistantMemory:
         return int(self.forget(uid, best["id"]))
 
     def clear(self, uid: str) -> int:
+        """Every saved fact, also the ones waiting or past their date."""
         removed = 0
-        for item in self.facts(uid):
+        for item in self._stored(uid, limit=500):
             removed += int(self.forget(uid, item["id"]))
         return removed
-
-    # -- Admin Memory Governance APIs (Stage 4) ----------------------------
-    def admin_list_users(self, *, include_unmasked_uid: str | None = None) -> list[dict[str, Any]]:
-        with self._lock:
-            out: list[dict[str, Any]] = []
-            for uid, prof in self._admin_profiles.items():
-                p = copy.deepcopy(prof)
-                is_unmasked = uid == include_unmasked_uid
-                p["isUnmasked"] = is_unmasked
-                if not is_unmasked:
-                    p["email"] = p.get("maskedEmail") or mask_pii_text(p.get("email", ""))
-                    p["shellyDevice"] = p.get("maskedShellyDevice") or mask_pii_text(p.get("shellyDevice", ""))
-                    for item in p.get("items", []):
-                        item["displayText"] = item.get("maskedText") or mask_pii_text(item.get("text", ""))
-                else:
-                    for item in p.get("items", []):
-                        item["displayText"] = item.get("text", "")
-                out.append(p)
-            return out
-
-    def admin_approve_pending(self, uid: str, item_id: str, *, approve: bool) -> dict[str, Any] | None:
-        with self._lock:
-            prof = self._admin_profiles.get(uid)
-            if not prof:
-                return None
-            for idx, item in enumerate(prof.get("items", [])):
-                if item["id"] == item_id:
-                    if approve:
-                        item["status"] = "active"
-                        item["confidence"] = max(0.88, float(item.get("confidence", 0.85)))
-                        prof["updatedAt"] = datetime.now(_VN).strftime("%d/%m/%Y")
-                        return copy.deepcopy(item)
-                    else:
-                        removed = prof["items"].pop(idx)
-                        prof["updatedAt"] = datetime.now(_VN).strftime("%d/%m/%Y")
-                        return copy.deepcopy(removed)
-            return None
-
-    def admin_upsert_item(self, uid: str, payload: dict[str, Any]) -> dict[str, Any]:
-        cleaned = self.clean(payload.get("text", ""))
-        if not cleaned:
-            raise ValueError("Nội dung bộ nhớ không hợp lệ hoặc chứa thông tin nhạy cảm bị cấm (mật khẩu, CCCD, y tế, tôn giáo)")
-        with self._lock:
-            prof = self._admin_profiles.get(uid)
-            if not prof:
-                raise ValueError("Không tìm thấy hồ sơ người dùng")
-            if not prof.get("consentGranted", True):
-                raise ValueError("Chủ xe đã tắt quyền thu thập bộ nhớ cá nhân (Opt-out)")
-            cat = str(payload.get("category") or "habit")
-            item_id = str(payload.get("id") or f"mem-{uuid.uuid4().hex[:8]}")
-            now_str = datetime.now(_VN).strftime("%d/%m/%Y %H:%M")
-            exp_str = (datetime.now(_VN) + timedelta(days=180)).strftime("%d/%m/%Y")
-            new_item = {
-                "id": item_id,
-                "uid": uid,
-                "scope": str(payload.get("scope") or "user"),
-                "category": cat,
-                "categoryLabelVi": CATEGORY_LABELS_VI.get(cat, "Thói quen sạc/lái"),
-                "text": cleaned,
-                "maskedText": mask_pii_text(cleaned),
-                "displayText": cleaned,
-                "confidence": float(payload.get("confidence", 0.95)),
-                "sensitivity": str(payload.get("sensitivity") or "normal"),
-                "status": "active" if float(payload.get("confidence", 0.95)) >= 0.85 else "pending_confirmation",
-                "source": "admin_configured",
-                "createdAt": now_str,
-                "expiresAt": exp_str,
-            }
-            existing_idx = next((i for i, x in enumerate(prof["items"]) if x["id"] == item_id), -1)
-            if existing_idx >= 0:
-                prof["items"][existing_idx] = new_item
-            else:
-                prof["items"].insert(0, new_item)
-            prof["updatedAt"] = datetime.now(_VN).strftime("%d/%m/%Y")
-            return copy.deepcopy(new_item)
-
-    def admin_delete_item(self, uid: str, item_id: str) -> bool:
-        with self._lock:
-            prof = self._admin_profiles.get(uid)
-            if not prof:
-                return False
-            before = len(prof.get("items", []))
-            prof["items"] = [x for x in prof.get("items", []) if x["id"] != item_id]
-            return len(prof["items"]) < before
-
-    def admin_set_dynamic_field(self, uid: str, key: str, value: Any) -> dict[str, Any]:
-        k = re.sub(r"[^a-zA-Z0-9_.-]", "_", str(key or "").strip())[:60]
-        if not k:
-            raise ValueError("Tên trường mở rộng không hợp lệ")
-        with self._lock:
-            prof = self._admin_profiles.get(uid)
-            if not prof:
-                raise ValueError("Không tìm thấy hồ sơ người dùng")
-            prof.setdefault("dynamicFields", {})[k] = value
-            prof["updatedAt"] = datetime.now(_VN).strftime("%d/%m/%Y")
-            return copy.deepcopy(prof["dynamicFields"])
-
-    def admin_delete_dynamic_field(self, uid: str, key: str) -> bool:
-        with self._lock:
-            prof = self._admin_profiles.get(uid)
-            if not prof:
-                return False
-            return prof.get("dynamicFields", {}).pop(key, None) is not None
-
-    def admin_gdpr_wipe(self, uid: str, confirm_name: str) -> dict[str, Any]:
-        with self._lock:
-            prof = self._admin_profiles.get(uid)
-            if not prof:
-                raise ValueError("Không tìm thấy hồ sơ người dùng")
-            expected_name = str(prof.get("userName") or "").strip()
-            if str(confirm_name or "").strip().lower() != expected_name.lower():
-                raise ValueError(f"Xác nhận tên chưa khớp. Vui lòng gõ chính xác '{expected_name}'.")
-            wiped_count = len(prof.get("items", [])) + len(prof.get("dynamicFields", {}))
-            prof["items"] = []
-            prof["dynamicFields"] = {}
-            prof["consentGranted"] = False
-            prof["chargingHabits"] = {"preferredTime": "Mặc định", "targetSoc": 80, "autoStopAtIdle": False}
-            prof["drivingHabits"] = {"dailyAvgKm": 0, "avgSpeedKmh": 0, "ecoPreference": "Normal"}
-            prof["updatedAt"] = datetime.now(_VN).strftime("%d/%m/%Y")
-        self.clear(uid)
-        self.set_learning(uid, False)
-        return {"uid": uid, "userName": expected_name, "wipedItemsCount": wiped_count, "consentGranted": False}

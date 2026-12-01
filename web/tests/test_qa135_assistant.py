@@ -49,14 +49,17 @@ def test_subscription_tool_reads_the_plan():
     assert response["tier"] == "pro" and response["features"]["target_charging"] is True
 
 
-def test_health_tool_is_pro_and_reads_the_vehicle():
+def test_health_tool_reads_the_estimate_on_every_plan():
+    """QA 140/172: every plan sees the estimate (the bot refused Free); the
+    service leaves the trend and the test out for Free and says full=false."""
     billing = EntitlementService(enforced=True)
     eng, _ = engine([[{"functionCall": {"name": "get_battery_health", "args": {}}}],
-                     [{"text": "Gói Pro mới xem được."}]], entitlements=billing,
-                    health_reader=lambda uid, vid: {"estimate": {"sohPct": 92}})
+                     [{"text": "Khoảng 92%."}]], entitlements=billing,
+                    health_reader=lambda uid, vid: {"estimate": {"sohPct": 92},
+                                                    "full": billing.allows(uid, "battery_health")})
     eng.chat("u1", "pin tôi chai bao nhiêu", [], CONTEXT)
     response = eng.gemini.calls[1]["contents"][-1]["parts"][0]["functionResponse"]["response"]
-    assert response["error"] == "premiumRequired" and response["requiredTier"] == "pro"
+    assert response == {"capacityPct": 92, "stale": False, "full": False}
     billing.grant("u1", "pro", period="month")
     eng.gemini.script = [[{"functionCall": {"name": "get_battery_health", "args": {}}}], [{"text": "92%"}]]
     eng.chat("u1", "pin tôi chai bao nhiêu", [], CONTEXT)

@@ -101,7 +101,7 @@ def _vn_clock(instant: datetime) -> str:
 TARGET_LEAD_SECONDS = 20
 # Owner's choice (13/11/2026): one charge runs at most 7 hours, timed or to a
 # target (the Shelly ceiling of a target charge included). It was 10 hours.
-SESSION_MAX_MINUTES = 420
+SESSION_MAX_MINUTES = charge_model.SESSION_MAX_MINUTES
 TIMED_MAX_MINUTES = SESSION_MAX_MINUTES
 GAUGE_SETTLE_MIN_WH = 30.0  # the same line as a junk session (history_quality)
 # Ride-through (Task 126): a failed READ while a verified charge runs is a

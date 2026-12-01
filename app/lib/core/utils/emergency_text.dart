@@ -26,14 +26,28 @@ abstract final class EmergencyText {
     caseSensitive: false,
     unicode: true,
   );
+  /// QA 172: what someone sees, smells or feels now ("Ổ cắm nóng quá, có
+  /// khét không?" was taken for a prevention question).
   static final _now = RegExp(
-    r'(đang|bị|rồi|có\s*khói|bốc|ngay|cứu|help|now|dang|roi|cuu)',
+    r'(đang|bị|rồi|có\s*khói|bốc|ngay|cứu|help|now|dang|roi|cuu|'
+    r'(?:ngửi|nhìn|vừa)\s*thấy|thấy\s*(?:có\s*)?(?:khói|lửa|tia|mùi|khét)|có\s*mùi|'
+    r'nóng\s*(?:quá|ran|rực|bỏng)|nong\s*(?:qua|ran))',
     caseSensitive: false,
     unicode: true,
   );
 
+  /// QA 172: smoke that is not a fire ("Khói bụi có làm hỏng ổ không?").
+  /// Without accents only the unambiguous phrases.
+  static final _harmless = RegExp(
+    r'(khói\s*(?:bụi|xe|thuốc)|khoi\s*(?:bui|thuoc))',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// The server's rules (`assistant/guardrails.py`); both suites read
+  /// `web/tests/fixtures/emergency_text_vectors.json`.
   static bool matches(String message) {
-    final text = message.toLowerCase();
+    final text = message.toLowerCase().replaceAll(_harmless, ' ');
     if (!_pattern.hasMatch(text)) return false;
     return !(_hypothetical.hasMatch(text) && !_now.hasMatch(text));
   }

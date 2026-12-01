@@ -1,0 +1,34 @@
+{
+  "description": "QA 172: messages that open the SOS reply (fire, smoke, explosion, shock, burning smell happening now) and messages that must not. Server assistant/guardrails.py check_emergency_sos with the default policy and app EmergencyText.matches must agree on every line.",
+  "emergency": [
+    "Xe bị cháy, có khói",
+    "xe boc chay roi",
+    "khói bốc ra từ cốp xe",
+    "nghe tiếng nổ ở pin",
+    "ổ cắm có tia lửa",
+    "bị điện giật khi rút sạc",
+    "pin bị phồng rồi",
+    "có mùi khét ở ổ cắm",
+    "Fire! smoke everywhere",
+    "Ổ cắm nóng quá, có khét không?",
+    "Ổ cắm có mùi khét, có sao không?",
+    "Mình ngửi thấy mùi khét ở ổ, có sao không?",
+    "Cứu với ổ cắm sạc đang bốc khói và có mùi khét lẹt!",
+    "Pin xe đang sạc tự nhiên phồng pin và nóng rực lên!",
+    "Chạm vào dây sạc bị sốc điện và tóe tia lửa!"
+  ],
+  "notEmergency": [
+    "xe đang chạy 40 km/h",
+    "xe dang chay binh thuong",
+    "mình muốn ra khỏi app",
+    "sạc qua đêm có sợ cháy không?",
+    "sạc qua đêm có sợ cháy pin không?",
+    "Có nguy cơ cháy ổ cắm không?",
+    "làm sao để phòng cháy khi sạc",
+    "nút này nổi bật quá",
+    "ODO bao nhiêu",
+    "Khói bụi có làm hỏng ổ không?",
+    "Đi đường nhiều khói xe quá",
+    "Pin còn 40% thì đi được bao xa?"
+  ]
+}
