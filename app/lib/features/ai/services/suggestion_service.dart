@@ -20,9 +20,14 @@ class SuggestionService {
     http.Client? client,
     String? Function()? uidResolver,
     this.localOnly = true,
+    DateTime Function()? clock,
   }) : _client = client ?? http.Client(),
-       _uidResolver = uidResolver ?? _firebaseUid;
+       _uidResolver = uidResolver ?? _firebaseUid,
+       _clock = clock ?? DateTime.now;
   final String? Function() _uidResolver;
+
+  /// QA 172 GĐ4: the limit's clock (tests move it on).
+  final DateTime Function() _clock;
   final bool localOnly;
   void dispose() => _client.close();
   static String? _firebaseUid() =>
@@ -40,7 +45,7 @@ class SuggestionService {
     final countKey = 'vinfast_proactive_daily_count_v2_$scope';
     try {
       final prefs = await SharedPreferences.getInstance();
-      final now = DateTime.now();
+      final now = _clock();
 
       // 1. Kiểm tra khoảng cách 30 phút
       final lastShownMillis = prefs.getInt(lastKey) ?? 0;
@@ -75,7 +80,7 @@ class SuggestionService {
     final countKey = 'vinfast_proactive_daily_count_v2_$scope';
     try {
       final prefs = await SharedPreferences.getInstance();
-      final now = DateTime.now();
+      final now = _clock();
       await prefs.setInt(lastKey, now.millisecondsSinceEpoch);
 
       final todayStr = '${now.year}-${now.month}-${now.day}';
@@ -100,7 +105,7 @@ class SuggestionService {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(dismissedKey) ?? '{}';
       final map = Map<String, dynamic>.from(jsonDecode(raw) as Map);
-      map[ruleId] = DateTime.now().millisecondsSinceEpoch;
+      map[ruleId] = _clock().millisecondsSinceEpoch;
       await prefs.setString(dismissedKey, jsonEncode(map));
     } catch (_) {}
   }
@@ -188,7 +193,7 @@ class SuggestionService {
       if (scope != _scope) return [];
       final raw = prefs.getString(_dismissedRulesKey) ?? '{}';
       final map = Map<String, dynamic>.from(jsonDecode(raw) as Map);
-      final nowMillis = DateTime.now().millisecondsSinceEpoch;
+      final nowMillis = _clock().millisecondsSinceEpoch;
 
       return list.where((s) {
         if (!map.containsKey(s.ruleId)) return true;
@@ -219,7 +224,7 @@ class SuggestionService {
               'Pin ${soc.toInt()}% theo dữ liệu đang xem. Kiểm tra lần cập nhật trước khi chọn thời lượng sạc.',
           priority: 'HIGH',
           action: 'open_smart_charging',
-          suggestedAt: DateTime.now(),
+          suggestedAt: _clock(),
         ),
       ];
     }

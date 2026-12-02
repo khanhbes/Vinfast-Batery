@@ -32,6 +32,8 @@ import '../../../core/providers/entitlement_provider.dart';
 import '../../../core/services/pinova_api.dart';
 import '../../../data/models/entitlement.dart';
 import '../../battery_monitor/battery_health_screen.dart';
+import '../../charge_monitor/charge_monitor_screen.dart';
+import '../../settings/personal_ai_settings_screen.dart';
 import '../../premium/premium_screen.dart';
 import '../../smart_charging/night_charging_screen.dart';
 import '../../support/help_center_screen.dart';
@@ -233,13 +235,39 @@ class AppAssistantActionHost implements AssistantActionHost {
       openChargeHistory(ref);
       return true;
     }
-    final Widget? page = switch (screen) {
+    final page = pageFor(
+      screen,
+      vehicle,
+      allows: (feature) => ref.read(entitlementProvider).allows(feature),
+    );
+    if (page == null) return false;
+    unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => page)));
+    return true;
+  }
+
+  /// Screens [navigate] shows by switching a tab of the shell.
+  static bool opensTab(String screen) =>
+      _tabs.containsKey(screen) ||
+      const {'charge', 'history', 'session_detail'}.contains(screen);
+
+  /// The page [navigate] opens for [screen]: null for a tab, an unknown
+  /// name, or a screen of a vehicle when none is selected. A screen of a
+  /// plan the owner lacks opens Pinova Premium pointing at it. QA 172 GĐ4:
+  /// one list with the server (`web/tests/fixtures/assistant_screens.json`).
+  static Widget? pageFor(
+    String screen,
+    VehicleModel? vehicle, {
+    required bool Function(PremiumFeature feature) allows,
+  }) {
+    Widget gated(PremiumFeature feature, Widget page) =>
+        allows(feature) ? page : PremiumScreen(highlight: feature);
+    return switch (screen) {
       'maintenance' => const MaintenanceScreen(),
       'achievements' => const AchievementsScreen(),
       'trip_planner' =>
         vehicle == null
             ? null
-            : _gated(
+            : gated(
                 PremiumFeature.tripEstimate,
                 TripPlannerScreen(vehicle: vehicle),
               ),
@@ -257,7 +285,7 @@ class AppAssistantActionHost implements AssistantActionHost {
       'night_charging' =>
         vehicle == null
             ? null
-            : _gated(
+            : gated(
                 PremiumFeature.nightCharging,
                 NightChargingScreen(
                   vehicleId: vehicle.vehicleId,
@@ -274,11 +302,18 @@ class AppAssistantActionHost implements AssistantActionHost {
         vehicle == null
             ? null
             : BatteryHealthScreen(vehicleId: vehicle.vehicleId),
+      // QA 172 GĐ4: two screens of Tiện ích. Every plan opens them (QA 168,
+      // QA 138); the scores and the Huấn luyện button lock themselves.
+      'charge_monitor' =>
+        vehicle == null
+            ? null
+            : ChargeMonitorScreen(vehicleId: vehicle.vehicleId),
+      'personal_ai' =>
+        vehicle == null
+            ? null
+            : PersonalAiSettingsScreen(vehicleId: vehicle.vehicleId),
       _ => null,
     };
-    if (page == null) return false;
-    unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => page)));
-    return true;
   }
 
   /// The screen, or Pinova Premium pointing at it when the plan lacks it.
@@ -629,3 +664,9 @@ class AppAssistantActionHost implements AssistantActionHost {
     ref.read(selectedVehicleIdProvider.notifier).state = vehicleId;
   }
 }
+
+/// QA 172 GĐ4: the action host for Pinova Bot's bubbles (an event bubble
+/// opens its screen as `navigate` does in the chat).
+final assistantActionHostProvider = Provider<AssistantActionHost>(
+  (ref) => AppAssistantActionHost(ref),
+);

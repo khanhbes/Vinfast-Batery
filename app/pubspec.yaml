@@ -97,6 +97,9 @@ flutter:
     - assets/vehicles/
     - assets/vinfast_specs_fallback.json
     - assets/tips/
+    # QA 172 GĐ4: Pinova Bot's guide for the basic mode (exported from
+    # web/assistant/knowledge.py by web/scripts/export_bot_knowledge.py).
+    - assets/assistant/
     - assets/fonts/
 
 flutter_launcher_icons:

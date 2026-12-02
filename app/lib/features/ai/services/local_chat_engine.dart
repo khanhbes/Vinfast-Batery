@@ -2,7 +2,10 @@ import 'dart:async';
 import 'package:uuid/uuid.dart';
 import '../../../core/utils/battery_bot_faq.dart';
 import '../../../core/utils/secret_text.dart';
+import '../../tips/tip.dart';
+import '../../tips/tip_library.dart';
 import '../models/function_call_action.dart';
+import 'offline_knowledge.dart';
 
 class LocalChatReply {
   const LocalChatReply(this.text, {this.card, this.action});
@@ -33,9 +36,34 @@ abstract interface class ChatToolGateway {
 }
 
 class AppKnowledgeRepository {
+  AppKnowledgeRepository({
+    Future<OfflineKnowledge> Function()? guide,
+    Future<List<Tip>> Function()? tips,
+    this.chemistry,
+  }) : _guide = guide ?? OfflineKnowledge.load,
+       _tips = tips ?? _libraryTips;
+
   static const outsideScope =
       'Mình hỗ trợ các chức năng của Pinova. Bạn muốn hỏi về xe, pin, sạc hay Shelly?';
-  String answer(String question) {
+
+  final Future<OfflineKnowledge> Function() _guide;
+  final Future<List<Tip>> Function() _tips;
+
+  /// The selected vehicle's battery type: tips of one kind (QA 150) only
+  /// for a vehicle of that kind, both kinds when it is unknown.
+  final String? Function()? chemistry;
+
+  static Future<List<Tip>> _libraryTips() async {
+    await TipLibrary.instance.load();
+    return TipLibrary.instance.tips;
+  }
+
+  /// QA 172 GĐ4: the basic mode answers from Pinova Bot's own guide and the
+  /// "Mẹo nhỏ" tips on the phone, found the way the server finds them
+  /// (`OfflineKnowledge`); the fixed answers below cover the rest.
+  Future<String> answer(String question) async {
+    final found = await _fromGuide(question);
+    if (found != null) return found;
     final text = BatteryBotFaq.normalize(question);
     if (RegExp(r'\b(bao hanh|bao duong|lich hen)\b').hasMatch(text)) {
       return 'Bạn có thể lưu lịch bảo hành hoặc bảo dưỡng cho xe. Kiểm tra ngày và nội dung trước khi xác nhận; ngày hết bảo hành do bạn cung cấp, không phải xác nhận của hãng.';
@@ -46,6 +74,28 @@ class AppKnowledgeRepository {
     if (BatteryBotFaq.actionFor(question) == null) return outsideScope;
     return BatteryBotFaq.answerFor(question);
   }
+
+  Future<String?> _fromGuide(String question) async {
+    try {
+      final entries = (await _guide()).search(question, limit: 1);
+      final tips = OfflineKnowledge.searchTips(
+        question,
+        await _tips(),
+        chemistry: chemistry?.call(),
+        limit: entries.isEmpty ? 2 : 1,
+      );
+      if (entries.isEmpty && tips.isEmpty) return null;
+      return compose(entries, tips);
+    } on Object {
+      return null; // the fixed answers still answer
+    }
+  }
+
+  /// The best entry of the guide, then the tips, as the chat shows them.
+  static String compose(List<KnowledgeEntry> entries, List<Tip> tips) => [
+    for (final entry in entries) '**${entry.title}**\n${entry.body}',
+    for (final tip in tips) 'Mẹo: **${tip.title}**\n${tip.body}',
+  ].join('\n\n');
 }
 
 class _Proposal {
@@ -156,7 +206,7 @@ class BatteryBotLocalEngine implements LocalChatEngine {
     }
     final tool = toolFor(message);
     if (tool == null || tools == null) {
-      return LocalChatReply(knowledge.answer(message));
+      return LocalChatReply(await knowledge.answer(message));
     }
     final gateway = tools!;
     final uid = gateway.uid;

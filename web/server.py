@@ -7074,6 +7074,7 @@ def _register_assistant():
         router=router, auth_resolver=_verify_token, entitlements=app.extensions.get('billing')))
 
     from assistant.config_store import PinovaConfigStore
+    from assistant.care_tools import maintenance_reader, monitor_reader
 
     engine = AssistantEngine(
         gemini=GeminiClient(), knowledge=knowledge, memory=memory,
@@ -7091,6 +7092,9 @@ def _register_assistant():
         health_reader=service.battery_health if service else None,
         night_reader=service.night_plan if service else None,
         tips=tips,
+        # QA 172 GĐ4: Giám sát sạc and Bảo dưỡng of the owner's own vehicle.
+        monitor_reader=monitor_reader(service) if service else None,
+        maintenance_reader=maintenance_reader(db, repository.vehicle_for_owner) if repository else None,
     )
     app.register_blueprint(create_assistant_blueprint(
         engine=engine, memory=memory, knowledge=knowledge, tips=tips,

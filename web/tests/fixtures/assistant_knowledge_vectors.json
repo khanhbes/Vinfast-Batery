@@ -1,0 +1,237 @@
+{
+  "note": "QA 172 GĐ4: knowledge.fold, KnowledgeBase.search (built-in entries) and TipStore.search (built-in tips) on the server; OfflineKnowledge on the phone must give the same.",
+  "fold": [
+    {
+      "text": "Sạc đầy 100%",
+      "folded": "sac day 100%"
+    },
+    {
+      "text": "ĐỘNG CƠ điện",
+      "folded": "dong co dien"
+    },
+    {
+      "text": "Ổ Shelly có an toàn không?",
+      "folded": "o shelly co an toan khong"
+    },
+    {
+      "text": "  Giám-sát   sạc!! ",
+      "folded": "giam sat sac"
+    },
+    {
+      "text": "Bảo dưỡng định kỳ",
+      "folded": "bao duong dinh ky"
+    },
+    {
+      "text": "Mẹo giữ pin bền",
+      "folded": "meo giu pin ben"
+    },
+    {
+      "text": "Ắc quy chì",
+      "folded": "ac quy chi"
+    },
+    {
+      "text": "Xe Evo200 Lite",
+      "folded": "xe evo200 lite"
+    },
+    {
+      "text": "Ứng dụng Pinova",
+      "folded": "ung dung pinova"
+    },
+    {
+      "text": "ỹ ỷ ỵ Ý",
+      "folded": "y y y y"
+    },
+    {
+      "text": "Pin 20–80% (LFP)",
+      "folded": "pin 20 80% lfp"
+    },
+    {
+      "text": "đi xa 50 km/h",
+      "folded": "di xa 50 km h"
+    }
+  ],
+  "knowledge": [
+    {
+      "query": "Giám sát sạc là gì?",
+      "limit": 4,
+      "ids": [
+        "charge-monitor",
+        "charge-locked"
+      ]
+    },
+    {
+      "query": "Khi nào cần bảo dưỡng xe Feliz?",
+      "limit": 4,
+      "ids": [
+        "maintenance"
+      ]
+    },
+    {
+      "query": "Pinova Bot làm được gì khi mất mạng",
+      "limit": 4,
+      "ids": [
+        "bot-scope",
+        "basic-mode"
+      ]
+    },
+    {
+      "query": "bong bóng gợi ý của Pinova Bot",
+      "limit": 4,
+      "ids": [
+        "bot-bubbles",
+        "bot-scope",
+        "premium-plans",
+        "basic-mode"
+      ]
+    },
+    {
+      "query": "Quên mật khẩu thì làm sao?",
+      "limit": 4,
+      "ids": [
+        "login-help"
+      ]
+    },
+    {
+      "query": "Gói Pro có gì?",
+      "limit": 4,
+      "ids": [
+        "premium-plans"
+      ]
+    },
+    {
+      "query": "sạc đêm an toàn",
+      "limit": 4,
+      "ids": [
+        "night-charging",
+        "safety"
+      ]
+    },
+    {
+      "query": "xin chào",
+      "limit": 4,
+      "ids": []
+    },
+    {
+      "query": "bao nhiêu",
+      "limit": 4,
+      "ids": []
+    },
+    {
+      "query": "Xem lịch sử sạc ở đâu",
+      "limit": 4,
+      "ids": [
+        "history",
+        "tabs"
+      ]
+    },
+    {
+      "query": "xóa tài khoản",
+      "limit": 4,
+      "ids": [
+        "delete-account"
+      ]
+    },
+    {
+      "query": "ổ shelly không kết nối được",
+      "limit": 4,
+      "ids": [
+        "shelly-connect",
+        "shelly-offline"
+      ]
+    },
+    {
+      "query": "sức khỏe pin của mình thế nào",
+      "limit": 2,
+      "ids": [
+        "battery-health"
+      ]
+    },
+    {
+      "query": "cảnh báo khi sạc là sao",
+      "limit": 4,
+      "ids": [
+        "charge-monitor"
+      ]
+    },
+    {
+      "query": "Pinova Bot làm được những gì",
+      "limit": 3,
+      "ids": [
+        "bot-scope",
+        "privacy",
+        "basic-mode"
+      ]
+    }
+  ],
+  "tips": [
+    {
+      "query": "mẹo giữ pin bền",
+      "ids": [
+        "battery-warranty",
+        "drive-steady-speed"
+      ]
+    },
+    {
+      "query": "mẹo giữ pin bền",
+      "chemistry": "LFP",
+      "ids": [
+        "battery-warranty",
+        "drive-steady-speed"
+      ]
+    },
+    {
+      "query": "mẹo giữ pin bền",
+      "chemistry": "Lead-acid",
+      "ids": [
+        "battery-warranty",
+        "drive-steady-speed"
+      ]
+    },
+    {
+      "query": "mẹo đi xa",
+      "ids": [
+        "drive-plan-trip",
+        "weather-no-deep-water"
+      ]
+    },
+    {
+      "query": "kinh nghiệm sạc tiết kiệm",
+      "chemistry": "Li-ion",
+      "ids": [
+        "charge-original-charger",
+        "weather-hot-midday"
+      ]
+    },
+    {
+      "query": "pin bao nhiêu",
+      "ids": []
+    },
+    {
+      "query": "Có mẹo nào cho ắc quy chì không",
+      "chemistry": "Lead-acid",
+      "ids": [
+        "charge-lead-acid-full",
+        "storage-lead-acid-full"
+      ]
+    },
+    {
+      "query": "làm sao để kéo dài tuổi thọ pin",
+      "ids": [
+        "battery-warranty",
+        "battery-no-deep-empty"
+      ]
+    },
+    {
+      "query": "mẹo",
+      "ids": []
+    },
+    {
+      "query": "mẹo trời mưa",
+      "chemistry": "LFP",
+      "ids": [
+        "weather-dry-before-charge",
+        "weather-no-deep-water"
+      ]
+    }
+  ]
+}

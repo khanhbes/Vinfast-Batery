@@ -23,6 +23,10 @@ final chatApiServiceProvider = Provider<ChatApiService>((ref) {
       selectedVehicle: () => ref.read(vehicleContextProvider).vehicle,
       reminders: AccountReminderService.instance,
     ),
+    // QA 172 GĐ4: the basic mode's tips fit the vehicle's battery.
+    knowledge: AppKnowledgeRepository(
+      chemistry: () => ref.read(vehicleContextProvider).vehicle?.batteryType,
+    ),
   );
   // BatteryBot v2 (Task 124): Gemini via the API; the on-device engine keeps
   // charging/reminder proposals and is the basic mode when offline.

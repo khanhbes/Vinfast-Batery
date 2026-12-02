@@ -125,8 +125,7 @@ BUILTIN: list[dict] = [
      "body": "Tổng quan có thẻ xe đang chọn (% pin và lúc đọc, quãng đường ước tính, trạng thái ổ Shelly), thao tác "
              "nhanh (Lộ trình, Bảo dưỡng, Giám sát sạc), nút 'Cập nhật % pin & ODO', Sức khỏe pin và biểu đồ 7 ngày "
              "qua. Quãng đường = (pin − 5% dự trữ) × km cho 1% (học từ các chuyến đi của bạn; chưa đủ dữ liệu thì "
-             "theo định mức dòng xe); đây là ước tính, không phải số đo của pin. Khi ngữ cảnh xe có rangeKm thì nói "
-             "đúng số đó, không tự tính lại."},
+             "theo định mức dòng xe); đây là ước tính, không phải số đo của pin."},
     {"id": "battery-input", "title": "Nhập mức pin",
      "keywords": ["nhập pin", "mức pin", "sửa pin", "cập nhật pin", "núm bạc"],
      "body": "App không đọc trực tiếp pin của xe. Bạn nhập mức pin (và ODO) theo đồng hồ xe: Tổng quan → 'Cập nhật % "
@@ -205,7 +204,8 @@ BUILTIN: list[dict] = [
              "xóc, đèn còi, pin, động cơ và các hạng mục khác), sổ không định sẵn mốc thay phụ tùng. Dòng xe khác nên đối chiếu sổ của "
              "xe. Đánh dấu đã làm xong thì ghi ODO lúc làm (bắt buộc), chi phí, ghi chú và app đề xuất mốc sau. Pinova "
              "Bot có thể tạo, đổi ngày hoặc hủy lịch nhắc bảo dưỡng và bảo hành; ngày hết bảo hành do bạn cung cấp, "
-             "không phải xác nhận của hãng."},
+             "không phải xác nhận của hãng. Pinova Bot đọc được các mốc quá hạn hoặc sắp đến hạn của xe đang chọn và "
+             "nhắc một lần bằng bong bóng khi một mốc tới hạn."},
     {"id": "achievements", "title": "Thành tựu",
      "keywords": ["thành tựu", "huy hiệu", "hạng", "điểm"],
      "body": "Thành tựu ghi nhận thói quen tốt: sạc đúng mức bảo vệ pin, dùng Pinova Bot, duy trì bảo "
@@ -248,12 +248,11 @@ BUILTIN: list[dict] = [
              "nhật ở lần đọc kế tiếp (tối đa 60 giây)."},
     {"id": "battery-care", "title": "Mẹo giữ pin bền",
      "keywords": ["giữ pin", "bền pin", "80%", "chai pin", "mẹo"],
-     "body": "Lời khuyên tùy loại pin của xe (batteryChemistry trong ngữ cảnh xe). Pin lithium (lithium sắt, NMC, "
-             "Li-ion): sạc tới 80–90% cho dùng hằng ngày giúp pin bền hơn; sạc 100% khi cần đi xa. Ắc quy chì: ngược "
-             "lại, nên sạc đầy sau mỗi lần dùng và đừng để lưng chừng hay cạn lâu ngày, vì ắc quy chì để thiếu điện sẽ "
-             "mau yếu; không khuyên dừng ở 80%. Chưa biết loại pin thì nói rõ cả hai trường hợp. Khi app nhắc sạc đầy "
-             "một lần (để đồng hồ xe đo lại cho đúng) thì nên làm theo. Mọi loại: tránh để cạn dưới 10% lâu, tránh sạc "
-             "ngay khi pin còn nóng sau khi chạy, đỗ xe nơi thoáng mát."},
+     "body": "Lời khuyên tùy loại pin của xe. Pin lithium (lithium sắt, NMC, Li-ion): sạc tới 80–90% cho dùng hằng "
+             "ngày giúp pin bền hơn; sạc 100% khi cần đi xa. Ắc quy chì: ngược lại, nên sạc đầy sau mỗi lần dùng và "
+             "đừng để lưng chừng hay cạn lâu ngày, vì ắc quy chì để thiếu điện sẽ mau yếu; không nên dừng ở 80%. Khi "
+             "app nhắc sạc đầy một lần (để đồng hồ xe đo lại cho đúng) thì nên làm theo. Mọi loại: tránh để cạn dưới "
+             "10% lâu, tránh sạc ngay khi pin còn nóng sau khi chạy, đỗ xe nơi thoáng mát."},
     {"id": "privacy", "title": "Pinova Bot nhớ gì",
      "keywords": ["nhớ gì", "quyền riêng tư", "xóa dữ liệu", "học", "bộ nhớ"],
      "body": "Pinova Bot ghi nhớ những điều bạn kể (ví dụ quãng đường đi làm) để trả lời sát hơn. Xem, xóa từng mục hoặc "
@@ -263,18 +262,23 @@ BUILTIN: list[dict] = [
     {"id": "bot-scope", "title": "Pinova Bot làm được gì",
      "keywords": ["bot làm được gì", "giúp gì", "trợ lý", "batterybot", "pinova bot"],
      "body": "Pinova Bot trả lời về app, xe, pin, sạc và ổ Shelly; đọc trạng thái sạc, lịch sử, tổng kết tháng, Sức khỏe "
-             "pin, gói và lịch sạc đêm của bạn; mở đúng màn hình; ước tính pin cho chuyến đi và thời gian sạc; chuẩn bị "
-             "sạc đến X% hoặc bật sạc theo giờ (bạn vuốt xác nhận), dừng sạc; cập nhật mức pin, ODO, xe đang chọn, mục "
-             "tiêu sạc, giá điện; tạo, đổi, hủy lịch nhắc bảo dưỡng; bật hoặc tắt thông báo đẩy; soạn yêu cầu gửi đội "
-             "hỗ trợ. Mọi thay đổi đều có thẻ để bạn xác nhận. Gói Pro trở lên gửi được ảnh (đèn báo, ổ cắm) để Bot xem."},
+             "pin, Giám sát sạc, lịch bảo dưỡng, gói và lịch sạc đêm của bạn; mở đúng màn hình (cả Tiện ích, Giám sát "
+             "sạc, AI cá nhân); ước tính pin cho chuyến đi và thời gian sạc; chuẩn bị sạc đến X% hoặc bật sạc theo giờ "
+             "(bạn vuốt xác nhận), dừng sạc; cập nhật mức pin, ODO, xe đang chọn, mục tiêu sạc, giá điện; tạo, đổi, hủy "
+             "lịch nhắc bảo dưỡng; bật hoặc tắt thông báo đẩy; soạn yêu cầu gửi đội hỗ trợ. Mọi thay đổi đều có thẻ để "
+             "bạn xác nhận. Gói Pro trở lên gửi được ảnh (đèn báo, ổ cắm) để Bot xem. Mất mạng hoặc hết lượt tin thì "
+             "Bot trả lời ở chế độ cơ bản."},
     # -- QA 172: screens the bot did not know ---------------------------------
     {"id": "charge-monitor", "title": "Giám sát sạc",
-     "keywords": ["giám sát sạc", "bất thường", "cảnh báo sạc", "báo động", "điểm phiên", "độ nhạy", "giờ yên lặng"],
+     "keywords": ["giám sát sạc", "bất thường", "cảnh báo sạc", "cảnh báo khi sạc", "báo động", "điểm phiên",
+                  "độ nhạy", "giờ yên lặng"],
      "body": "Tiện ích → Giám sát sạc: máy chủ theo dõi từng phiên sạc qua ổ Shelly và so với mức bình thường của chính "
              "xe (học từ các phiên không có báo động). Dấu hiệu nguy hiểm thì máy chủ ngắt ổ ngay, ở mọi gói, và không "
              "tắt được. Cảnh báo nhẹ hơn chỉ gửi khi xe đã có đủ dữ liệu (ít nhất 10 phiên được đánh giá) và bạn bật "
              "nhận cảnh báo; độ nhạy, loại cảnh báo và giờ yên lặng chỉnh ở màn này. Điểm và quá trình từng phiên "
-             "thuộc gói Pro. Tắt 'Cho phép AI học' thì mức bình thường của xe ngừng học."},
+             "thuộc gói Pro. Tắt 'Cho phép AI học' thì mức bình thường của xe ngừng học. Hỏi Pinova Bot 'lúc sạc có "
+             "gì bất thường không?' để nghe trạng thái và các cảnh báo gần đây; Bot cũng nhắc một lần bằng bong bóng "
+             "khi có cảnh báo mới."},
     {"id": "charge-habits", "title": "Thói quen sạc",
      "keywords": ["thói quen sạc", "điểm thói quen", "lịch sạc gợi ý", "sạc ban đêm", "nhận xét"],
      "body": "Tiện ích → Thói quen sạc: điểm thói quen và nhận xét tính từ các phiên sạc qua ổ Shelly (giờ cắm, mức pin "
@@ -309,6 +313,23 @@ BUILTIN: list[dict] = [
      "body": "Cài đặt → Hồ sơ → Xóa tài khoản: nhập lại mật khẩu, gõ XÓA để xác nhận. Không xóa được khi đang có phiên "
              "sạc (dừng sạc trước). Xóa tài khoản xóa xe, lịch sử, dữ liệu AI và không hoàn tác được; bản ghi giao dịch "
              "gốc được giữ theo quy định kế toán. Trang hướng dẫn công khai: /xoa-tai-khoan."},
+    # -- QA 172 GĐ4: the basic mode and the bubbles -----------------------------
+    {"id": "basic-mode", "title": "Chế độ cơ bản của Pinova Bot",
+     "keywords": ["chế độ cơ bản", "hết lượt", "hết tin", "mất mạng", "không có mạng", "bot không trả lời",
+                  "ngoại tuyến"],
+     "body": "Khi điện thoại mất mạng, máy chủ chưa trả lời hoặc bạn đã dùng hết lượt tin hôm nay, Pinova Bot chuyển "
+             "sang chế độ cơ bản ngay trên máy: trả lời từ hướng dẫn app và Mẹo nhỏ có sẵn trong app (cùng nội dung "
+             "Bot dùng khi có mạng). Xem pin, lịch sử, lịch nhắc, bật hoặc dừng sạc vẫn làm được khi app còn kết nối "
+             "tới máy chủ (ví dụ lúc hết lượt tin), luôn có bước xác nhận. Chế độ cơ bản không hiểu câu dài như AI; "
+             "có mạng lại hoặc sang ngày mới thì Bot trả lời như thường. Dấu hiệu nguy hiểm (khói, cháy, mùi khét) "
+             "vẫn được hướng dẫn an toàn."},
+    {"id": "bot-bubbles", "title": "Bong bóng gợi ý của Pinova Bot",
+     "keywords": ["bong bóng", "gợi ý chủ động", "bot nhắc", "tắt gợi ý", "pinova bot nhắc"],
+     "body": "Cạnh nút Pinova Bot đôi khi có bong bóng: mẹo trong ngày (tối đa một lần mỗi ngày), lời chào buổi sáng, "
+             "và nhắc việc vừa xảy ra thật: một phiên sạc vừa kết thúc, cảnh báo của Giám sát sạc, mốc bảo dưỡng "
+             "quá hạn hoặc sắp đến hạn. Bong bóng nhắc việc tối đa một lần mỗi 30 phút và 5 lần mỗi ngày, không hiện "
+             "ở tab Sạc pin và mỗi việc chỉ nhắc một lần. Chạm bong bóng để mở đúng màn, bấm X để đóng. Tắt mẹo và "
+             "lời chào ở Cài đặt → Pinova Bot."},
 ]
 
 
@@ -325,6 +346,22 @@ def _tokens(text: str) -> set[str]:
 # A keyword hit scores 4 or more, a shared title word 0.6, a body word 0.15.
 MIN_SCORE = 1.5
 MIN_SHARE = 0.2
+
+
+def export_builtin() -> dict:
+    """QA 172 GĐ4: the built-in guide for Pinova Bot's basic mode on the
+    phone (``app/assets/assistant/knowledge_vi.json``, written by
+    ``web/scripts/export_bot_knowledge.py``; a test keeps the two equal).
+    The admin's entries stay on the server. The bodies are read by people
+    there: rules for the model belong in ``schemas.CORE_CHARTER_LAYER_TEXT``."""
+    return {
+        "note": "Generated by web/scripts/export_bot_knowledge.py from web/assistant/knowledge.py "
+                "(QA 172 GĐ4). Do not edit by hand.",
+        "minScore": MIN_SCORE,
+        "minShare": MIN_SHARE,
+        "entries": [{"id": entry["id"], "title": entry["title"], "keywords": list(entry.get("keywords") or []),
+                     "body": entry["body"]} for entry in BUILTIN],
+    }
 
 
 class KnowledgeBase:

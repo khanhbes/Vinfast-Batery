@@ -214,6 +214,10 @@ def write_inbox_item(db, uid, *, session_id, state, vehicle_id=None, target_perc
                     "state": str(state), "stopReason": str(stop_reason or ""),
                     "targetPercent": target_percent},
     }
+    if energy_wh is not None:
+        # QA 172 GĐ4: Pinova Bot's bubble skips a charge under 30 Wh, like
+        # the history and the end-of-charge moment (QA 151).
+        text["payload"]["energyWh"] = round(float(energy_wh))
     if ref.get().exists:
         ref.set(text, merge=True)
         return
@@ -331,10 +335,14 @@ def send_anomaly_push(uid, *, session_id, vehicle_id=None, event, db=None, messa
         if ref.get().exists:
             return {"sent": 0, "deduplicated": True}
         ref.set({"uid": uid, "eventKey": event_key, "createdAt": datetime.now(timezone.utc)})
+        payload = {"sessionId": str(session_id), "kind": kind, "level": level}
+        if vehicle_id:
+            # QA 172 GĐ4: Pinova Bot tells it for the vehicle it happened on.
+            payload["vehicleId"] = str(vehicle_id)
         try:
             write_notice(db, uid, notice_id=f"sc_{session_id}_anomaly_{kind}", title=ANOMALY_TITLES[level],
                          message=str(event.get("message") or ""), action_target="charge_history",
-                         payload={"sessionId": str(session_id), "kind": kind, "level": level})
+                         payload=payload)
         except Exception:
             pass  # the inbox is a record; never block the push itself
     else:

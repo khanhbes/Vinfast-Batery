@@ -12,9 +12,16 @@ class BotRelease {
 /// thiệu with what changed. Raise [current] and add a release on top of
 /// [releases] whenever the bot changes (AGENTS.md).
 abstract final class PinovaBotRelease {
-  static const current = '3.4.0';
+  static const current = '3.5.0';
 
   static const releases = <BotRelease>[
+    BotRelease('3.5.0', '02/12/2026', [
+      'Hỏi về Giám sát sạc: Bot nói xe đang được học hay đã được theo dõi, các cảnh báo gần đây và cài đặt của xe; điểm từng phiên sạc cho gói Pro, Ultra.',
+      'Hỏi về bảo dưỡng: Bot đọc các mốc đã quá hạn hoặc sắp đến hạn theo km và ngày hẹn; lịch chuẩn VinFast cho dòng Feliz.',
+      'Bot mở được Tiện ích, Giám sát sạc và AI cá nhân.',
+      'Khi mất mạng hay hết lượt tin, chế độ cơ bản trả lời theo cùng hướng dẫn và mẹo nhỏ của Bot, hợp với loại pin của xe.',
+      'Bong bóng nhắc việc vừa xảy ra: sạc xong, cảnh báo của Giám sát sạc, mốc bảo dưỡng đến hạn; tối đa một lần mỗi 30 phút, 5 lần mỗi ngày, không hiện ở tab Sạc pin.',
+    ]),
     BotRelease('3.4.0', '01/12/2026', [
       'Bot biết đúng gói bạn đang dùng và không còn mời nâng cấp nhầm.',
       'Hỏi "quên mật khẩu thì làm sao" được trả lời; chỉ tin nhắn có mật khẩu hay mã thật mới bị chặn.',

@@ -34,15 +34,19 @@ MAX_TURNS = 3
 CHAT_DEADLINE_SECONDS = 28.0
 
 # QA 163: Pinova Bot's own version (the app shows it in Giới thiệu).
-BOT_SERVER_VERSION = "3.4.0"
+BOT_SERVER_VERSION = "3.5.0"
 
+# One list with the app (AppAssistantActionHost.pageFor and opensTab):
+# tests/fixtures/assistant_screens.json holds both sides to it.
 SCREENS = ["overview", "charge", "history", "settings", "maintenance", "achievements",
            "battery_monitor", "trip_planner", "notifications", "garage", "vehicle_specs",
            "shelly_setup", "assistant_memory", "session_detail",
            # QA 135
            "premium", "help", "night_charging", "battery_health",
            # QA 163
-           "tips", "assistant_settings", "about"]
+           "tips", "assistant_settings", "about",
+           # QA 172 GĐ4: the Tiện ích tab and two of its screens
+           "utilities", "charge_monitor", "personal_ai"]
 SUPPORT_CATEGORIES = ["charging", "shelly", "scan", "battery", "billing", "account", "app", "other"]
 # Only features the app really has (QA 138: off-peak, sharing and the
 # monthly report are not built yet, so the bot must not offer them).
@@ -163,6 +167,11 @@ SERVER_TOOLS = [
     {"name": "estimate_charge", "description": "Ước tính thời gian sạc từ mức pin hiện tại (hoặc from_soc) đến to_soc theo mô hình đã học từ chính xe này.",
      "parameters": _obj({"to_soc": _s("INTEGER", "Mức pin muốn sạc tới, 1–100"),
                          "from_soc": _s("INTEGER", "Mức pin bắt đầu nếu khác pin hiện tại")}, ["to_soc"])},
+    # -- QA 172 GĐ4 -----------------------------------------------------------
+    {"name": "get_charge_monitor", "description": "Đọc Giám sát sạc của xe đang chọn: đang học mức bình thường hay đã cảnh báo thật, cài đặt (nhận cảnh báo, độ nhạy, loại đã tắt, giờ yên lặng), các cảnh báo và báo động gần đây. Mọi gói đều xem được; điểm từng phiên sạc chỉ có khi full=true (gói Pro trở lên). Dùng cho 'lúc sạc có gì bất thường không', 'giám sát sạc có đang bật không'.",
+     "parameters": _obj()},
+    {"name": "get_maintenance", "description": "Đọc lịch bảo dưỡng của xe đang chọn: các mốc theo km hoặc ngày hẹn và trạng thái (quá hạn, sắp đến hạn), mốc đã làm gần đây, lịch nhắc bảo dưỡng/bảo hành, lịch chuẩn của hãng (chỉ dòng Feliz). Dùng cho 'khi nào bảo dưỡng', 'xe có mốc nào quá hạn không'.",
+     "parameters": _obj()},
 ]
 _CLIENT_NAMES = {item["name"] for item in CLIENT_ACTIONS}
 _SERVER_NAMES = {item["name"] for item in SERVER_TOOLS}
@@ -353,12 +362,14 @@ def trip_conditions(args: dict) -> TripConditions:
 SCREEN_LABELS = {
     "overview": "Tổng quan", "charge": "Sạc pin", "history": "Lịch sử", "settings": "Cài đặt",
     "maintenance": "Bảo dưỡng", "achievements": "Thành tựu",
-    "trip_planner": "Lập hành trình", "notifications": "Thông báo", "garage": "Xe của tôi",
+    # QA 172 GĐ4: the screen's own name (QA 170, one name for it).
+    "trip_planner": "Lộ trình", "notifications": "Thông báo", "garage": "Xe của tôi",
     "vehicle_specs": "Thông số xe", "shelly_setup": "Ổ Shelly",
     "assistant_memory": "Pinova Bot đang nhớ gì", "session_detail": "chi tiết phiên sạc",
     "premium": "Pinova Premium", "help": "Trợ giúp & khắc phục sự cố",
     "night_charging": "Sạc đêm an toàn", "battery_health": "Sức khỏe pin",
     "tips": "Mẹo nhỏ", "assistant_settings": "Cài đặt Pinova Bot", "about": "Giới thiệu",
+    "utilities": "Tiện ích", "charge_monitor": "Giám sát sạc", "personal_ai": "AI cá nhân",
 }
 
 _VERDICT_TEXT = {"comfortable": "đủ pin, thoải mái", "tight": "đi được nhưng sát",
@@ -463,6 +474,8 @@ TOOL_STATUS = {
     "get_battery_health": "Đang xem sức khỏe pin…",
     "get_night_plan": "Đang xem lịch sạc đêm…",
     "estimate_charge": "Đang tính thời gian sạc…",
+    "get_charge_monitor": "Đang xem Giám sát sạc…",
+    "get_maintenance": "Đang xem lịch bảo dưỡng…",
 }
 
 
@@ -589,7 +602,7 @@ class AssistantEngine:
                  live_reader=None, history_reader=None, clock=None, router=None, charge_estimator=None,
                  trip_params_reader=None, entitlements=None, health_reader=None,
                  night_reader=None, config_store=None, conduct_store=None, mailer=None,
-                 tips=None):
+                 tips=None, monitor_reader=None, maintenance_reader=None):
         from .conduct import ConductStore, SpamGuard
         from .config_store import PinovaConfigStore
         from .prompt_assembler import PromptAssembler
@@ -611,6 +624,10 @@ class AssistantEngine:
         self.entitlements = entitlements
         self.health_reader = health_reader
         self.night_reader = night_reader
+        # QA 172 GĐ4: ``(uid, vehicle_id) -> data | None``, None when the
+        # vehicle is not the signed-in owner's (assistant/care_tools.py).
+        self.monitor_reader = monitor_reader
+        self.maintenance_reader = maintenance_reader
         self.config_store = config_store or PinovaConfigStore()
         # QA 142: conduct records per account (Firestore with the memory's
         # db), the spam window and the warning-email sender.
@@ -743,9 +760,30 @@ class AssistantEngine:
                 if not self.night_reader or not vehicle_id:
                     return {"error": "unavailable"}
                 return {"plan": self.night_reader(uid, vehicle_id)}
+            if name in ("get_charge_monitor", "get_maintenance"):
+                return self._care_tool(uid, name, vehicle_id)
         except Exception as error:  # a tool failure becomes an honest answer
             return {"error": type(error).__name__}
         return {"error": "unknownTool"}
+
+    def _care_tool(self, uid: str, name: str, vehicle_id: str | None) -> dict:
+        """QA 172 GĐ4: Giám sát sạc and Bảo dưỡng of the selected vehicle.
+        The uid is the signed-in owner's; a vehicle of another account reads
+        as not found. Warnings and alarms go to every plan (QA 167/168); the
+        charge scores only with ``charge_report``, checked here as well."""
+        from .care_tools import maintenance_brief, monitor_brief
+
+        reader = self.monitor_reader if name == "get_charge_monitor" else self.maintenance_reader
+        if reader is None:
+            return {"error": "unavailable"}
+        if not vehicle_id:
+            return {"error": "vehicleRequired"}
+        data = reader(uid, vehicle_id)
+        if data is None:
+            return {"error": "vehicleNotFound"}
+        if name == "get_charge_monitor":
+            return monitor_brief(data, scores_allowed=self.allows(uid, "charge_report"))
+        return maintenance_brief(data, now=self.clock())
 
     def _month_summary(self, uid: str, vehicle_id: str | None, month: str) -> dict:
         """The History tab's month card (QA 129: the bot could not answer

@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/ai/assistant_sheet.dart';
+import '../../features/ai/services/app_assistant_host.dart';
+import '../../features/ai/services/event_bubble_source.dart';
 import '../../features/tips/tips_screen.dart';
 import '../providers/app_state_providers.dart';
 import '../services/assistant_context_coordinator.dart';
@@ -72,8 +76,22 @@ class _FloatingBatteryBotState extends ConsumerState<FloatingBatteryBot>
   }
 
   /// QA 163: a tip bubble opens its tip in "Mẹo nhỏ" (not the chat).
+  /// QA 172 GĐ4: an event bubble opens its screen (the phiên sạc, Giám sát
+  /// sạc, Bảo dưỡng) the way Pinova Bot's `navigate` does.
   void _openBubble(String text) {
     final coordinator = ref.read(assistantContextCoordinatorProvider);
+    final screen = coordinator.bubbleScreen;
+    if (screen != null) {
+      HapticFeedback.lightImpact();
+      final sessionId = coordinator.bubbleSessionId;
+      coordinator.dismissBubble();
+      unawaited(
+        ref
+            .read(assistantActionHostProvider)
+            .navigate(screen, sessionId: sessionId),
+      );
+      return;
+    }
     final tipId = coordinator.bubbleTipId;
     if (tipId == null) {
       _openSheet(initialQuery: text);
@@ -88,6 +106,9 @@ class _FloatingBatteryBotState extends ConsumerState<FloatingBatteryBot>
 
   @override
   Widget build(BuildContext context) {
+    // QA 172 GĐ4: keeps the event sources (inbox, milestones) listening
+    // while the bot is on screen.
+    ref.watch(assistantEventsProvider);
     final coordinator = ref.watch(assistantContextCoordinatorProvider);
     final isBubbleVisible = coordinator.isBubbleVisible;
     final bubbleText = coordinator.bubbleText;
@@ -206,14 +227,27 @@ class _FloatingBatteryBotState extends ConsumerState<FloatingBatteryBot>
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Expanded(
-                                  child: GestureDetector(
-                                    onTap: () => _openBubble(bubbleText),
-                                    child: Text(
-                                      bubbleText,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        color: LuxeColors.text,
-                                        height: 1.4,
+                                  // QA 172 GĐ4: the text opens a screen, so
+                                  // its tap area is as tall as the close
+                                  // button (48 dp) and reads as a button.
+                                  child: Semantics(
+                                    button: true,
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () => _openBubble(bubbleText),
+                                      child: Container(
+                                        constraints: const BoxConstraints(
+                                          minHeight: 48,
+                                        ),
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          bubbleText,
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            color: LuxeColors.text,
+                                            height: 1.4,
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),

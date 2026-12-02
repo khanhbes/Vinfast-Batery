@@ -1,0 +1,29 @@
+{
+  "note": "QA 172 GĐ4: the screens Pinova Bot's navigate opens, one list on both sides. Server: assistant/engine.py SCREENS, SCREEN_LABELS and the navigate enum (tests/test_qa172_gd4_bot.py). App: AppAssistantActionHost.opensTab and pageFor (test/unit/qa172_gd4_bot_test.dart). label is the name the server's promised_navigation matches (null: no label, the Bot only opens it on request); page is the app's widget; needsVehicle: nothing opens without a selected vehicle; feature: a plan feature, else Pinova Premium opens.",
+  "screens": [
+    {"screen": "overview", "label": "Tổng quan", "opens": "tab"},
+    {"screen": "charge", "label": "Sạc pin", "opens": "tab"},
+    {"screen": "history", "label": "Lịch sử", "opens": "tab"},
+    {"screen": "settings", "label": "Cài đặt", "opens": "tab"},
+    {"screen": "utilities", "label": "Tiện ích", "opens": "tab"},
+    {"screen": "session_detail", "label": "chi tiết phiên sạc", "opens": "tab"},
+    {"screen": "maintenance", "label": "Bảo dưỡng", "opens": "page", "page": "MaintenanceScreen"},
+    {"screen": "achievements", "label": "Thành tựu", "opens": "page", "page": "AchievementsScreen"},
+    {"screen": "battery_monitor", "label": null, "opens": "page", "page": "BatteryHealthScreen", "needsVehicle": true},
+    {"screen": "trip_planner", "label": "Lộ trình", "opens": "page", "page": "TripPlannerScreen", "needsVehicle": true, "feature": "trip_estimate"},
+    {"screen": "notifications", "label": "Thông báo", "opens": "page", "page": "NotificationCenterScreen"},
+    {"screen": "garage", "label": "Xe của tôi", "opens": "page", "page": "VehicleGarageScreen"},
+    {"screen": "vehicle_specs", "label": "Thông số xe", "opens": "page", "page": "VehicleGarageScreen"},
+    {"screen": "shelly_setup", "label": "Ổ Shelly", "opens": "page", "page": "ShellyConnectScreen"},
+    {"screen": "assistant_memory", "label": "Pinova Bot đang nhớ gì", "opens": "page", "page": "AssistantMemoryScreen"},
+    {"screen": "premium", "label": "Pinova Premium", "opens": "page", "page": "PremiumScreen"},
+    {"screen": "help", "label": "Trợ giúp & khắc phục sự cố", "opens": "page", "page": "HelpCenterScreen"},
+    {"screen": "night_charging", "label": "Sạc đêm an toàn", "opens": "page", "page": "NightChargingScreen", "needsVehicle": true, "feature": "night_charging"},
+    {"screen": "battery_health", "label": "Sức khỏe pin", "opens": "page", "page": "BatteryHealthScreen", "needsVehicle": true},
+    {"screen": "tips", "label": "Mẹo nhỏ", "opens": "page", "page": "TipsScreen"},
+    {"screen": "assistant_settings", "label": "Cài đặt Pinova Bot", "opens": "page", "page": "AssistantSettingsScreen"},
+    {"screen": "about", "label": "Giới thiệu", "opens": "page", "page": "AboutScreen"},
+    {"screen": "charge_monitor", "label": "Giám sát sạc", "opens": "page", "page": "ChargeMonitorScreen", "needsVehicle": true},
+    {"screen": "personal_ai", "label": "AI cá nhân", "opens": "page", "page": "PersonalAiSettingsScreen", "needsVehicle": true}
+  ]
+}

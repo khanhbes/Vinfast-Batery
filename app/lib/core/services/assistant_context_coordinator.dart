@@ -16,9 +16,14 @@ class AssistantContextCoordinator extends ChangeNotifier {
     this.bubbleDisplayDuration = const Duration(seconds: 6),
     this.idleDockAfter = const Duration(seconds: 6),
     TipLibrary? tips,
-  }) : _tips = tips {
+    DateTime Function()? clock,
+  }) : _tips = tips,
+       _clock = clock ?? DateTime.now {
     _scheduleIdleDock();
   }
+
+  /// When a bubble was shown ([lastBubbleAt]); tests move it on.
+  final DateTime Function() _clock;
 
   /// QA 163: the "Mẹo nhỏ" list and its daily switch.
   final TipLibrary? _tips;
@@ -28,8 +33,17 @@ class AssistantContextCoordinator extends ChangeNotifier {
   String? _bubbleTipId;
   String? get bubbleTipId => _bubbleTipId;
 
-  /// The last bubble of any kind: a tip waits 2 hours after another one.
+  /// QA 172 GĐ4: the Bot screen an event bubble opens on a tap (a name of
+  /// `navigate`) and, for a charge, its session.
+  String? _bubbleScreen;
+  String? _bubbleSessionId;
+  String? get bubbleScreen => _bubbleScreen;
+  String? get bubbleSessionId => _bubbleSessionId;
+
+  /// The last bubble of any kind: a tip waits 2 hours after another one,
+  /// an event bubble 30 minutes (EventBubbles).
   DateTime? _lastBubbleAt;
+  DateTime? get lastBubbleAt => _lastBubbleAt;
   static const tipAfterOtherBubble = Duration(hours: 2);
   static const tipBubbleDuration = Duration(seconds: 8);
 
@@ -128,12 +142,16 @@ class AssistantContextCoordinator extends ChangeNotifier {
     List<String> chips = const [],
     Duration? duration,
     String? tipId,
+    String? screen,
+    String? sessionId,
   }) {
     _bubbleTimer?.cancel();
     _bubbleText = text;
     _bubbleMood = mood;
     _bubbleTipId = tipId;
-    _lastBubbleAt = DateTime.now();
+    _bubbleScreen = screen;
+    _bubbleSessionId = sessionId;
+    _lastBubbleAt = _clock();
     _quickActionChips = chips;
     _isBubbleVisible = true;
     // A bubble needs the full button to speak from; it tucks in again
