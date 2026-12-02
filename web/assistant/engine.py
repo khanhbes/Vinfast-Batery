@@ -161,7 +161,7 @@ SERVER_TOOLS = [
      "parameters": _obj(_TRIP_ARGS)},
     {"name": "get_subscription", "description": "Đọc gói hiện tại của người dùng (Free/Pro/Ultra, dùng thử, ngày hết hạn, quyền lợi, mã khuyến mãi đang giữ).",
      "parameters": _obj()},
-    {"name": "get_battery_health", "description": "Đọc % pin chai của xe đang chọn (ước tính từ các lần sạc có % thật và bài kiểm tra pin). Gói Pro trở lên.",
+    {"name": "get_battery_health", "description": "Đọc sức khỏe pin (% pin chai) của xe đang chọn, ước tính từ các lần sạc có % thật và bài kiểm tra pin. Mọi gói đều đọc được; gói Free nhận số ước tính (full=false), xu hướng và bài kiểm tra là của gói Pro.",
      "parameters": _obj()},
     {"name": "get_night_plan", "description": "Đọc lịch sạc đêm của xe đang chọn (đã hẹn, đang sạc, giờ bắt đầu).",
      "parameters": _obj()},
@@ -216,6 +216,15 @@ def timed_charge_too_long(args: dict) -> bool:
 
 TOO_LONG_REPLY = ("Mỗi phiên sạc dài tối đa **7 giờ**, nên mình chưa chuẩn bị lệnh này. "
                   "Bạn chọn thời lượng ngắn hơn hoặc giờ ngắt sớm hơn nhé.")
+
+# QA 172 (02/12/2026): a server tool the admin turned off on the admin page,
+# or one closed in safe mode, answers this instead of running. The app's
+# actions are closed by the ToolGate (guardrails.filter_and_gate_actions).
+TOOL_OFF_RESULT = {
+    "error": "toolOff",
+    "message": ("Quản trị viên đang tạm tắt việc này của Pinova Bot. Nói ngắn với người dùng rằng Bot "
+                "tạm chưa làm được việc này và họ xem trực tiếp trong app; không đoán số."),
+}
 
 
 def _clamp_int(value, low, high):
@@ -1213,8 +1222,28 @@ class AssistantEngine:
         streaming = (on_event is not None and not dry_run and not context.get("drivingMode")
                      and hasattr(self.gemini, "stream"))
         visible = VisibleText(on_event) if streaming else None
+        # QA 172: the version's switches (admin page) and safe mode close the
+        # server's own tools too, not only the app's actions.
+        tool_cfg = {t.get("name"): t for t in version_cfg.get("tools") or [] if isinstance(t, dict)}
+        safe_mode = kill_switch.get("mode") == "safe_mode"
+        server_gates: list[dict] = []
+
+        def tool_closed(name: str) -> str | None:
+            cfg = tool_cfg.get(name) or {}
+            if cfg.get("enabled", True) is False:
+                return "blocked_disabled"
+            if safe_mode and cfg.get("disabledInSafeMode"):
+                return "blocked_safe_mode"
+            return None
 
         def run_tool(call: dict) -> dict:
+            closed = tool_closed(str(call.get("name") or ""))
+            if closed:
+                server_gates.append({
+                    "tool": call.get("name"), "decision": closed,
+                    "reason": "Công cụ đang tắt trong cấu hình" if closed == "blocked_disabled"
+                    else "Chế độ chỉ đọc"})
+                return dict(TOOL_OFF_RESULT)
             before = time.perf_counter()
             try:
                 return self._run_server_tool(uid, call["name"], call.get("args") or {}, context, state)
@@ -1289,9 +1318,12 @@ class AssistantEngine:
                     if label:
                         on_event("status", label)
             for c in server_calls:
+                # A dry run never writes memory; a closed tool still shows as
+                # closed there (run_tool answers TOOL_OFF_RESULT, writes nothing).
                 tool_res = (
                     {"saved": True, "dryRun": True}
-                    if (dry_run and c.get("name") in ("remember", "forget"))
+                    if (dry_run and c.get("name") in ("remember", "forget")
+                        and not tool_closed(str(c.get("name") or "")))
                     else run_tool(c)
                 )
                 response = {"name": c["name"], "response": tool_res}
@@ -1311,7 +1343,8 @@ class AssistantEngine:
         actions = gated_actions
         if gate_override_reply:
             reply_text = gate_override_reply
-        gate_log = [f"{d.get('tool')}:{d.get('decision')}" for d in gate_decisions or [] if isinstance(d, dict)]
+        gate_decisions = list(gate_decisions or []) + server_gates
+        gate_log = [f"{d.get('tool')}:{d.get('decision')}" for d in gate_decisions if isinstance(d, dict)]
 
         promised = promised_navigation(reply_text, actions)
         if promised:

@@ -314,6 +314,73 @@ def test_kill_switch_safe_mode_blocks_write_tools_but_allows_stop_charging(tmp_p
     assert stop_res["actions"] == [{"name": "stop_charging", "args": {}}]
 
 
+def _spy_server_tools(eng) -> list[str]:
+    ran: list[str] = []
+    real = eng._run_server_tool
+
+    def spy(uid, name, args, context, state):
+        ran.append(name)
+        return real(uid, name, args, context, state)
+
+    eng._run_server_tool = spy
+    return ran
+
+
+def _tool_results(gemini) -> dict:
+    contents = gemini.calls[-1]["contents"]  # the engine appends to one list
+    return {part["functionResponse"]["name"]: part["functionResponse"]["response"]
+            for turn in contents for part in turn.get("parts", []) if "functionResponse" in part}
+
+
+def test_the_switch_closes_the_servers_own_tools_too(tmp_path: Path):
+    """The admin page turned a server tool off, yet it still ran: the switch
+    only reached the app's actions through the ToolGate (found 02/12/2026)."""
+    reads = [{"functionCall": {"name": "search_app_help", "args": {"query": "Giám sát sạc"}}},
+             {"functionCall": {"name": "get_subscription", "args": {}}}]
+    answer = [{"text": "Phần hướng dẫn này đang tạm tắt, bạn xem trong app nhé."}]
+    gemini = FakeGemini([reads, answer])
+    _client, eng, store, *_ = _make_test_env(tmp_path, gemini=gemini)
+    draft = store.get_draft_version()
+    store.update_draft({"tools": [{"name": t["name"], "enabled": t["name"] != "search_app_help"}
+                                  for t in draft["tools"]]}, "admin")
+    store.publish_draft(actor="admin")
+    ran = _spy_server_tools(eng)
+
+    res = eng.chat("u1", "Giám sát sạc là gì?", [], CTX, include_trace=True)
+    assert ran == ["get_subscription"]  # the closed tool never ran
+    results = _tool_results(gemini)
+    assert results["search_app_help"]["error"] == "toolOff"
+    assert "error" not in results["get_subscription"]
+    assert {"tool": "search_app_help", "decision": "blocked_disabled"}.items() <= next(
+        d for d in res["trace"]["gateDecisions"] if d["tool"] == "search_app_help").items()
+
+
+def test_safe_mode_closes_memory_writes_on_the_server(tmp_path: Path):
+    calls = [{"functionCall": {"name": "remember", "args": {"text": "Đi làm 12 km mỗi ngày", "category": "habit"}}},
+             {"functionCall": {"name": "search_app_help", "args": {"query": "sạc"}}}]
+    gemini = FakeGemini([calls, [{"text": "Mình trả lời theo hướng dẫn của app."}]])
+    _client, eng, store, memory, *_ = _make_test_env(tmp_path, gemini=gemini)
+    store.set_kill_switch(mode="safe_mode", reason="Kiểm tra chế độ chỉ đọc", actor="admin")
+    ran = _spy_server_tools(eng)
+
+    res = eng.chat("u1", "Mình đi làm 12 km mỗi ngày, sạc thế nào cho hợp?", [], CTX, include_trace=True)
+    assert "remember" not in gemini.calls[0]["tools"]  # not offered in safe mode
+    assert ran == ["search_app_help"]  # reading still works
+    assert memory.facts("u1") == []
+    assert _tool_results(gemini)["remember"]["error"] == "toolOff"
+    assert any(d["tool"] == "remember" and d["decision"] == "blocked_safe_mode"
+               for d in res["trace"]["gateDecisions"])
+
+
+def test_battery_health_is_offered_to_every_plan():
+    from assistant.engine import SERVER_TOOLS
+
+    tool = next(t for t in SERVER_TOOLS if t["name"] == "get_battery_health")
+    assert "Pro trở lên" not in tool["description"] and "Mọi gói" in tool["description"]
+    matrix = {t["name"]: t for t in PinovaConfigStore().get_version()["tools"]}
+    assert matrix["get_battery_health"]["allowedTiers"] == ["free", "pro", "ultra"]
+
+
 def test_the_golden_set_runner_reports_what_a_model_did():
     cases = {case["id"]: case for case in default_eval_cases()}
     sos_case = next(c for c in cases.values() if c["expectedCriteria"].get("expectEmergencyBypass"))
