@@ -400,6 +400,8 @@ def test_the_golden_set_runner_reports_what_a_model_did():
 
 def test_the_hand_run_script_needs_gemini(monkeypatch, capsys):
     path = Path(__file__).resolve().parents[1] / "scripts" / "pinova_bot_eval.py"
+    if not path.exists():  # the API test image carries no hand-run scripts
+        pytest.skip("scripts/pinova_bot_eval.py is not in this test image")
     spec = importlib.util.spec_from_file_location("pinova_bot_eval_script", path)
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
