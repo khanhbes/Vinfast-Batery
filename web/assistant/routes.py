@@ -7,15 +7,18 @@ import re
 import threading
 from datetime import datetime, timezone
 
-from flask import Blueprint, Response, jsonify, request
+from flask import Blueprint, Response, g, has_app_context, jsonify, request
 
 from .config_store import ConfigUnavailable
 from .eval_runner import playground_turn
+from .feedback import MAX_BODY_BYTES as FEEDBACK_MAX_BYTES
+from .feedback import FeedbackError, FeedbackLimiter, FeedbackStore, clean_feedback
 from .gemini import GeminiUnavailable
 from .engine import BOT_SERVER_VERSION, CHAT_DEADLINE_SECONDS
 from .guardrails import check_emergency_sos
 from .memory import SettingsError
 from .tips import clean as clean_tip
+from .turn_log import TurnLog, new_turn_id
 
 # QA 164: a photo for Pinova Bot (Pro/Ultra). The relay takes 512 KB bodies,
 # so the app sends a compressed JPEG; it is never stored.
@@ -53,8 +56,12 @@ _SECRET = re.compile(r"(mật khẩu|mat khau|password|passwd|token|api[ _-]?key
 
 
 def create_assistant_blueprint(*, engine, memory, quota, knowledge, auth_resolver, require_admin, db=None,
-                               audit=None, tips=None, image_quota=None):
+                               audit=None, tips=None, image_quota=None, feedback_store=None,
+                               feedback_limiter=None):
     bp = Blueprint("assistant", __name__)
+    # QA 173 (GĐ2): 👍/👎 under users/{uid}/assistantFeedback (Admin SDK only).
+    feedback_store = feedback_store if feedback_store is not None else FeedbackStore(db)
+    feedback_limiter = feedback_limiter if feedback_limiter is not None else FeedbackLimiter()
 
     def fail(status, code, message, retryable=False):
         return jsonify({"success": False, "error": {"code": code, "message": message, "retryable": retryable}}), status
@@ -68,48 +75,71 @@ def create_assistant_blueprint(*, engine, memory, quota, knowledge, auth_resolve
         email = getattr(request, "_email", None) or ""
         return str(uid), str(email)
 
+    def request_id() -> str | None:
+        # server.py keeps the request's id in ``g`` (the [access] line's rid).
+        return getattr(g, "request_id", None) if has_app_context() else None
+
+    def turn_extras(log: TurnLog) -> dict:
+        """QA 173 (GĐ2): what the app sends back with 👍/👎 on this answer."""
+        return {"turnId": log.get("turnId"), "tools": list(dict.fromkeys(log.get("tools") or [])),
+                "promptVersion": log.get("prompt")}
+
     @bp.post("/api/assistant/chat")
     def chat():
         uid = user()
         if not uid:
             return fail(401, "unauthorized", "Cần đăng nhập")
         body = request.get_json(silent=True) or {}
+        # QA 173 (GĐ2): one [assistant] line per turn, whatever its end.
+        log = TurnLog(rid=request_id(), turnId=new_turn_id(), bot=BOT_SERVER_VERSION,
+                      stream=body.get("stream") is True, image=body.get("image") is not None)
+
+        def answered(data: dict, outcome: str, **fields):
+            log.write(outcome=outcome, **fields)
+            return jsonify({"success": True, "data": {**data, "turnId": log["turnId"]}})
+
+        def refused(status, code, message):
+            log.write(outcome="refused", code=code)
+            return fail(status, code, message)
+
         # QA 164: a photo (Pro/Ultra); without a question it gets a default one.
         image = None
         if body.get("image") is not None:
             image = clean_image(body.get("image"))
             if image is None:
-                return fail(400, "INVALID_IMAGE", "Ảnh không đọc được hoặc quá lớn. Hãy chụp lại.")
+                return refused(400, "INVALID_IMAGE", "Ảnh không đọc được hoặc quá lớn. Hãy chụp lại.")
             if not str(body.get("message") or "").strip():
                 body = {**body, "message": IMAGE_DEFAULT_QUESTION}
         # Rule 9: Emergency SOS never costs quota and is never blocked by 429
         sos = check_emergency_sos(str(body.get("message") or ""))
         if sos:
             left = max(0, quota.limit_for(uid) - quota.used_today(uid))
-            return jsonify({"success": True, "data": {**sos, "remainingToday": left}})
+            return answered({**sos, "remainingToday": left}, "sos")
         # Empty / secret-bearing messages are answered without the model and
         # never cost a message from the daily quota (Task 125).
         early = engine.precheck(body.get("message"))
         if early:
             left = max(0, quota.limit_for(uid) - quota.used_today(uid))
-            return jsonify({"success": True, "data": {**early, "remainingToday": left}})
+            return answered({**early, "remainingToday": left}, "secret" if early.get("sensitive") else "empty")
         # QA 142: lock, spam, tricks and violations are answered before
         # the quota and the model.
         _uid, email, _role = auth_resolver()
         gated = engine.conduct_gate(uid, body.get("message"), email=email, context=body.get("context"))
         if gated:
             left = max(0, quota.limit_for(uid) - quota.used_today(uid))
-            return jsonify({"success": True, "data": {**gated, "remainingToday": left}})
+            return answered({**gated, "remainingToday": left}, "conduct",
+                            cause=gated.get("guardrailReason") or gated.get("source"))
         if image is not None:
             if not engine.allows(uid, "assistant_image"):
-                return fail(403, "PREMIUM_REQUIRED", "Gửi ảnh cho Pinova Bot thuộc gói Pro trở lên.")
+                return refused(403, "PREMIUM_REQUIRED", "Gửi ảnh cho Pinova Bot thuộc gói Pro trở lên.")
             if image_quota is not None and not image_quota.take(uid)[0]:
-                return fail(429, "IMAGE_QUOTA", "Hôm nay bạn đã dùng hết lượt ảnh AI.")
+                return refused(429, "IMAGE_QUOTA", "Hôm nay bạn đã dùng hết lượt ảnh AI.")
         allowed, remaining = quota.take(uid)
         if not allowed:
             if image is not None and image_quota is not None:
                 image_quota.refund(uid)
-            return fail(429, "ASSISTANT_QUOTA", "Bạn đã dùng hết lượt trò chuyện hôm nay. Pinova Bot chuyển sang chế độ cơ bản.")
+            return refused(429, "ASSISTANT_QUOTA",
+                           "Bạn đã dùng hết lượt trò chuyện hôm nay. Pinova Bot chuyển sang chế độ cơ bản.")
 
         def refund():
             quota.refund(uid)
@@ -117,30 +147,37 @@ def create_assistant_blueprint(*, engine, memory, quota, knowledge, auth_resolve
                 image_quota.refund(uid)
 
         if body.get("stream") is True:
-            return _stream_chat(uid, body, remaining, image, refund)
+            return _stream_chat(uid, body, remaining, image, refund, log)
         try:
             result = engine.chat(uid, body.get("message"), body.get("history"), body.get("context"),
-                                 image=image)
+                                 image=image, turn_log=log)
         except GeminiUnavailable as error:
             refund()
-            return fail(503, "ASSISTANT_UNAVAILABLE", "Trợ lý AI tạm thời không phản hồi.", retryable=True) \
-                if str(error) != "notConfigured" else fail(503, "ASSISTANT_NOT_CONFIGURED", "Trợ lý AI chưa được cấu hình.")
-        except Exception:
+            code = "ASSISTANT_NOT_CONFIGURED" if str(error) == "notConfigured" else "ASSISTANT_UNAVAILABLE"
+            log.write(outcome="error", code=code, cause=str(error))
+            if code == "ASSISTANT_NOT_CONFIGURED":
+                return fail(503, code, "Trợ lý AI chưa được cấu hình.")
+            return fail(503, code, "Trợ lý AI tạm thời không phản hồi.", retryable=True)
+        except Exception as error:
             # Firestore/tool/bug: the user got no answer, so no charge.
             refund()
+            log.write(outcome="error", code="ASSISTANT_UNAVAILABLE", cause=type(error).__name__)
             return fail(503, "ASSISTANT_UNAVAILABLE", "Trợ lý AI tạm thời không phản hồi.", retryable=True)
-        return jsonify({"success": True, "data": {**result, "remainingToday": remaining}})
+        log.write()
+        return jsonify({"success": True, "data": {**result, **turn_extras(log), "remainingToday": remaining}})
 
     def _sse(event: str, data) -> str:
         return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
-    def _stream_chat(uid: str, body: dict, remaining, image=None, refund=None):
+    def _stream_chat(uid: str, body: dict, remaining, image=None, refund=None, log: TurnLog | None = None):
         """QA 164: the same turn as JSON chat, as server-sent events: ``delta``
         while the model writes, ``status`` while a tool reads, ``reset`` when
         a later round replaces the text, then ``done`` with the whole checked
         result (the app shows that one) or ``error``. The model runs on its own
-        thread, so a closed connection never leaves a turn half done."""
+        thread, so a closed connection never leaves a turn half done (and its
+        [assistant] line is written all the same)."""
         events: queue.Queue = queue.Queue()
+        log = log if log is not None else TurnLog(turnId=new_turn_id(), bot=BOT_SERVER_VERSION, stream=True)
 
         def emit(kind, data):
             events.put(("event", kind, data))
@@ -148,14 +185,17 @@ def create_assistant_blueprint(*, engine, memory, quota, knowledge, auth_resolve
         def run():
             try:
                 result = engine.chat(uid, body.get("message"), body.get("history"), body.get("context"),
-                                     on_event=emit, image=image)
-                events.put(("done", result))
+                                     on_event=emit, image=image, turn_log=log)
+                log.write()
+                events.put(("done", {**result, **turn_extras(log)}))
             except GeminiUnavailable as error:
                 (refund or (lambda: quota.refund(uid)))()
-                events.put(("error", "ASSISTANT_NOT_CONFIGURED" if str(error) == "notConfigured"
-                            else "ASSISTANT_UNAVAILABLE"))
-            except Exception:
+                code = "ASSISTANT_NOT_CONFIGURED" if str(error) == "notConfigured" else "ASSISTANT_UNAVAILABLE"
+                log.write(outcome="error", code=code, cause=str(error))
+                events.put(("error", code))
+            except Exception as error:
                 (refund or (lambda: quota.refund(uid)))()
+                log.write(outcome="error", code="ASSISTANT_UNAVAILABLE", cause=type(error).__name__)
                 events.put(("error", "ASSISTANT_UNAVAILABLE"))
 
         threading.Thread(target=run, name="assistant-stream", daemon=True).start()
@@ -188,6 +228,37 @@ def create_assistant_blueprint(*, engine, memory, quota, knowledge, auth_resolve
 
         return Response(generate(), mimetype="text/event-stream",
                         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @bp.post("/api/assistant/feedback")
+    def feedback():
+        """QA 173 (GĐ2): 👍/👎 on one answer. Always the rating and the
+        answer's numbers (versions, tools, step times), never words; the
+        question and the answer only on a 👎 the owner chose to send them
+        with. Kept 90 days (``feedback.FEEDBACK_DAYS``)."""
+        uid = user()
+        if not uid:
+            return fail(401, "unauthorized", "Cần đăng nhập")
+        if (request.content_length or 0) > FEEDBACK_MAX_BYTES or \
+                len(request.get_data(cache=True)) > FEEDBACK_MAX_BYTES:
+            return fail(413, "FEEDBACK_TOO_LARGE", "Đánh giá quá dài.")
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            return fail(400, "INVALID_FEEDBACK", "Đánh giá không hợp lệ.")
+        try:
+            doc = clean_feedback(body)
+        except FeedbackError as error:
+            return fail(400, error.code, error.message)
+        if not feedback_limiter.allow(uid):
+            return fail(429, "FEEDBACK_RATE", "Bạn gửi đánh giá hơi nhanh. Thử lại sau ít phút nhé.",
+                        retryable=True)
+        try:
+            feedback_store.save(uid, doc)
+        except Exception as error:
+            print(f"[error] route=/api/assistant/feedback cause={type(error).__name__}", flush=True)
+            return fail(503, "FEEDBACK_UNAVAILABLE", "Chưa lưu được đánh giá. Thử lại sau nhé.", retryable=True)
+        return jsonify({"success": True, "data": {
+            "status": "received", "messageId": doc["messageId"], "rating": doc["rating"],
+            "shared": doc["shared"], "expiresAt": doc["expiresAt"].isoformat()}})
 
     @bp.get("/api/assistant/memory")
     def get_memory():

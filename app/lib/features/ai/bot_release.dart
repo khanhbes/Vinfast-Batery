@@ -21,6 +21,9 @@ abstract final class PinovaBotRelease {
       'Bot mở được Tiện ích, Giám sát sạc và AI cá nhân.',
       'Khi mất mạng hay hết lượt tin, chế độ cơ bản trả lời theo cùng hướng dẫn và mẹo nhỏ của Bot, hợp với loại pin của xe.',
       'Bong bóng nhắc việc vừa xảy ra: sạc xong, cảnh báo của Giám sát sạc, mốc bảo dưỡng đến hạn; tối đa một lần mỗi 30 phút, 5 lần mỗi ngày, không hiện ở tab Sạc pin.',
+      'Bấm 👍 hay 👎 dưới câu trả lời giờ gửi về Pinova kèm phiên bản Bot, công cụ Bot đã dùng và thời gian trả lời, không kèm chữ.',
+      'Khi bấm 👎, bạn chọn có gửi kèm câu hỏi và câu trả lời đó không (mặc định không); đánh giá lưu 90 ngày rồi xóa.',
+      'Bot biết thẻ trước đó bạn đã xác nhận, đã hủy hay app chưa làm được, nên không hỏi lại hay báo xong nhầm.',
     ]),
     BotRelease('3.4.0', '01/12/2026', [
       'Bot biết đúng gói bạn đang dùng và không còn mời nâng cấp nhầm.',

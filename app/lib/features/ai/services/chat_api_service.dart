@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../../../core/constants/app_constants.dart';
+import '../models/bot_feedback.dart';
 import '../models/chat_message.dart';
 import '../models/chat_session.dart';
 import '../models/function_call_action.dart';
@@ -98,6 +99,19 @@ class ChatApiService {
   final http.Client _client;
   final LocalChatEngine _localEngine;
   StreamSubscription<User?>? _authSubscription;
+
+  /// QA 173 (GĐ2): each answer's technical numbers by message id, for its
+  /// 👍/👎 (this app run only; the newest 100).
+  final Map<String, BotTurnMeta> _turnMeta = {};
+
+  void _keepMeta(String messageId, BotTurnMeta? meta) {
+    if (meta == null || messageId.isEmpty) return;
+    _turnMeta.remove(messageId);
+    _turnMeta[messageId] = meta;
+    while (_turnMeta.length > 100) {
+      _turnMeta.remove(_turnMeta.keys.first);
+    }
+  }
   final String? Function() _uidResolver;
   final Future<String?> Function() _tokenResolver;
   static String? _firebaseUid() =>
@@ -397,6 +411,7 @@ class ChatApiService {
       }
       if (!controller.isClosed) {
         if (ownerUid == _uidResolver()) {
+          _keepMeta(mid, local?.meta);
           if (local?.action != null) onFunctionCall?.call(local!.action!);
           if (local?.card != null) onRichCard?.call(local!.card!);
           controller.add(local?.text ?? reply);
@@ -518,34 +533,34 @@ class ChatApiService {
     }
   }
 
-  /// Gửi đánh giá phản hồi (like/dislike)
+  /// 👍/👎 on one answer (QA 173, GĐ2): `POST /api/assistant/feedback` with
+  /// the rating and the answer's technical numbers, never words; [question]
+  /// and [answer] only on a 👎 the owner chose to send them with. The server
+  /// keys a rating by [messageId]; [sessionId] is not sent. True only when
+  /// the server acknowledged this message.
   Future<bool> sendFeedback({
     required String sessionId,
     required String messageId,
     required String rating,
+    String? question,
+    String? answer,
   }) async {
-    if (localOnly) {
-      return rating == 'like' ||
-          rating == 'dislike' ||
-          rating == 'positive' ||
-          rating == 'negative';
-    }
+    final payload = BotFeedback.payload(
+      messageId: messageId,
+      rating: rating,
+      meta: _turnMeta[messageId],
+      question: question,
+      answer: answer,
+    );
+    if (payload == null) return false;
     final ownerUid = _uidResolver();
-    final uri = AppConstants.tryBuildApiUri('/api/chat/feedback');
+    final uri = AppConstants.tryBuildApiUri('/api/assistant/feedback');
     if (uri == null) return false;
     try {
       final headers = await _getHeaders();
       _assertAccount(ownerUid);
       final res = await _client
-          .post(
-            uri,
-            headers: headers,
-            body: jsonEncode({
-              'sessionId': sessionId,
-              'messageId': messageId,
-              'rating': rating,
-            }),
-          )
+          .post(uri, headers: headers, body: jsonEncode(payload))
           .timeout(const Duration(seconds: 10));
       _assertAccount(ownerUid);
       if (res.statusCode != 200) return false;

@@ -25,6 +25,7 @@ import '../../core/widgets/battery_bot_mascot.dart';
 import '../smart_charging/shelly_connect_screen.dart';
 import '../../data/services/shelly_connection_coordinator.dart';
 import 'dashboard_scan_screen.dart';
+import 'models/bot_feedback.dart';
 import 'models/chat_message.dart';
 import 'models/chat_session.dart';
 import 'models/function_call_action.dart';
@@ -38,6 +39,7 @@ import 'services/chat_history_storage.dart';
 import 'services/suggestion_service.dart';
 import 'services/voice_input_service.dart';
 import 'widgets/battery_reading_sheet.dart';
+import 'widgets/bot_feedback_sheet.dart';
 import 'widgets/chat_history_sheet.dart';
 import 'widgets/chat_message_bubble.dart';
 import 'widgets/quick_reply_chips.dart';
@@ -1113,6 +1115,16 @@ class _InteractiveAssistantSheetState
     ref.read(behaviorSyncServiceProvider).scheduleSync();
   }
 
+  /// The owner's question an answer replied to (QA 173: sent with a 👎 only
+  /// when the owner ticks it).
+  String? _questionBefore(int index) {
+    for (var i = index - 1; i >= 0; i--) {
+      final message = _messages[i];
+      if (!message.fromBot) return message.content;
+    }
+    return null;
+  }
+
   Future<void> _onFeedback(int index, String rating) async {
     if (index >= _messages.length || _sessionId == null) return;
     final generation = _generation;
@@ -1122,12 +1134,20 @@ class _InteractiveAssistantSheetState
     }
     bool accepted;
     try {
+      // QA 173 (GĐ2): a 👎 asks whether the question and this answer go
+      // with it (off unless ticked; closing the sheet sends the rating alone).
+      final share =
+          BotFeedback.rating(rating) == 'down' &&
+          await showBotDislikeSheet(context);
+      if (!_isCurrent(generation) || index >= _messages.length) return;
       accepted = await ref
           .read(chatApiServiceProvider)
           .sendFeedback(
             sessionId: _sessionId!,
             messageId: message.id,
             rating: rating,
+            question: share ? _questionBefore(index) : null,
+            answer: share ? message.content : null,
           );
     } catch (_) {
       accepted = false;

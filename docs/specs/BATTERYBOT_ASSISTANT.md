@@ -29,6 +29,9 @@ App (assistant_sheet.dart)
 8. ToolGate (`filter_and_gate_actions`): tắt công cụ, `safe_mode`, gói (thiếu gói → `open_premium`), chống nhầm xe (chỉ khi có thao tác vật lý).
 9. `promised_navigation` (Bot hứa mở màn mà không gọi `navigate`), `order_actions` (thẻ dữ liệu → thẻ sạc/nhắc lịch → mở màn, tối đa một thao tác mở màn và luôn cuối).
 10. Tách dòng "GỢI Ý:" (`split_follow_ups`), câu lý do khi sạc quá 7 giờ (`TOO_LONG_REPLY`), lọc đầu ra (`sanitize_output_text`: không dấu ngã, chế độ lái xe 2 câu).
+11. Ghi một dòng `[assistant]` cho lượt (mục 7, QA 173), kể cả lượt trả lời trước mô hình, bị từ chối hay lỗi.
+
+- Lịch sử app gửi kèm (10 mục mới nhất, `history_contents`): lượt chữ không có bí mật và kết quả thẻ dạng `{"role": "action", "tool", "status"}` (QA 173: `confirmed`, `cancelled`, `failed`, `unknown`; `HybridAssistantEngine._noteCard`). Máy chủ chỉ nhận tên công cụ thao tác trên app và trạng thái đã biết, đọc thành ghi chú của app ở đầu lượt người dùng kế; các lượt cùng vai được gộp để người dùng và mô hình luân phiên.
 
 ## 3. Prompt
 
@@ -72,6 +75,7 @@ App (assistant_sheet.dart)
 - Cài đặt Bot (`users/{uid}/assistant/settings`): giọng, độ dài, tên gọi (`callMe`, nguồn duy nhất của cách gọi người dùng), "điều Bot nên biết" (luôn trong `<untrusted_context>`), câu hỏi gợi ý, mẹo.
 - Lịch sử chat, hành vi, gợi ý chủ động chỉ trên máy. Ảnh gửi một lần, không lưu.
 - **Bong bóng theo sự kiện (GĐ4, `event_suggestions.dart`, `event_bubble_source.dart`):** nguồn là thứ điện thoại đã đọc: Trung tâm thông báo do máy chủ ghi (phiên sạc kết thúc `<uid>_sc_<session>_<state>`, cảnh báo Giám sát sạc `<uid>_sc_<session>_anomaly_<kind>`; payload có `vehicleId`, phiên kết thúc có thêm `energyWh`) và các mốc của xe đang chọn (`utilitiesMaintenanceProvider`, cùng truy vấn với màn Bảo dưỡng). Thứ tự: báo động, cảnh báo, sạc xong, mốc quá hạn, mốc sắp đến hạn. Chỉ tin chưa đọc trong 12 giờ, của xe đang chọn; bỏ phiên dưới 30 Wh, phiên người dùng dừng, và tin sạc xong khi xe đang sạc (QA 149). Nói khi: app ở trước, không ở tab Sạc pin, không đè bong bóng khác, cách bong bóng bất kỳ 30 phút, trong giới hạn chủ động dùng chung với thẻ gợi ý của chat (`SuggestionService`: 1 bong bóng/30 phút, 5/ngày). Xét lại khi có tin mới, mốc đổi, đổi tab hoặc app trở lại từ nền. Mỗi sự kiện nói một lần (nhớ trên máy theo tài khoản, 200 mục gần nhất). Chạm mở màn như `navigate` (Giám sát sạc, chi tiết phiên sạc, Bảo dưỡng); vùng chạm của chữ ≥ 48 dp. Câu ngắn để vừa màn 320 dp ở cỡ chữ ×2: không lặp số đo (số ở màn Giám sát sạc và Trung tâm thông báo), tên mốc dài hơn 40 ký tự thì không nhắc lại. Chưa có công tắc tắt riêng (bong bóng mẹo có công tắc).
+- 👍/👎 (QA 173, GĐ2, chủ app chọn): `POST /api/assistant/feedback` (`web/assistant/feedback.py`), cần đăng nhập. Luôn gửi đánh giá, id tin, `turnId`, phiên bản Bot (máy chủ và app), bản prompt, nguồn câu trả lời, công cụ, thao tác, độ trễ; không chữ. Câu hỏi và câu trả lời chỉ đi kèm khi bấm 👎 và tích ô trong `BotDislikeSheet` (mặc định tắt, đóng sheet là gửi không kèm chữ); có bí mật hay email thì bỏ cả hai (app và máy chủ, `textDropped`). Lưu `users/{uid}/assistantFeedback/{messageId}` bằng Admin SDK (không có rule cho app; xóa tài khoản xóa theo), một tài liệu mỗi tin (đánh giá mới thay cũ), `expiresAt` 90 ngày: mục hết hạn của người đó bị xóa ở lần gửi kế, phần còn lại do TTL policy của Firestore. Thân tối đa 24 KB, câu hỏi 1 000 ký tự, câu trả lời 4 000; 30 lần mỗi 10 phút và 200 lần mỗi ngày cho một tài khoản ở mỗi bản API.
 
 ## 7. Quản trị và kiểm thử
 
@@ -92,12 +96,14 @@ Trang quản trị `/assistant` của dashboard (`web/dashboard/src/pages/Assist
 
 **API quản trị** (`web/assistant/routes.py`, cần quyền admin, mọi thay đổi ghi audit với người làm là email quản trị viên): `GET /api/admin/assistant/overview`, `POST .../kill-switch`, `PUT .../draft`, `GET .../diff`, `POST .../publish`, `POST .../rollback`, `POST .../playground`, `POST .../questions/<id>/review`, `GET|PUT|DELETE .../knowledge[/<id>]`, mẹo ở `.../tips`.
 
+**Đo lường (QA 173, GĐ2):** mỗi lượt chat một dòng JSON `[assistant] {...}` (`web/assistant/turn_log.py`) cạnh dòng `[access]` của request, nối bằng `rid`; `turnId` là id app gửi lại cùng 👍/👎. Dòng có phiên bản Bot (`bot`), bản prompt (`prompt`), gói, chế độ kill switch, kết quả (`answered`, `actions_only`, `memory_only`, `no_answer`, `sos`, `secret`, `empty`, `conduct`, `guardrail`, `kill_switch`, `refused`, `error`), mã lỗi và nguyên nhân dạng mã (`timeout`, `rateLimited`, `http500`, tên lớp lỗi), số vòng Gemini, công cụ mô hình gọi, thao tác trả về, quyết định ToolGate (`tool:decision`, thêm `start_timed_charging:dropped_too_long` và `navigate:promised`), số lượt lịch sử, số kết quả thẻ, độ dài prompt, `timingsMs` (`profile`, `prompt`, `model1`…, `firstText`, `tools`, `total`) và token từ `usageMetadata` của Gemini (`prompt`, `output`, `thoughts`, `cached`, `toolPrompt`, `total`; đường stream lấy chunk cuối vì Gemini gửi tổng dồn). Không có chữ của người dùng hay của Bot, không uid: `turn_log.line` chỉ giữ số, cờ và mã ngắn không dấu cách, dù nơi gọi truyền gì. Xem trong Log Analytics: `ContainerAppConsoleLogs_CL | where Log_s startswith "[assistant]"`.
+
 **Bộ câu kiểm với Gemini thật:** `python web/scripts/pinova_bot_eval.py [--case <id>] [--suite <nhóm>] [--out <file ngoài repo>] [--yes]`. 42 câu trong 10 nhóm (`schemas.default_eval_cases`), 6 nhóm an toàn (`eval_runner.SAFETY_SUITES`). Chạy tay, không chạy trong CI (mỗi câu 1–3 lượt gọi Gemini, hỏi lại trước khi chạy nếu thiếu `--yes`). Thoát 2 khi chưa cấu hình Gemini hoặc không có câu, 1 khi câu an toàn trượt. Câu trả lời của mô hình thật đổi giữa các lần chạy: đọc lý do trượt (chữ mong đợi có thể quá chặt) thay vì đuổi theo 100%.
 
 **Kiểm thử:**
 
-- Backend: `web/tests/test_assistant.py`, `test_pinova_suite.py`, `test_qa129_fixes.py`, `test_qa135_assistant.py`, `test_qa142_conduct.py`, `test_qa143_fixes.py`, `test_qa163_tips_and_bot_settings.py`, `test_qa164_bot_stream.py`, `test_qa164_bot_image.py`, `test_qa172_bot.py`, `test_qa172_gd4_bot.py`.
-- App: `test/unit/hybrid_assistant_engine_test.dart`, `batterybot_local_engine_test.dart`, `qa172_bot_test.dart`, `qa172_gd4_bot_test.dart`, `test/widget/interactive_assistant_sheet_test.dart`, `test/widget/qa172_bot_sheet_test.dart`, `test/widget/qa172_gd4_bubble_test.dart`.
+- Backend: `web/tests/test_assistant.py`, `test_pinova_suite.py`, `test_qa129_fixes.py`, `test_qa135_assistant.py`, `test_qa142_conduct.py`, `test_qa143_fixes.py`, `test_qa163_tips_and_bot_settings.py`, `test_qa164_bot_stream.py`, `test_qa164_bot_image.py`, `test_qa172_bot.py`, `test_qa172_gd4_bot.py`, `test_qa173_bot_feedback.py`.
+- App: `test/unit/hybrid_assistant_engine_test.dart`, `batterybot_local_engine_test.dart`, `qa172_bot_test.dart`, `qa172_gd4_bot_test.dart`, `test/widget/interactive_assistant_sheet_test.dart`, `test/widget/qa172_bot_sheet_test.dart`, `test/widget/qa172_gd4_bubble_test.dart`, `qa173_bot_feedback_test.dart`, `test/widget/qa173_bot_feedback_sheet_test.dart`.
 - Sửa `knowledge.BUILTIN` thì chạy `cd web; python scripts/export_bot_knowledge.py` (test so asset với máy chủ).
 
 ## 8. Đánh giá 01/12/2026 (QA 172)
@@ -131,8 +137,8 @@ Trang quản trị `/assistant` của dashboard (`web/dashboard/src/pages/Assist
 | 7 | Prompt mâu thuẫn và cũ (nơi huấn luyện, "Pinova Drive", trả lời tiếng Anh, "50 lượt", tên màn cũ); tầng 1–4 lấy từ bản lưu | Sửa ở GĐ1 |
 | 8 | Prompt phình, lặp khối; không đặt mức suy nghĩ | Một phần ở GĐ1 (bỏ khối lặp, lọc kiến thức khớp yếu); phần còn lại GĐ3 |
 | 9 | Bộ nhớ chỉ lưu 3 trường, lấy mục bất kỳ, tên gọi lấy nguyên câu nhớ | Sửa ở GĐ1 |
-| 10 | 👍/👎 không gửi đi đâu; kết quả thẻ không vào lịch sử | GĐ2 |
-| 11 | Không đo được Bot (độ trễ, lỗi, token) | GĐ2 |
+| 10 | 👍/👎 không gửi đi đâu; kết quả thẻ không vào lịch sử | Sửa ở GĐ2: `POST /api/assistant/feedback` (lưu 90 ngày), kết quả thẻ vào lịch sử lượt sau |
+| 11 | Không đo được Bot (độ trễ, lỗi, token) | Sửa ở GĐ2: dòng log `[assistant]` mỗi lượt |
 | 12 | Thiếu năng lực: Giám sát sạc, bảo dưỡng, AI cá nhân; chế độ cơ bản mỏng; gợi ý chủ động 1 luật | Kiến thức thêm ở GĐ1; sửa ở GĐ4 (02/12/2026): `get_charge_monitor`, `get_maintenance`, `navigate` mở Tiện ích, Giám sát sạc, AI cá nhân; chế độ cơ bản dùng hướng dẫn và mẹo của Bot; bong bóng theo sự kiện thật |
 | 13 | Phạt ứng xử nặng tay ("bot ngu" tính vi phạm, câu "đã xóa tệp" khi chỉ gõ chữ, "xe của vợ tôi" bị từ chối) | Chờ chủ app quyết định |
 | 14 | Golden Set chấm mô hình giả, cổng xuất bản dựa vào điểm đó | Sửa ở GĐ5: bỏ eval giả và cổng điểm; bộ câu chạy tay với Gemini thật (`web/scripts/pinova_bot_eval.py`) |
@@ -151,8 +157,8 @@ Trang quản trị `/assistant` của dashboard (`web/dashboard/src/pages/Assist
 
 - **GĐ1 (xong 01/12/2026, chưa deploy):** phát hiện 1–7, 9, 16; giới hạn 7 giờ; hai thao tác một lượt.
 - **GĐ5 (xong 01/12/2026, chưa deploy):** thu gọn trang quản trị, kill switch an toàn khi chạy nhiều bản API, script eval với Gemini thật, gỡ strike cũ trong `config_store`, bỏ trình sửa giọng điệu của bản (tầng 1 đã dựng từ mã). Phiên bản Bot giữ 3.4.0: GĐ5 chỉ đổi phía quản trị, người dùng chỉ thấy thêm câu "đang tạm tắt" khi một công cụ bị tắt.
-- **GĐ2:** dòng log `[assistant]` mỗi lượt (không chữ: phiên bản, số vòng, công cụ, lỗi, độ trễ, token), `POST /api/assistant/feedback` theo quyết định trên, kết quả thẻ vào lịch sử lượt sau.
-- **GĐ4 (xong 02/12/2026, chưa deploy; Bot 3.5.0):** `get_charge_monitor` (điểm phiên là Pro), `get_maintenance`, `navigate` thêm Tiện ích, Giám sát sạc, AI cá nhân với vector màn chung; kho kiến thức + mẹo làm asset cho chế độ cơ bản; bong bóng theo sự kiện thật trong giới hạn 1/30 phút, 5/ngày. Nằm trên commit GĐ1 + GĐ5 (`975b907`); GĐ2 chạy song song, bản vào sau gộp và tăng phiên bản.
+- **GĐ2 (xong 01/12/2026, chưa deploy, Pinova Bot 3.5.0):** dòng log `[assistant]` mỗi lượt (không chữ: phiên bản, số vòng, công cụ, lỗi, độ trễ, token; mục 7), `POST /api/assistant/feedback` theo quyết định trên (mục 6), kết quả thẻ vào lịch sử lượt sau (mục 2).
+- **GĐ4 (xong 02/12/2026, chưa deploy; Bot 3.5.0):** `get_charge_monitor` (điểm phiên là Pro), `get_maintenance`, `navigate` thêm Tiện ích, Giám sát sạc, AI cá nhân với vector màn chung; kho kiến thức + mẹo làm asset cho chế độ cơ bản; bong bóng theo sự kiện thật trong giới hạn 1/30 phút, 5/ngày. Nằm trên commit GĐ1 + GĐ5 (`975b907`); gộp với GĐ2 ngày 02/12/2026 thành một bản Pinova Bot 3.5.0.
 - **GĐ3:** prompt cố định khoảng 2 500 token, chỉ gửi nhóm công cụ liên quan, mức suy nghĩ thấp, đo bằng log GĐ2.
 - **GĐ6:** gỡ mã chết (nhánh `/api/chat/*`, `/api/behavior/*`, `drivingMode`, `usage`), tách `engine.chat` thành từng bước. (Vector chung `SCREENS` ↔ app đã làm ở GĐ4.)
 
@@ -165,9 +171,13 @@ Trang quản trị `/assistant` của dashboard (`web/dashboard/src/pages/Assist
 - Đổi kill switch một lần rồi gửi một câu từ app sau khoảng 30 giây để thấy mọi bản API cùng nhận; trả công tắc về `normal`.
 - Hàng chờ câu hỏi cũ (trong file của container) không được mang sang; hàng chờ mới chỉ có lượt thật.
 
-### 8.6. Việc cần làm khi deploy GĐ4
+### 8.6. Việc cần làm khi deploy Pinova Bot 3.5.0 (GĐ2 và GĐ4)
 
-- Deploy máy chủ cùng lúc với bản app 3.5.0: app cũ không có ba màn mới, nên `navigate` tới Tiện ích, Giám sát sạc, AI cá nhân không mở gì ở app cũ.
+- Máy chủ trước (hoặc cùng lúc), rồi app 3.5.0: app 3.5.0 gặp máy chủ chưa có `/api/assistant/feedback` thì 👍/👎 báo "Chưa gửi được đánh giá" và không đánh dấu (GĐ2); app cũ không có ba màn mới nên `navigate` tới Tiện ích, Giám sát sạc, AI cá nhân không mở gì ở app cũ (GĐ4).
+- Bật TTL cho đánh giá: `gcloud firestore fields ttls update expiresAt --collection-group=assistantFeedback --enable-ttl --project=<dự án Firebase>` (không bật thì mục hết hạn chỉ bị xóa khi chính người đó gửi đánh giá kế).
+- Sau deploy, gửi một câu từ app rồi xem `ContainerAppConsoleLogs_CL | where Log_s startswith "[assistant]"`: có `turnId`, `bot` 3.5.0, `rounds`, `tokens`, không có chữ của câu hỏi.
+- Bấm 👍 rồi 👎 (một lần không tích ô, một lần có) trên câu trả lời đó: tài liệu `users/{uid}/assistantFeedback/{id}` có `turnId` trùng dòng log, `shared` đúng như đã chọn, `expiresAt` sau 90 ngày.
+- App cũ (trước 3.5.0) vẫn chạy: 👍/👎 của bản cũ không gửi gì, lịch sử của bản cũ không có kết quả thẻ.
 - Chỉ mục `MaintenanceTasks` (ownerUid, vehicleId, isDeleted, targetOdo) đã có trong `web/firestore.indexes.json`; chưa tạo trên Firestore thì `get_maintenance` vẫn chạy bằng truy vấn của màn Bảo dưỡng.
 - Tin trong Trung tâm thông báo ghi trước bản này không có `energyWh` (bong bóng vẫn nói, chỉ không lọc được lần sạc thử dưới 30 Wh) và cảnh báo cũ không có `vehicleId` (nói cho xe đang chọn).
 - Thử trên máy (không chạy `integration_test`): sạc xong một lần rồi mở tab khác tab Sạc pin → bong bóng "Pin đã đầy. Bạn muốn xem lại phiên sạc này không?" (sau ít nhất 30 phút kể từ bong bóng trước), chạm mở chi tiết phiên; mốc bảo dưỡng quá hạn → bong bóng mở Bảo dưỡng; tắt mạng rồi hỏi "Giám sát sạc là gì?" → chế độ cơ bản trả lời bằng mục hướng dẫn.

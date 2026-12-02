@@ -8,6 +8,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:http/http.dart' as http;
 
 import '../../../core/constants/app_constants.dart';
+import '../models/bot_feedback.dart';
 
 /// QA 142: when Pinova Bot is locked for this account (server-owned; the
 /// sheet shows it above the input).
@@ -113,10 +114,15 @@ class AssistantTurn {
     this.lockedUntil,
     this.emergency = false,
     this.followUps = const [],
+    this.meta,
   });
 
   /// QA 163: up to three questions the owner may ask next.
   final List<String> followUps;
+
+  /// QA 173 (GĐ2): the turn's id, versions, tools and step times, sent back
+  /// with the 👍/👎 on this answer.
+  final BotTurnMeta? meta;
 
   /// QA 143: the server's fire/smoke/shock safety reply (SOS). Its text is
   /// always shown; the stop card is added only when there is a session.
@@ -448,6 +454,7 @@ class AssistantApi {
         for (final item in (data['followUps'] as List? ?? const []))
           if (item is String && item.trim().isNotEmpty) item.trim(),
       ].take(3).toList(),
+      meta: BotTurnMeta.fromServer(data, [for (final a in actions) a.name]),
     );
   }
 

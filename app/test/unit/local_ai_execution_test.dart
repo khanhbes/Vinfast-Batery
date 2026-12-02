@@ -28,13 +28,15 @@ void main() {
       confirmed: true,
     );
     expect(action['success'], isFalse);
+    // QA 173: 👍/👎 go to the server; with no server address or no sign-in
+    // nothing is sent and the network is never hit.
     expect(
       await service.sendFeedback(
         sessionId: 's',
         messageId: 'm',
         rating: 'like',
       ),
-      isTrue,
+      isFalse,
     );
   });
 

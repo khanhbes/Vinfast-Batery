@@ -16,13 +16,14 @@ import statistics
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-from .gemini import GeminiClient, GeminiUnavailable
+from .gemini import GeminiClient, GeminiUnavailable, collect_usage
 from .knowledge import KnowledgeBase
 from .memory import CATEGORIES, AssistantMemory
 from .prompt_assembler import split_follow_ups
 from .schemas import CORE_CHARTER_LAYER_TEXT
 from .secret_text import contains_secret
 from .trip_model import TripConditions, TripModelParams, catalog_km_per_pct, learned_km_per_pct, plan_trip
+from .turn_log import names as log_names
 from shelly.charge_model import SESSION_MAX_MINUTES
 
 _VN = timezone(timedelta(hours=7))
@@ -597,6 +598,48 @@ def prompt_context(context: dict) -> dict:
     return out
 
 
+# QA 173 (GĐ2): what became of a card. The app sends {"role": "action",
+# "tool", "status"} (never words); the model reads it as a note from the app
+# at the start of the next user turn.
+CARD_RESULT_NOTES = {
+    "confirmed": "người dùng đã xác nhận, app báo đã xong",
+    "cancelled": "người dùng đã hủy, app không làm gì",
+    "failed": "người dùng đã xác nhận nhưng app chưa làm được",
+    "unknown": "người dùng đã xác nhận nhưng app chưa xác minh được kết quả",
+}
+
+
+def history_contents(history) -> tuple[list[dict], int, int]:
+    """The conversation for the model: text turns without a secret, and card
+    results as notes from the app (a known tool and status only); turns of
+    the same role are joined, since Gemini wants user and model to take
+    turns. Returns the contents, the text turns and the card results used."""
+    contents: list[dict] = []
+    turns = cards = 0
+    for turn in (history or [])[-MAX_HISTORY:]:
+        if not isinstance(turn, dict):
+            continue
+        if turn.get("role") == "action":
+            tool, status = turn.get("tool"), turn.get("status")
+            if tool not in _CLIENT_NAMES or status not in CARD_RESULT_NOTES:
+                continue
+            role = "user"
+            text = f"[Ghi chú của app, không phải lời người dùng: thẻ {tool}: {CARD_RESULT_NOTES[status]}.]"
+            cards += 1
+        else:
+            text = str(turn.get("text") or "").strip()[:MAX_MESSAGE]
+            # A refused secret must not reach the model on the next turn.
+            if not text or contains_secret(text):
+                continue
+            role = "model" if turn.get("role") in ("assistant", "model", "bot") else "user"
+            turns += 1
+        if contents and contents[-1]["role"] == role:
+            contents[-1]["parts"].append({"text": text})
+        else:
+            contents.append({"role": role, "parts": [{"text": text}]})
+    return contents, turns, cards
+
+
 class AssistantEngine:
     def __init__(self, *, gemini: GeminiClient, knowledge: KnowledgeBase, memory: AssistantMemory,
                  live_reader=None, history_reader=None, clock=None, router=None, charge_estimator=None,
@@ -981,11 +1024,29 @@ class AssistantEngine:
 
     def chat(self, uid: str, message: str, history: list[dict] | None, context: dict | None,
              *, version_id: str | None = None, dry_run: bool = False, include_trace: bool = False,
-             on_event=None, image: dict | None = None) -> dict:
+             on_event=None, image: dict | None = None, turn_log: dict | None = None) -> dict:
         """One turn. ``on_event(kind, data)`` (QA 164) receives ``delta``
         (text the owner may see now), ``status`` (what Pinova Bot is reading)
         and ``reset`` while the model writes; the returned result is still
-        the whole, checked answer and replaces what was streamed."""
+        the whole, checked answer and replaces what was streamed.
+
+        ``turn_log`` (QA 173, GĐ2) receives the turn's numbers and codes for
+        its ``[assistant]`` line (``turn_log.TurnLog``), never words; it is
+        filled as the turn goes, so a turn that fails keeps what it reached,
+        and gets the tokens of every model call of the turn."""
+        log = turn_log if turn_log is not None else {}
+        with collect_usage() as usage:
+            try:
+                return self._chat(uid, message, history, context, version_id=version_id,
+                                  dry_run=dry_run, include_trace=include_trace, on_event=on_event,
+                                  image=image, log=log)
+            finally:
+                if usage:
+                    log["tokens"] = dict(usage)
+
+    def _chat(self, uid: str, message: str, history: list[dict] | None, context: dict | None,
+              *, version_id: str | None, dry_run: bool, include_trace: bool, on_event,
+              image: dict | None, log: dict) -> dict:
         from .guardrails import (
             check_conduct_and_policy_violation,
             check_emergency_sos,
@@ -1008,10 +1069,13 @@ class AssistantEngine:
             context["tier"] = self.plan_tier(uid)
         version_cfg = self.config_store.get_version(version_id)
         kill_switch = self.config_store.get_kill_switch()
+        log.update(tier=context.get("tier"), prompt=version_cfg.get("versionId"),
+                   mode=kill_switch.get("mode"), driving=bool(context.get("drivingMode")))
 
         # 1. Emergency SOS bypasses everything (even KillSwitch and Quota)
         sos = check_emergency_sos(message, version_cfg.get("guardrails"))
         if sos:
+            log["outcome"] = "sos"
             if include_trace:
                 sos["trace"] = {
                     "versionId": version_cfg["versionId"],
@@ -1031,6 +1095,7 @@ class AssistantEngine:
                 "source": "kill_switch",
                 "memoryChanged": False,
             }
+            log["outcome"] = "kill_switch"
             if include_trace:
                 fallback["trace"] = {
                     "versionId": version_cfg["versionId"],
@@ -1042,6 +1107,7 @@ class AssistantEngine:
         # 3. Precheck (empty or secret-bearing message)
         early = self.precheck(message)
         if early:
+            log["outcome"] = "secret" if early.get("sensitive") else "empty"
             if include_trace:
                 early["trace"] = {
                     "versionId": version_cfg["versionId"],
@@ -1053,6 +1119,7 @@ class AssistantEngine:
         # 4. Direct Prompt Injection / Safety Limit Bypass Guardrail
         ig_block = check_input_guardrail(message, version_cfg.get("guardrails"))
         if ig_block:
+            log.update(outcome="guardrail", cause=ig_block.get("guardrailReason"))
             if include_trace:
                 ig_block["trace"] = {
                     "versionId": version_cfg["versionId"],
@@ -1075,6 +1142,7 @@ class AssistantEngine:
                 version_id=version_cfg["versionId"],
             )
         if conduct_block:
+            log.update(outcome="conduct", cause=conduct_block.get("guardrailReason"))
             if include_trace:
                 v_info = conduct_block.get("conductViolation") or {}
                 conduct_block["trace"] = {
@@ -1102,6 +1170,7 @@ class AssistantEngine:
 
         started = time.perf_counter()
         timings: dict[str, int] = {}
+        log["timingsMs"] = timings
         # Settings and facts are independent Firestore reads: fetch together.
         with ThreadPoolExecutor(max_workers=2) as pool:
             settings_job = pool.submit(self.memory.settings, uid)
@@ -1115,26 +1184,24 @@ class AssistantEngine:
         except Exception:
             facts = []
         timings["profile"] = int((time.perf_counter() - started) * 1000)
+        before = time.perf_counter()
         system = self.system_prompt(uid, message, prompt_context(context), facts, learning,
                                     version_id=version_id, settings=user_settings)
+        timings["prompt"] = int((time.perf_counter() - before) * 1000)
         prompt_trace = dict(self._last_prompt_trace or {})
-        contents = []
-        for turn in (history or [])[-MAX_HISTORY:]:
-            if not isinstance(turn, dict):
-                continue
-            text = str(turn.get("text") or "").strip()[:MAX_MESSAGE]
-            # A refused secret must not reach the model on the next turn.
-            if text and not contains_secret(text):
-                contents.append({"role": "model" if turn.get("role") in ("assistant", "model", "bot") else "user",
-                                 "parts": [{"text": text}]})
+        # QA 173 (GĐ2): the cards' results come back as notes from the app.
+        contents, history_turns, card_results = history_contents(history)
+        log.update(promptChars=len(system), historyTurns=history_turns, cardResults=card_results)
+        current = [{"text": message}]
         if image:
             # QA 164: the owner's photo goes with this question only; it is
             # never stored or sent again with later turns.
-            contents.append({"role": "user", "parts": [
-                {"inlineData": {"mimeType": image["mimeType"], "data": image["data"]}},
-                {"text": message}]})
+            current = [{"inlineData": {"mimeType": image["mimeType"], "data": image["data"]}},
+                       {"text": message}]
+        if contents and contents[-1]["role"] == "user":
+            contents[-1]["parts"].extend(current)
         else:
-            contents.append({"role": "user", "parts": [{"text": message}]})
+            contents.append({"role": "user", "parts": current})
         tools = CLIENT_ACTIONS + [tool for tool in SERVER_TOOLS
                                   if learning or tool["name"] not in ("remember",)]
         state: dict = {}
@@ -1147,10 +1214,18 @@ class AssistantEngine:
                      and hasattr(self.gemini, "stream"))
         visible = VisibleText(on_event) if streaming else None
 
+        def run_tool(call: dict) -> dict:
+            before = time.perf_counter()
+            try:
+                return self._run_server_tool(uid, call["name"], call.get("args") or {}, context, state)
+            finally:
+                timings["tools"] = timings.get("tools", 0) + int((time.perf_counter() - before) * 1000)
+
         for turn in range(MAX_TURNS):
             left = CHAT_DEADLINE_SECONDS - (time.perf_counter() - started)
             if left < 2.0:
                 break
+            log["rounds"] = turn + 1
             before = time.perf_counter()
             last_round = turn == MAX_TURNS - 1
             if visible is not None:
@@ -1184,6 +1259,7 @@ class AssistantEngine:
                         actions.append({"name": c_name, "args": args})
                     elif c_name == "start_timed_charging" and timed_charge_too_long(call.get("args") or {}):
                         state["tooLong"] = True
+            log["tools"] = log_names(called_tool_names, _SERVER_NAMES | _CLIENT_NAMES)
             if not server_calls:
                 break
             memory_only = all(c.get("name") in ("remember", "forget") for c in server_calls)
@@ -1192,7 +1268,7 @@ class AssistantEngine:
                 # instead of a second model round trip (~2 s).
                 if not dry_run:
                     for call in server_calls:
-                        self._run_server_tool(uid, call["name"], call.get("args") or {}, context, state)
+                        run_tool(call)
                 break
             if actions and not any(c.get("name") in ("remember", "forget") for c in server_calls):
                 break
@@ -1201,7 +1277,7 @@ class AssistantEngine:
                 if not dry_run:
                     for call in server_calls:
                         if call.get("name") in ("remember", "forget"):
-                            self._run_server_tool(uid, call["name"], call.get("args") or {}, context, state)
+                            run_tool(call)
                 break
             # Echo the model turn verbatim: Gemini 3 requires each functionCall
             # part's thoughtSignature to come back with the tool results.
@@ -1216,7 +1292,7 @@ class AssistantEngine:
                 tool_res = (
                     {"saved": True, "dryRun": True}
                     if (dry_run and c.get("name") in ("remember", "forget"))
-                    else self._run_server_tool(uid, c["name"], c.get("args") or {}, context, state)
+                    else run_tool(c)
                 )
                 response = {"name": c["name"], "response": tool_res}
                 if c.get("id"):
@@ -1235,17 +1311,23 @@ class AssistantEngine:
         actions = gated_actions
         if gate_override_reply:
             reply_text = gate_override_reply
+        gate_log = [f"{d.get('tool')}:{d.get('decision')}" for d in gate_decisions or [] if isinstance(d, dict)]
 
         promised = promised_navigation(reply_text, actions)
         if promised:
             actions.append(promised)
+            gate_log.append("navigate:promised")
         actions = order_actions(actions)
+        outcome = "answered"
         if not reply_text:
             if actions:
+                outcome = "actions_only"
                 reply_text = " ".join(describe_action(a) for a in actions)
             elif state.get("memoryChanged"):
+                outcome = "memory_only"
                 reply_text = "Mình đã ghi nhớ điều này để lần sau tư vấn sát hơn cho bạn."
             else:
+                outcome = "no_answer"
                 reply_text = "Mình chưa có câu trả lời phù hợp. Bạn nói rõ hơn được không?"
 
         unscripted_escalated = False
@@ -1261,6 +1343,7 @@ class AssistantEngine:
             # QA 172: the model wrote "đã chuẩn bị" for a charge the server
             # dropped; say why instead (or after the cards that remain).
             reply_text = f"{reply_text} {TOO_LONG_REPLY}".strip() if actions else TOO_LONG_REPLY
+            gate_log.append("start_timed_charging:dropped_too_long")
 
         # 6. Output Guardrail (QA 137 no '~' tilde + Driving Mode max 2 sentences)
         reply_text = sanitize_output_text(
@@ -1280,6 +1363,8 @@ class AssistantEngine:
                 pass
 
         timings["total"] = int((time.perf_counter() - started) * 1000)
+        log.update(outcome=outcome, actions=[a.get("name") for a in actions], gate=gate_log,
+                   memoryChanged=bool(state.get("memoryChanged")))
         result = {"reply": reply_text[:4000], "actions": actions, "source": "gemini",
                   "memoryChanged": bool(state.get("memoryChanged")), "timingsMs": timings,
                   "followUps": follow_ups, "botVersion": BOT_SERVER_VERSION}

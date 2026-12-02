@@ -5,9 +5,11 @@ travels only in the ``x-goog-api-key`` header (never in a URL or a log).
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import os
 import time
+from contextlib import contextmanager
 
 import requests
 
@@ -17,6 +19,35 @@ _STREAM_ENDPOINT = ("https://generativelanguage.googleapis.com/v1beta/models/"
 # QA 164: a relay without the stream operation (404/405) is asked the old way
 # for this long before trying the stream again.
 STREAM_RETRY_SECONDS = 600.0
+
+# QA 173 (GĐ2): the tokens of each model call of a chat turn, from Gemini's
+# usageMetadata, for the turn's [assistant] log line.
+_USAGE_KEYS = (("promptTokenCount", "prompt"), ("candidatesTokenCount", "output"),
+               ("thoughtsTokenCount", "thoughts"), ("cachedContentTokenCount", "cached"),
+               ("toolUsePromptTokenCount", "toolPrompt"), ("totalTokenCount", "total"))
+_usage_sink: contextvars.ContextVar = contextvars.ContextVar("gemini_usage", default=None)
+
+
+@contextmanager
+def collect_usage():
+    """Sums the tokens of every model call made in the block (same thread)
+    into the dict it yields; outside such a block nothing is collected."""
+    sink: dict = {}
+    token = _usage_sink.set(sink)
+    try:
+        yield sink
+    finally:
+        _usage_sink.reset(token)
+
+
+def _record_usage(meta) -> None:
+    sink = _usage_sink.get()
+    if sink is None or not isinstance(meta, dict):
+        return
+    for wire, key in _USAGE_KEYS:
+        value = meta.get(wire)
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+            sink[key] = sink.get(key, 0) + value
 
 
 class GeminiUnavailable(RuntimeError):
@@ -114,6 +145,8 @@ class GeminiClient:
                 return
             raise GeminiUnavailable(f"http{response.status_code}")
         text, signature, calls, sent = [], None, [], False
+        # QA 173: every chunk carries the running totals; the last one counts.
+        usage = None
         # QA 170 R-01: an event stream without a charset is decoded as ISO-8859-1
         # by requests, which garbled Vietnamese and hid the "GỢI Ý:" line.
         response.encoding = "utf-8"
@@ -125,6 +158,8 @@ class GeminiClient:
                     continue
                 try:
                     chunk = json.loads(raw[5:].strip())
+                    if isinstance(chunk.get("usageMetadata"), dict):
+                        usage = chunk["usageMetadata"]
                     candidate = (chunk.get("candidates") or [{}])[0]
                     parts = (candidate.get("content") or {}).get("parts") or []
                 except (ValueError, AttributeError, IndexError):
@@ -150,6 +185,7 @@ class GeminiClient:
             raise GeminiUnavailable("network") from error
         finally:
             response.close()
+        _record_usage(usage)
         merged = []
         if text or signature:
             part = {"text": "".join(text)}
@@ -217,4 +253,5 @@ class GeminiClient:
             raise GeminiUnavailable("malformed") from error
         if not isinstance(parts, list):
             raise GeminiUnavailable("malformed")
+        _record_usage(data.get("usageMetadata"))
         return [part for part in parts if isinstance(part, dict)]

@@ -4,14 +4,22 @@ import '../../../core/utils/battery_bot_faq.dart';
 import '../../../core/utils/secret_text.dart';
 import '../../tips/tip.dart';
 import '../../tips/tip_library.dart';
+import '../models/bot_feedback.dart';
 import '../models/function_call_action.dart';
 import 'offline_knowledge.dart';
 
 class LocalChatReply {
-  const LocalChatReply(this.text, {this.card, this.action});
+  const LocalChatReply(this.text, {this.card, this.action, this.meta});
   final String text;
   final Map<String, dynamic>? card;
   final FunctionCallAction? action;
+
+  /// QA 173 (GĐ2): where this answer came from and the server turn's
+  /// numbers, sent back with the 👍/👎 on it (never words).
+  final BotTurnMeta? meta;
+
+  LocalChatReply withMeta(BotTurnMeta? value) =>
+      LocalChatReply(text, card: card, action: action, meta: value);
 }
 
 abstract interface class LocalChatEngine {
