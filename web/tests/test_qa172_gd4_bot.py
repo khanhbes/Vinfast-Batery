@@ -23,6 +23,9 @@ from tests.test_qa129_fixes import _Db
 from tests.test_qa167_service import _curve, _running
 
 ROOT = Path(__file__).resolve().parents[2]
+# The API test image (web/Dockerfile.api-tests) has no app folder: the checks
+# against the app's files run in the repository only, like QA 163's tips.
+HAS_APP = (ROOT / "app").is_dir()
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 _VN = timezone(timedelta(hours=7))
 NOW = datetime(2026, 12, 1, 10, 0, tzinfo=_VN)
@@ -200,8 +203,9 @@ def test_the_feliz_handbook_visit_like_the_app(case):
 
 def test_the_rule_constants_are_the_apps():
     assert (care_tools.DUE_SOON_KM, care_tools.DUE_SOON_DAYS) == (MAINTENANCE["dueSoonKm"], MAINTENANCE["dueSoonDays"])
-    model = (ROOT / "app/lib/data/models/maintenance_task_model.dart").read_text(encoding="utf-8")
-    assert f"dueSoonKm = {care_tools.DUE_SOON_KM};" in model and f"dueSoonDays = {care_tools.DUE_SOON_DAYS};" in model
+    if HAS_APP:
+        model = (ROOT / "app/lib/data/models/maintenance_task_model.dart").read_text(encoding="utf-8")
+        assert f"dueSoonKm = {care_tools.DUE_SOON_KM};" in model and f"dueSoonDays = {care_tools.DUE_SOON_DAYS};" in model
 
 
 def _feliz_data(**changes):
@@ -419,10 +423,12 @@ ASSET = ROOT / "app/assets/assistant/knowledge_vi.json"
 
 
 def test_the_phone_has_the_servers_guide():
-    assert json.loads(ASSET.read_text(encoding="utf-8")) == knowledge.export_builtin(), (
-        "Chạy: cd web; python scripts/export_bot_knowledge.py")
     exported = knowledge.export_builtin()
     assert (exported["minScore"], exported["minShare"]) == (knowledge.MIN_SCORE, knowledge.MIN_SHARE)
+    if not HAS_APP:
+        return
+    assert json.loads(ASSET.read_text(encoding="utf-8")) == exported, (
+        "Chạy: cd web; python scripts/export_bot_knowledge.py")
     dart = (ROOT / "app/lib/features/ai/services/offline_knowledge.dart").read_text(encoding="utf-8")
     assert f"minScore = {knowledge.MIN_SCORE};" in dart and f"minShare = {knowledge.MIN_SHARE};" in dart
 
@@ -476,6 +482,9 @@ def test_the_new_capabilities_are_in_the_guide():
 # -- versions --------------------------------------------------------------------------------
 
 def test_the_bot_version_is_the_apps():
+    assert bot.BOT_SERVER_VERSION == "3.5.0"
+    if not HAS_APP:
+        return
     release = (ROOT / "app/lib/features/ai/bot_release.dart").read_text(encoding="utf-8")
     assert re.search(r"static const current = '([\d.]+)';", release).group(1) == bot.BOT_SERVER_VERSION
-    assert bot.BOT_SERVER_VERSION == "3.5.0" and f"BotRelease('{bot.BOT_SERVER_VERSION}'" in release
+    assert f"BotRelease('{bot.BOT_SERVER_VERSION}'" in release
