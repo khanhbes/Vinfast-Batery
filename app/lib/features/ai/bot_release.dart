@@ -12,9 +12,14 @@ class BotRelease {
 /// thiệu with what changed. Raise [current] and add a release on top of
 /// [releases] whenever the bot changes (AGENTS.md).
 abstract final class PinovaBotRelease {
-  static const current = '3.4.0';
+  static const current = '3.5.0';
 
   static const releases = <BotRelease>[
+    BotRelease('3.5.0', '01/12/2026', [
+      'Bấm 👍 hay 👎 dưới câu trả lời giờ gửi về Pinova kèm phiên bản Bot, công cụ Bot đã dùng và thời gian trả lời, không kèm chữ.',
+      'Khi bấm 👎, bạn chọn có gửi kèm câu hỏi và câu trả lời đó không (mặc định không); đánh giá lưu 90 ngày rồi xóa.',
+      'Bot biết thẻ trước đó bạn đã xác nhận, đã hủy hay app chưa làm được, nên không hỏi lại hay báo xong nhầm.',
+    ]),
     BotRelease('3.4.0', '01/12/2026', [
       'Bot biết đúng gói bạn đang dùng và không còn mời nâng cấp nhầm.',
       'Hỏi "quên mật khẩu thì làm sao" được trả lời; chỉ tin nhắn có mật khẩu hay mã thật mới bị chặn.',

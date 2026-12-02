@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/utils/battery_bot_faq.dart';
+import '../models/bot_feedback.dart';
 import '../models/function_call_action.dart';
 import 'assistant_api.dart';
 import 'local_chat_engine.dart';
@@ -80,6 +81,9 @@ class HybridAssistantEngine implements LocalChatEngine {
   final List<Map<String, String>> _history = [];
   final Map<String, _Pending> _pending = {};
   final Map<String, _Queued> _queued = {};
+
+  /// QA 173 (GĐ2): the server tool behind each card shown, by call id.
+  final Map<String, String> _cardTools = {};
   AssistantUndo? _lastUndo;
   int _generation = 0;
   bool _disposed = false;
@@ -140,25 +144,63 @@ class HybridAssistantEngine implements LocalChatEngine {
   void _remember(String role, String text) {
     if (text.trim().isEmpty) return;
     _history.add({'role': role, 'text': text});
+    _trim();
+  }
+
+  void _trim() {
     while (_history.length > 10) {
       _history.removeAt(0);
     }
   }
 
+  void _trackCard(String? callId, String tool) {
+    if (callId == null) return;
+    if (_cardTools.length >= 20) _cardTools.remove(_cardTools.keys.first);
+    _cardTools[callId] = tool;
+  }
+
+  /// QA 173 (GĐ2): what became of a card goes into the next turn's history
+  /// as the tool and a status, never words, so Pinova Bot neither asks again
+  /// for what was done nor says it is done when it was cancelled or failed.
+  void _noteCard(String callId, bool confirmed, Map<String, dynamic> result) {
+    // "pending"/"expired": another tap is still at work on this card, or the
+    // card is from before an account, vehicle or chat change; neither says
+    // what became of it.
+    if (const {'pending', 'expired'}.contains(result['status'])) return;
+    final tool = _cardTools.remove(callId);
+    if (tool == null || _disposed) return;
+    final status = !confirmed
+        ? 'cancelled'
+        : result['status'] == 'unknown'
+        ? 'unknown'
+        : result['success'] == true
+        ? 'confirmed'
+        : 'failed';
+    _history.add({'role': 'action', 'tool': tool, 'status': status});
+    _trim();
+  }
+
+  // QA 173 (GĐ2): where an answer written on the phone came from.
+  static const _localMeta = BotTurnMeta(source: 'local');
+  static const _basicMeta = BotTurnMeta(source: 'basic');
+  static const _quickMeta = BotTurnMeta(source: 'quick');
+
   @override
   Future<LocalChatReply> reply(String message) async {
-    if (_disposed) return const LocalChatReply('Hãy mở lại trợ lý.');
+    if (_disposed) {
+      return const LocalChatReply('Hãy mở lại trợ lý.', meta: _localMeta);
+    }
     final normalized = BatteryBotFaq.normalize(message);
     if (const {'hoan tac', 'undo', 'quay lai nhu cu'}.contains(normalized)) {
       AssistantSignals.takeImage(); // QA 164: never carried to a later turn
-      return _undo();
+      return (await _undo()).withMeta(_localMeta);
     }
     final quick = BatteryBotFaq.quickAnswers[message.trim()];
     if (quick != null) {
       AssistantSignals.takeImage();
       _remember('user', message);
       _remember('assistant', quick);
-      return LocalChatReply(quick);
+      return LocalChatReply(quick, meta: _quickMeta);
     }
     final generation = _generation;
     final uid = uidResolver();
@@ -181,13 +223,17 @@ class HybridAssistantEngine implements LocalChatEngine {
         return LocalChatReply(
           error.message ??
               'Chưa gửi được ảnh này. Bạn hãy hỏi bằng chữ hoặc thử lại sau.',
+          meta: _localMeta,
         );
       }
       return _basic(message, error);
     }
     AssistantSignals.liveStatus.value = null;
     if (_disposed || generation != _generation || uid != uidResolver()) {
-      return const LocalChatReply('Tài khoản đã thay đổi. Hãy hỏi lại.');
+      return const LocalChatReply(
+        'Tài khoản đã thay đổi. Hãy hỏi lại.',
+        meta: _localMeta,
+      );
     }
     if (turn.memoryChanged) onMemoryChanged?.call();
     if (turn.lockedUntil != null) AssistantLock.until.value = turn.lockedUntil;
@@ -202,16 +248,18 @@ class HybridAssistantEngine implements LocalChatEngine {
       // QA 143: the safety steps stay on screen. The stop action used to go
       // through _act, whose "no Shelly" text replaced the whole SOS reply.
       final stop = await local.reply('dừng sạc');
+      _trackCard(stop.action?.callId, 'stop_charging');
       return LocalChatReply(
         stop.action == null
             ? '${turn.reply}\n\nHiện không có phiên sạc nào cần dừng trên tài '
                   'khoản này.'
             : turn.reply,
         action: stop.action,
+        meta: turn.meta,
       );
     }
     if (turn.actions.isEmpty) {
-      return LocalChatReply(turn.reply, card: turn.card);
+      return LocalChatReply(turn.reply, card: turn.card, meta: turn.meta);
     }
     // QA 172: "pin đang 40%, sạc đến 80%" is two actions; only the first ran.
     // The first shows now; the next waits for its card and comes back from
@@ -232,9 +280,10 @@ class HybridAssistantEngine implements LocalChatEngine {
         );
       }
     }
-    return turn.card == null || acted.card != null
-        ? acted
-        : LocalChatReply(acted.text, card: turn.card, action: acted.action);
+    return (turn.card == null || acted.card != null
+            ? acted
+            : LocalChatReply(acted.text, card: turn.card, action: acted.action))
+        .withMeta(turn.meta);
   }
 
   Future<LocalChatReply> _basic(
@@ -247,7 +296,11 @@ class HybridAssistantEngine implements LocalChatEngine {
     // stop card when a verified session can be stopped.
     if (EmergencyText.matches(message)) {
       final stop = await local.reply('dừng sạc');
-      return LocalChatReply(EmergencyText.reply, action: stop.action);
+      return LocalChatReply(
+        EmergencyText.reply,
+        action: stop.action,
+        meta: _basicMeta,
+      );
     }
     final reply = await local.reply(message);
     final note = error.quota
@@ -258,6 +311,7 @@ class HybridAssistantEngine implements LocalChatEngine {
       '$note${reply.text}',
       card: reply.card,
       action: reply.action,
+      meta: _basicMeta,
     );
   }
 
@@ -305,6 +359,7 @@ class HybridAssistantEngine implements LocalChatEngine {
       // confirmation (slide-to-confirm for ON) and the verified command.
       final proposal = await local.reply(phrase);
       if (proposal.action == null) return LocalChatReply(proposal.text);
+      _trackCard(proposal.action!.callId, name);
       return LocalChatReply(reply ?? proposal.text, action: proposal.action);
     }
     if (name == 'set_app_setting' && args['setting'] != 'push_notifications') {
@@ -317,6 +372,7 @@ class HybridAssistantEngine implements LocalChatEngine {
       final id = const Uuid().v4();
       if (_pending.length >= 20) _pending.remove(_pending.keys.first);
       _pending[id] = _Pending(name, Map.unmodifiable(args), uid);
+      _trackCard(id, name);
       final card = _card(name, args);
       return LocalChatReply(
         reply ?? 'Còn một việc nữa bạn nhờ. Bạn kiểm tra rồi xác nhận nhé.',
@@ -438,6 +494,7 @@ class HybridAssistantEngine implements LocalChatEngine {
   @override
   Future<Map<String, dynamic>> confirm(String callId, bool confirmed) async {
     final result = await _settle(callId, confirmed);
+    _noteCard(callId, confirmed, result);
     final queued = _queued.remove(callId);
     if (queued == null ||
         _disposed ||
@@ -509,6 +566,7 @@ class HybridAssistantEngine implements LocalChatEngine {
     _history.clear();
     _pending.clear();
     _queued.clear();
+    _cardTools.clear();
     _lastUndo = null;
     for (final (role, text) in turns) {
       _remember(role, text);
@@ -524,6 +582,7 @@ class HybridAssistantEngine implements LocalChatEngine {
     _history.clear();
     _pending.clear();
     _queued.clear();
+    _cardTools.clear();
     _lastUndo = null;
     local.cancel();
   }
@@ -533,6 +592,7 @@ class HybridAssistantEngine implements LocalChatEngine {
     _disposed = true;
     _pending.clear();
     _queued.clear();
+    _cardTools.clear();
     local.dispose();
     api.close();
   }
